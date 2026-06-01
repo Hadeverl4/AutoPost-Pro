@@ -1,0 +1,33 @@
+# Python files
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# Environments and packaging
+.venv/
+venv/
+ENV/
+env/
+dist/
+build/
+*.spec
+
+# Browser Profile (CRITICAL: contains sensitive active login sessions/cookies!)
+browser_profile/
+browser_profile_*/
+
+# Local assets & uploads
+uploads/*
+!uploads/.gitkeep
+logs/*
+!logs/.gitkeep
+screenshots/*
+!screenshots/.gitkeep
+_debug_archive/
+
+# Excel temp files
+~$*.xlsx
+
+# VS Code config
+.vscode/

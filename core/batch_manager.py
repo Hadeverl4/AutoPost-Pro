@@ -1,0 +1,172 @@
+import os
+import time
+import json
+import traceback
+from datetime import datetime
+from typing import List, Dict
+from core.config import SCREENSHOTS_DIR
+from core.models import BatchItem, SmartBatchRequest, AutoRunRequest, VideoData
+from core.excel_utils import list_upload_videos, load_video_scripts
+from core.ai_service import generate_content_sync
+from engines.youtube_engine import upload_to_youtube
+from engines.tiktok_engine import upload_to_tiktok
+from engines.meta_reels_engine import upload_to_meta_reels
+from engines.x_engine import upload_to_x
+from engines.threads_engine import upload_to_threads
+import pandas as pd
+
+def _content(platform_content, field: str, default: str = "") -> str:
+    value = getattr(platform_content, field, default)
+    return value if value is not None else default
+
+def _run_platform_step(results: List[Dict], video_name: str, platform: str, runner):
+    started_at = datetime.now().isoformat(timespec="seconds")
+    print("-------------------------------------------------")
+    print(f"🚀 [{platform}] Bắt đầu xử lý video: {video_name}")
+    try:
+        runner()
+        results.append({
+            "video": video_name,
+            "platform": platform,
+            "status": "success",
+            "started_at": started_at,
+            "finished_at": datetime.now().isoformat(timespec="seconds"),
+            "error": "",
+        })
+        print(f"✅ [{platform}] Hoàn tất video: {video_name}")
+    except Exception as e:
+        error_text = str(e)
+        results.append({
+            "video": video_name,
+            "platform": platform,
+            "status": "error",
+            "started_at": started_at,
+            "finished_at": datetime.now().isoformat(timespec="seconds"),
+            "error": error_text,
+        })
+        print(f"❌ [{platform}] Có lỗi khi xử lý video '{video_name}': {error_text}")
+        print("🔍 Chi tiết lỗi:")
+        traceback.print_exc()
+
+def _save_batch_report(results: List[Dict]):
+    report_path = os.path.join(SCREENSHOTS_DIR, "batch_report.json")
+    with open(report_path, "w", encoding="utf-8") as f:
+        json.dump(results, f, ensure_ascii=False, indent=2)
+    print(f"📄 Đã lưu báo cáo batch tại: {os.path.abspath(report_path)}")
+
+def run_batch_task_v2(batch: List[BatchItem], click_post: bool = True, pipeline_start_time: float = None):
+    if pipeline_start_time is None:
+        pipeline_start_time = time.time()
+    print("=========================================")
+    print("🚀 BẮT ĐẦU TIẾN TRÌNH UPLOAD HÀNG LOẠT")
+    print(f"⚙️ Chế độ bấm nút cuối: {'BẬT - sẽ đăng/lên lịch thật' if click_post else 'TẮT - chỉ chạy thử'}")
+    print("=========================================")
+
+    results = []
+    for idx, item in enumerate(batch):
+        vid_path = f"uploads/{item.filename}"
+        print(f"\n🎬 [{idx + 1}/{len(batch)}] Đang xử lý video: {item.filename}")
+        print(f"   🕒 Hẹn giờ: {item.schedule_time}")
+        print(f"   🌐 Nền tảng: {', '.join(item.platforms)}")
+
+        if "youtube" in item.platforms:
+            _run_platform_step(
+                results, item.filename, "YouTube",
+                lambda item=item, vid_path=vid_path: upload_to_youtube(
+                    vid_path,
+                    _content(item.content.youtube, "title", item.filename),
+                    _content(item.content.youtube, "description"),
+                    schedule_time=item.schedule_time,
+                    click_publish=click_post,
+                ),
+            )
+
+        if "tiktok" in item.platforms:
+            _run_platform_step(
+                results, item.filename, "TikTok",
+                lambda item=item, vid_path=vid_path: upload_to_tiktok(
+                    vid_path,
+                    _content(item.content.tiktok, "description"),
+                    schedule_time=item.schedule_time,
+                    click_post=click_post,
+                ),
+            )
+
+        if "meta" in item.platforms:
+            _run_platform_step(
+                results, item.filename, "Meta Reels",
+                lambda item=item, vid_path=vid_path: upload_to_meta_reels(
+                    vid_path,
+                    _content(item.content.facebook, "description"),
+                    caption_text_ig=_content(item.content.instagram, "description"),
+                    schedule_time=item.schedule_time,
+                    click_publish=click_post,
+                ),
+            )
+
+        if "x" in item.platforms:
+            _run_platform_step(
+                results, item.filename, "X",
+                lambda item=item, vid_path=vid_path: upload_to_x(
+                    vid_path,
+                    _content(item.content.x, "description"),
+                    schedule_time=item.schedule_time,
+                    click_post=click_post,
+                ),
+            )
+
+        if "threads" in item.platforms:
+            _run_platform_step(
+                results, item.filename, "Threads",
+                lambda item=item, vid_path=vid_path: upload_to_threads(
+                    vid_path,
+                    _content(item.content.threads, "description"),
+                    schedule_time=item.schedule_time,
+                    click_post=click_post,
+                ),
+            )
+
+        if idx < len(batch) - 1:
+            print("⏳ Nghỉ 5 giây trước khi chuyển sang video tiếp theo...")
+            time.sleep(5)
+
+    success_count = sum(1 for r in results if r["status"] == "success")
+    error_count = sum(1 for r in results if r["status"] == "error")
+    _save_batch_report(results)
+    
+    elapsed_time = time.time() - pipeline_start_time
+    hours = int(elapsed_time // 3600)
+    minutes = int((elapsed_time % 3600) // 60)
+    seconds = int(elapsed_time % 60)
+    duration_str = f"{hours} giờ {minutes} phút {seconds} giây" if hours > 0 else f"{minutes} phút {seconds} giây" if minutes > 0 else f"{seconds} giây"
+        
+    print("\n=========================================")
+    print("✅ HOÀN TẤT TOÀN BỘ TIẾN TRÌNH!")
+    print(f"📊 Tổng kết: {success_count} thành công, {error_count} lỗi.")
+    print(f"⏱️ Tổng thời gian thực hiện: {duration_str}")
+    print("=========================================")
+
+def smart_prepare_and_run_task(batch: List[BatchItem], prompt: str, click_post: bool = True):
+    pipeline_start_time = time.time()
+    print("=========================================")
+    print("🧠 BẮT ĐẦU TIẾN TRÌNH SMART BATCH")
+    print("=========================================")
+    for item in batch:
+        if not any([
+            item.content.youtube.title, item.content.youtube.description,
+            item.content.tiktok.description, item.content.facebook.description,
+            item.content.instagram.description, item.content.x.description,
+            item.content.threads.description
+        ]):
+            print(f"🤖 Đang AI Generate nội dung cho: {item.filename}")
+            try:
+                # Đọc kịch bản nếu có
+                scripts = load_video_scripts()
+                script_content = scripts.get(item.filename, "")
+                v_data = VideoData(filename=item.filename, script=script_content)
+                gen_data = generate_content_sync(v_data, prompt)
+                item.content = gen_data
+            except Exception as e:
+                print(f"❌ Lỗi khi generate nội dung cho {item.filename}: {e}")
+                
+    run_batch_task_v2(batch, click_post, pipeline_start_time)

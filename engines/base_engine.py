@@ -1,0 +1,48 @@
+import os
+from playwright.sync_api import sync_playwright, Page, BrowserContext
+
+class BaseEngine:
+    def __init__(self, platform_name: str):
+        self.platform_name = platform_name
+        self.project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        profile_name = os.environ.get("ACTIVE_BROWSER_PROFILE", "browser_profile")
+        self.user_data_dir = os.path.join(self.project_root, profile_name)
+        self.playwright_instance = None
+        self.browser = None
+        self.page: Page = None
+
+    def start_browser(self, headless: bool = False):
+        profile_name = os.environ.get("ACTIVE_BROWSER_PROFILE", "browser_profile")
+        self.user_data_dir = os.path.join(self.project_root, profile_name)
+        print(f"📂 [{self.platform_name}] Khởi tạo trình duyệt tại: {self.user_data_dir}")
+        self.playwright_instance = sync_playwright().start()
+        
+        launch_args = [
+            "--start-maximized",
+            "--test-type",
+            "--disable-blink-features=AutomationControlled"
+        ]
+
+        self.browser: BrowserContext = self.playwright_instance.chromium.launch_persistent_context(
+            user_data_dir=self.user_data_dir,
+            headless=headless,
+            channel="chrome",
+            args=launch_args,
+            ignore_default_args=["--enable-automation"]
+        )
+        self.page = self.browser.pages[0]
+        self.page.set_default_navigation_timeout(0)
+        self.page.set_default_timeout(0)
+        return self.page
+
+    def close_browser(self):
+        if self.browser:
+            self.browser.close()
+        if self.playwright_instance:
+            self.playwright_instance.stop()
+
+    def get_video_path(self, video_filename: str) -> str:
+        return os.path.join(self.project_root, video_filename)
+
+    def upload(self, video_filename: str, *args, **kwargs):
+        raise NotImplementedError("Subclasses must implement upload()")
