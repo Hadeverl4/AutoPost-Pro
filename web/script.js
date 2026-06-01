@@ -5,6 +5,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const modalMessage = document.getElementById('modal-message');
     const modalBtnCancel = document.getElementById('modal-btn-cancel');
     const modalBtnOk = document.getElementById('modal-btn-ok');
+    const modalInput = document.getElementById('modal-input');
 
     function showCustomAlert(title, message) {
         return new Promise((resolve) => {
@@ -61,6 +62,57 @@ document.addEventListener('DOMContentLoaded', () => {
             
             modalBtnOk.addEventListener('click', handleOk);
             modalBtnCancel.addEventListener('click', handleCancel);
+        });
+    }
+
+    function showCustomPrompt(title, message, defaultValue = "") {
+        return new Promise((resolve) => {
+            modalTitle.textContent = title;
+            modalMessage.textContent = message;
+            modalInput.style.display = 'block';
+            modalInput.value = defaultValue;
+            modalBtnCancel.style.display = 'inline-block';
+            modalBtnCancel.textContent = 'Hủy';
+            modalBtnOk.textContent = 'Lưu';
+            
+            customModal.style.display = 'flex';
+            setTimeout(() => {
+                customModal.classList.add('show');
+                modalInput.focus();
+                modalInput.select();
+            }, 10);
+            
+            const handleOk = () => {
+                const val = modalInput.value;
+                cleanup();
+                resolve(val);
+            };
+            
+            const handleCancel = () => {
+                cleanup();
+                resolve(null);
+            };
+            
+            const handleKeyPress = (e) => {
+                if (e.key === 'Enter') {
+                    handleOk();
+                }
+            };
+            
+            const cleanup = () => {
+                customModal.classList.remove('show');
+                setTimeout(() => {
+                    customModal.style.display = 'none';
+                    modalInput.style.display = 'none';
+                }, 250);
+                modalBtnOk.removeEventListener('click', handleOk);
+                modalBtnCancel.removeEventListener('click', handleCancel);
+                modalInput.removeEventListener('keydown', handleKeyPress);
+            };
+            
+            modalBtnOk.addEventListener('click', handleOk);
+            modalBtnCancel.addEventListener('click', handleCancel);
+            modalInput.addEventListener('keydown', handleKeyPress);
         });
     }
 
@@ -134,7 +186,36 @@ Kịch bản video:
         }
     });
 
+    // Custom Profile Names Loading
+    function loadProfileNames() {
+        const options = profileSelect.options;
+        for (let i = 0; i < options.length; i++) {
+            const opt = options[i];
+            const savedName = localStorage.getItem(`profileName_${opt.value}`);
+            if (savedName) {
+                opt.text = savedName;
+            }
+        }
+    }
+
+    // Rename Profile functionality
+    const btnRename = document.getElementById('btn-rename-profile');
+    if (btnRename) {
+        btnRename.addEventListener('click', async () => {
+            const selectedOption = profileSelect.options[profileSelect.selectedIndex];
+            const currentValue = selectedOption.text;
+            
+            const newName = await showCustomPrompt("Đổi tên Kênh", `Nhập tên hiển thị mới cho Kênh [${currentValue}]:`, currentValue);
+            if (newName && newName.trim() !== "") {
+                selectedOption.text = newName.trim();
+                localStorage.setItem(`profileName_${selectedOption.value}`, newName.trim());
+                await showCustomAlert("Thành công", `Đã đổi tên kênh thành: ${newName.trim()}`);
+            }
+        });
+    }
+
     // Initial load
+    loadProfileNames();
     loadPromptForProfile();
 
     let isPromptLocked = false;

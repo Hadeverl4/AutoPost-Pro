@@ -34,6 +34,7 @@
                             <option value="browser_profile_kenh_3">Kênh phụ 3</option>
                             <option value="browser_profile_kenh_4">Kênh phụ 4</option>
                         </select>
+                        <button id="btn-rename-profile" class="btn primary" style="padding: 10px 16px; font-size: 0.9rem;" title="Đổi tên hiển thị cho Kênh này">✏️ Đổi tên</button>
                         <button id="btn-setup-profile" class="btn secondary" style="padding: 10px 16px; font-size: 0.9rem;" title="Mở trình duyệt đăng nhập tài khoản cho Kênh này">🔑 Đăng nhập Kênh</button>
                     </div>
                 </div>
@@ -99,6 +100,7 @@ Kịch bản video:
         <div class="modal-content glass">
             <h3 id="modal-title">Thông báo</h3>
             <p id="modal-message">Nội dung...</p>
+            <input type="text" id="modal-input" style="display: none; width: 100%; margin-bottom: 20px; background: rgba(0,0,0,0.3); border: 1px solid var(--glass-border); color: var(--text-main); padding: 10px; border-radius: 6px;">
             <div class="modal-actions">
                 <button id="modal-btn-cancel" class="btn secondary" style="display: none;">Hủy</button>
                 <button id="modal-btn-ok" class="btn primary">OK</button>
