@@ -14,8 +14,8 @@ if sys.platform.startswith('win'):
         pass
 
 class MetaReelsEngine(BaseEngine):
-    def __init__(self):
-        super().__init__("Meta Reels")
+    def __init__(self, browser_context=None):
+        super().__init__("Meta Reels", browser_context)
 
     def click_visible_next_button(self):
         next_btn_selector = (
@@ -448,8 +448,8 @@ class MetaReelsEngine(BaseEngine):
         finally:
             self.close_browser()
 
-def upload_to_meta_reels(video_filename, caption_text, caption_text_ig=None, schedule_time=None, click_publish=False):
-    engine = MetaReelsEngine()
+def upload_to_meta_reels(video_filename, caption_text, caption_text_ig=None, schedule_time=None, click_publish=False, browser_context=None):
+    engine = MetaReelsEngine(browser_context)
     engine.upload(video_filename, caption_text, caption_text_ig, schedule_time, click_publish)
 
 if __name__ == "__main__":

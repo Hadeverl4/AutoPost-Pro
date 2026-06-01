@@ -14,8 +14,8 @@ if sys.platform.startswith("win"):
         pass
 
 class XEngine(BaseEngine):
-    def __init__(self):
-        super().__init__("X")
+    def __init__(self, browser_context=None):
+        super().__init__("X", browser_context)
 
     def dismiss_x_popups(self):
         print("🔍 [X] Đang kiểm tra và đóng popup nếu có...")
@@ -263,8 +263,8 @@ class XEngine(BaseEngine):
         finally:
             self.close_browser()
 
-def upload_to_x(video_filename, post_text, schedule_time=None, click_post=False):
-    engine = XEngine()
+def upload_to_x(video_filename, post_text, schedule_time=None, click_post=False, browser_context=None):
+    engine = XEngine(browser_context)
     engine.upload(video_filename, post_text, schedule_time, click_post)
 
 if __name__ == "__main__":

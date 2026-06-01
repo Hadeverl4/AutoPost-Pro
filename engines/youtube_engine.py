@@ -12,8 +12,8 @@ if sys.platform.startswith('win'):
         pass
 
 class YouTubeEngine(BaseEngine):
-    def __init__(self):
-        super().__init__("YouTube")
+    def __init__(self, browser_context=None):
+        super().__init__("YouTube", browser_context)
 
     def upload(self, video_filename: str, title: str, description: str, schedule_time=None, click_publish=False):
         description = extract_and_append_hashtags(description)
@@ -233,8 +233,8 @@ class YouTubeEngine(BaseEngine):
         finally:
             self.close_browser()
 
-def upload_to_youtube(video_filename, title, description, schedule_time=None, click_publish=False):
-    engine = YouTubeEngine()
+def upload_to_youtube(video_filename, title, description, schedule_time=None, click_publish=False, browser_context=None):
+    engine = YouTubeEngine(browser_context)
     engine.upload(video_filename, title, description, schedule_time, click_publish)
 
 if __name__ == "__main__":

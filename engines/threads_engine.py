@@ -15,8 +15,8 @@ if sys.platform.startswith("win"):
         pass
 
 class ThreadsEngine(BaseEngine):
-    def __init__(self):
-        super().__init__("Threads")
+    def __init__(self, browser_context=None):
+        super().__init__("Threads", browser_context)
 
     def dismiss_threads_popups(self):
         print("🔍 [Threads] Đang kiểm tra và đóng popup nếu có...")
@@ -482,8 +482,8 @@ class ThreadsEngine(BaseEngine):
         finally:
             self.close_browser()
 
-def upload_to_threads(video_filename, thread_text, schedule_time=None, click_post=False):
-    engine = ThreadsEngine()
+def upload_to_threads(video_filename, thread_text, schedule_time=None, click_post=False, browser_context=None):
+    engine = ThreadsEngine(browser_context)
     engine.upload(video_filename, thread_text, schedule_time, click_post)
 
 if __name__ == "__main__":

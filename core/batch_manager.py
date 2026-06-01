@@ -63,6 +63,7 @@ def run_batch_task_v2(batch: List[BatchItem], click_post: bool = True, pipeline_
     print(f"⚙️ Chế độ bấm nút cuối: {'BẬT - sẽ đăng/lên lịch thật' if click_post else 'TẮT - chỉ chạy thử'}")
     print("=========================================")
 
+    from playwright.sync_api import sync_playwright
     results = []
     for idx, item in enumerate(batch):
         vid_path = f"uploads/{item.filename}"
@@ -70,62 +71,97 @@ def run_batch_task_v2(batch: List[BatchItem], click_post: bool = True, pipeline_
         print(f"   🕒 Hẹn giờ: {item.schedule_time}")
         print(f"   🌐 Nền tảng: {', '.join(item.platforms)}")
 
-        if "youtube" in item.platforms:
-            _run_platform_step(
-                results, item.filename, "YouTube",
-                lambda item=item, vid_path=vid_path: upload_to_youtube(
-                    vid_path,
-                    _content(item.content.youtube, "title", item.filename),
-                    _content(item.content.youtube, "description"),
-                    schedule_time=item.schedule_time,
-                    click_publish=click_post,
-                ),
-            )
+        project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        user_data_dir = os.path.join(project_root, profile)
+        print(f"📂 Khởi chạy trình duyệt dùng chung tại: {user_data_dir}")
+        
+        with sync_playwright() as p:
+            launch_args = [
+                "--start-maximized",
+                "--test-type",
+                "--disable-blink-features=AutomationControlled"
+            ]
+            browser_context = None
+            try:
+                browser_context = p.chromium.launch_persistent_context(
+                    user_data_dir=user_data_dir,
+                    headless=False,
+                    channel="chrome",
+                    args=launch_args,
+                    ignore_default_args=["--enable-automation"]
+                )
+                
+                if "youtube" in item.platforms:
+                    _run_platform_step(
+                        results, item.filename, "YouTube",
+                        lambda item=item, vid_path=vid_path, browser_context=browser_context: upload_to_youtube(
+                            vid_path,
+                            _content(item.content.youtube, "title", item.filename),
+                            _content(item.content.youtube, "description"),
+                            schedule_time=item.schedule_time,
+                            click_publish=click_post,
+                            browser_context=browser_context,
+                        ),
+                    )
 
-        if "tiktok" in item.platforms:
-            _run_platform_step(
-                results, item.filename, "TikTok",
-                lambda item=item, vid_path=vid_path: upload_to_tiktok(
-                    vid_path,
-                    _content(item.content.tiktok, "description"),
-                    schedule_time=item.schedule_time,
-                    click_post=click_post,
-                ),
-            )
+                if "tiktok" in item.platforms:
+                    _run_platform_step(
+                        results, item.filename, "TikTok",
+                        lambda item=item, vid_path=vid_path, browser_context=browser_context: upload_to_tiktok(
+                            vid_path,
+                            _content(item.content.tiktok, "description"),
+                            schedule_time=item.schedule_time,
+                            click_post=click_post,
+                            browser_context=browser_context,
+                        ),
+                    )
 
-        if "meta" in item.platforms:
-            _run_platform_step(
-                results, item.filename, "Meta Reels",
-                lambda item=item, vid_path=vid_path: upload_to_meta_reels(
-                    vid_path,
-                    _content(item.content.facebook, "description"),
-                    caption_text_ig=_content(item.content.instagram, "description"),
-                    schedule_time=item.schedule_time,
-                    click_publish=click_post,
-                ),
-            )
+                if "meta" in item.platforms:
+                    _run_platform_step(
+                        results, item.filename, "Meta Reels",
+                        lambda item=item, vid_path=vid_path, browser_context=browser_context: upload_to_meta_reels(
+                            vid_path,
+                            _content(item.content.facebook, "description"),
+                            caption_text_ig=_content(item.content.instagram, "description"),
+                            schedule_time=item.schedule_time,
+                            click_publish=click_post,
+                            browser_context=browser_context,
+                        ),
+                    )
 
-        if "x" in item.platforms:
-            _run_platform_step(
-                results, item.filename, "X",
-                lambda item=item, vid_path=vid_path: upload_to_x(
-                    vid_path,
-                    _content(item.content.x, "description"),
-                    schedule_time=item.schedule_time,
-                    click_post=click_post,
-                ),
-            )
+                if "x" in item.platforms:
+                    _run_platform_step(
+                        results, item.filename, "X",
+                        lambda item=item, vid_path=vid_path, browser_context=browser_context: upload_to_x(
+                            vid_path,
+                            _content(item.content.x, "description"),
+                            schedule_time=item.schedule_time,
+                            click_post=click_post,
+                            browser_context=browser_context,
+                        ),
+                    )
 
-        if "threads" in item.platforms:
-            _run_platform_step(
-                results, item.filename, "Threads",
-                lambda item=item, vid_path=vid_path: upload_to_threads(
-                    vid_path,
-                    _content(item.content.threads, "description"),
-                    schedule_time=item.schedule_time,
-                    click_post=click_post,
-                ),
-            )
+                if "threads" in item.platforms:
+                    _run_platform_step(
+                        results, item.filename, "Threads",
+                        lambda item=item, vid_path=vid_path, browser_context=browser_context: upload_to_threads(
+                            vid_path,
+                            _content(item.content.threads, "description"),
+                            schedule_time=item.schedule_time,
+                            click_post=click_post,
+                            browser_context=browser_context,
+                        ),
+                    )
+            except Exception as e:
+                print(f"❌ Lỗi khi khởi chạy trình duyệt hoặc đăng bài: {e}")
+                traceback.print_exc()
+            finally:
+                if browser_context:
+                    try:
+                        browser_context.close()
+                        print(f"✅ Đã đóng trình duyệt dùng chung cho video: {item.filename}")
+                    except Exception:
+                        pass
 
         if idx < len(batch) - 1:
             print("⏳ Nghỉ 5 giây trước khi chuyển sang video tiếp theo...")

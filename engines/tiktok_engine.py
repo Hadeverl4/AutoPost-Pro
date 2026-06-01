@@ -15,8 +15,8 @@ if sys.platform.startswith('win'):
         pass
 
 class TikTokEngine(BaseEngine):
-    def __init__(self):
-        super().__init__("TikTok")
+    def __init__(self, browser_context=None):
+        super().__init__("TikTok", browser_context)
 
     def dismiss_popups(self, root):
         print("🔍 Đang kiểm tra và dọn dẹp các popup hướng dẫn/giới thiệu nếu có...")
@@ -356,8 +356,8 @@ class TikTokEngine(BaseEngine):
         finally:
             self.close_browser()
 
-def upload_to_tiktok(video_filename, caption_text, schedule_time=None, click_post=False):
-    engine = TikTokEngine()
+def upload_to_tiktok(video_filename, caption_text, schedule_time=None, click_post=False, browser_context=None):
+    engine = TikTokEngine(browser_context)
     engine.upload(video_filename, caption_text, schedule_time, click_post)
 
 if __name__ == "__main__":
