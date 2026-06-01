@@ -54,7 +54,8 @@ def _save_batch_report(results: List[Dict]):
         json.dump(results, f, ensure_ascii=False, indent=2)
     print(f"📄 Đã lưu báo cáo batch tại: {os.path.abspath(report_path)}")
 
-def run_batch_task_v2(batch: List[BatchItem], click_post: bool = True, pipeline_start_time: float = None):
+def run_batch_task_v2(batch: List[BatchItem], click_post: bool = True, pipeline_start_time: float = None, profile: str = "browser_profile"):
+    os.environ["ACTIVE_BROWSER_PROFILE"] = profile
     if pipeline_start_time is None:
         pipeline_start_time = time.time()
     print("=========================================")
@@ -146,7 +147,8 @@ def run_batch_task_v2(batch: List[BatchItem], click_post: bool = True, pipeline_
     print(f"⏱️ Tổng thời gian thực hiện: {duration_str}")
     print("=========================================")
 
-def smart_prepare_and_run_task(batch: List[BatchItem], prompt: str, click_post: bool = True):
+def smart_prepare_and_run_task(batch: List[BatchItem], prompt: str, click_post: bool = True, profile: str = "browser_profile"):
+    os.environ["ACTIVE_BROWSER_PROFILE"] = profile
     pipeline_start_time = time.time()
     print("=========================================")
     print("🧠 BẮT ĐẦU TIẾN TRÌNH SMART BATCH")
@@ -169,4 +171,4 @@ def smart_prepare_and_run_task(batch: List[BatchItem], prompt: str, click_post: 
             except Exception as e:
                 print(f"❌ Lỗi khi generate nội dung cho {item.filename}: {e}")
                 
-    run_batch_task_v2(batch, click_post, pipeline_start_time)
+    run_batch_task_v2(batch, click_post, pipeline_start_time, profile)

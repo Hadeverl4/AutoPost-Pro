@@ -59,7 +59,7 @@ async def generate_content(req: GenerateRequest):
 async def start_batch(req: BatchRequest, bg_tasks: BackgroundTasks):
     try:
         os.environ["ACTIVE_BROWSER_PROFILE"] = req.profile or "browser_profile"
-        bg_tasks.add_task(run_batch_task_v2, req.batch, req.click_post)
+        bg_tasks.add_task(run_batch_task_v2, req.batch, req.click_post, None, req.profile or "browser_profile")
         return {"success": True, "message": "Batch started"}
     except Exception as e:
         return JSONResponse(status_code=500, content={"success": False, "error": str(e)})
@@ -68,7 +68,7 @@ async def start_batch(req: BatchRequest, bg_tasks: BackgroundTasks):
 async def start_smart_batch(req: SmartBatchRequest, bg_tasks: BackgroundTasks):
     try:
         os.environ["ACTIVE_BROWSER_PROFILE"] = req.profile or "browser_profile"
-        bg_tasks.add_task(smart_prepare_and_run_task, req.batch, req.prompt, req.click_post)
+        bg_tasks.add_task(smart_prepare_and_run_task, req.batch, req.prompt, req.click_post, req.profile or "browser_profile")
         return {"success": True, "message": "Smart batch started"}
     except Exception as e:
         return JSONResponse(status_code=500, content={"success": False, "error": str(e)})
