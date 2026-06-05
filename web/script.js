@@ -265,6 +265,15 @@ Kịch bản video:
         }
     });
 
+    function isCardGenerated(card) {
+        if (!card) return false;
+        const selectors = ['.yt-title', '.yt-desc', '.tt-desc', '.fb-desc', '.ig-desc', '.x-desc', '.th-desc'];
+        return selectors.some(sel => {
+            const el = card.querySelector(sel);
+            return el && el.value.trim() !== '';
+        });
+    }
+
     btnAiGen.addEventListener('click', async () => {
         if (videos.length === 0) {
             await showCustomAlert("Thông báo", "Vui lòng quét video trước!");
@@ -272,15 +281,30 @@ Kịch bản video:
         }
         
         let activeCount = 0;
+        let filledCount = 0;
         for (let i = 0; i < videos.length; i++) {
             const card = document.getElementById(`video-card-${i}`);
             const isChecked = card ? card.querySelector('.video-select-checkbox').checked : true;
-            if (isChecked) activeCount++;
+            if (isChecked) {
+                activeCount++;
+                if (isCardGenerated(card)) {
+                    filledCount++;
+                }
+            }
         }
         
         if (activeCount === 0) {
             await showCustomAlert("Thông báo", "Vui lòng chọn ít nhất 1 video để tạo nội dung!");
             return;
+        }
+
+        // Ask the user if they want to skip existing content (default is Yes if resuming from crash)
+        let skipExisting = false;
+        if (filledCount > 0) {
+            skipExisting = await showCustomConfirm(
+                "Phát hiện nội dung có sẵn",
+                `Có ${filledCount}/${activeCount} video đã có sẵn nội dung.\n\nBạn có muốn BỎ QUA chúng và chỉ tạo nội dung cho các video còn trống không?\n(Chọn "Xác nhận" để tiếp tục từ video bị treo trước đó, hoặc "Hủy" để viết lại toàn bộ từ đầu)`
+            );
         }
         
         const promptTemplate = document.getElementById('ai-prompt').value;
@@ -289,49 +313,93 @@ Kịch bản video:
 
         let successCount = 0;
         let processedCount = 0;
+        let consecutiveFailures = 0;
+        const maxConsecutiveFailures = 5;
+
         for (let i = 0; i < videos.length; i++) {
             const card = document.getElementById(`video-card-${i}`);
             const isChecked = card ? card.querySelector('.video-select-checkbox').checked : true;
             if (!isChecked) continue;
 
+            // Auto-skip filled cards if requested
+            if (skipExisting && isCardGenerated(card)) {
+                console.log(`Bỏ qua video đã có sẵn nội dung: ${videos[i].filename}`);
+                if (card) card.style.borderColor = "var(--success)";
+                successCount++;
+                continue;
+            }
+
             processedCount++;
+            
+            // Apply delay between requests (skipping first processed card)
             if (processedCount > 1) {
                 btnAiGen.textContent = `⏳ Giãn cách chống nghẽn API (${processedCount - 1}/${activeCount})...`;
                 await new Promise(resolve => setTimeout(resolve, 5000));
             }
-            btnAiGen.textContent = `⏳ Đang gọi AI (${processedCount}/${activeCount})...`;
-            if (card) card.style.borderColor = "var(--primary)"; // Indicate in-progress
 
-            try {
-                const res = await fetch('/api/generate-content', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ videos: [videos[i]], prompt: promptTemplate })
-                });
-                const data = await res.json();
-                
-                if (data.success && data.results.length > 0) {
-                    const resData = data.results[0];
-                    if (card) {
-                        card.querySelector('.yt-title').value = resData.youtube?.title || '';
-                        card.querySelector('.yt-desc').value = resData.youtube?.description || '';
-                        card.querySelector('.tt-desc').value = resData.tiktok?.description || '';
-                        card.querySelector('.fb-desc').value = resData.facebook?.description || '';
-                        card.querySelector('.ig-desc').value = resData.instagram?.description || '';
-                        card.querySelector('.x-desc').value = resData.x?.description || '';
-                        card.querySelector('.th-desc').value = resData.threads?.description || '';
-                        
-                        card.style.borderColor = "var(--success)"; // Indicate done
+            let attempt = 0;
+            const maxAttempts = 3;
+            let success = false;
+
+            while (attempt < maxAttempts && !success) {
+                attempt++;
+                btnAiGen.textContent = `⏳ Đang gọi AI (${processedCount}/${activeCount}) - Thử lần ${attempt}...`;
+                if (card) card.style.borderColor = "var(--primary)";
+
+                try {
+                    const controller = new AbortController();
+                    const timeoutId = setTimeout(() => controller.abort(), 60000); // 60s timeout limit
+
+                    const res = await fetch('/api/generate-content', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ videos: [videos[i]], prompt: promptTemplate }),
+                        signal: controller.signal
+                    });
+                    clearTimeout(timeoutId);
+                    
+                    const data = await res.json();
+                    
+                    if (data.success && data.results.length > 0) {
+                        const resData = data.results[0];
+                        if (card) {
+                            card.querySelector('.yt-title').value = resData.youtube?.title || '';
+                            card.querySelector('.yt-desc').value = resData.youtube?.description || '';
+                            card.querySelector('.tt-desc').value = resData.tiktok?.description || '';
+                            card.querySelector('.fb-desc').value = resData.facebook?.description || '';
+                            card.querySelector('.ig-desc').value = resData.instagram?.description || '';
+                            card.querySelector('.x-desc').value = resData.x?.description || '';
+                            card.querySelector('.th-desc').value = resData.threads?.description || '';
+                            card.style.borderColor = "var(--success)";
+                        }
+                        successCount++;
+                        success = true;
+                        consecutiveFailures = 0; // Reset consecutive failures count
+                    } else {
+                        throw new Error(data.error || 'API trả về kết quả lỗi');
                     }
-                    successCount++;
-                } else {
-                    if (card) card.style.borderColor = "red"; // Error
-                    await showCustomAlert("Lỗi AI", `Không thể lấy nội dung từ AI cho video "${videos[i].filename}":\n${data.error || 'Lỗi không xác định'}`);
+                } catch (e) {
+                    console.error(`Lỗi lần thử ${attempt} cho video ${videos[i].filename}:`, e);
+                    if (attempt < maxAttempts) {
+                        btnAiGen.textContent = `⏳ Treo/Lỗi API. Tự động thử lại sau 10 giây...`;
+                        await new Promise(resolve => setTimeout(resolve, 10000));
+                    } else {
+                        // All attempts for this video failed
+                        if (card) card.style.borderColor = "red";
+                        consecutiveFailures++;
+
+                        if (consecutiveFailures >= maxConsecutiveFailures) {
+                            btnAiGen.innerHTML = btnText;
+                            btnAiGen.disabled = false;
+                            await showCustomAlert("Lỗi Nghiêm Trọng", `Đã xảy ra lỗi liên tiếp ${maxConsecutiveFailures} video.\n\nTiến trình bị tạm dừng để kiểm tra mạng/API key.`);
+                            return;
+                        }
+
+                        // Cooling period to let API recover, then proceed to next video automatically (unattended recovery)
+                        btnAiGen.textContent = `⚠️ Lỗi video. Tự động chuyển video tiếp theo sau 30 giây...`;
+                        await new Promise(resolve => setTimeout(resolve, 30000));
+                    }
                 }
-            } catch (e) {
-                console.error(e);
-                if (card) card.style.borderColor = "red";
-                await showCustomAlert("Lỗi Kết Nối", `Lỗi kết nối hoặc API bị treo:\n${e.message}`);
             }
         }
 
