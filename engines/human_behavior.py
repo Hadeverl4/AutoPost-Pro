@@ -117,10 +117,16 @@ class HumanBehavior:
         try:
             cls.click(page, locator)
             if clear_first:
-                page.keyboard.press("Control+A")
-                time.sleep(random.uniform(0.1, 0.2))
-                page.keyboard.press("Backspace")
-                time.sleep(random.uniform(0.1, 0.2))
+                try:
+                    locator.fill("")
+                except Exception:
+                    try:
+                        locator.evaluate("el => { if (el.isContentEditable) el.textContent = ''; else el.value = ''; }")
+                    except Exception:
+                        page.keyboard.press("Control+A")
+                        time.sleep(random.uniform(0.1, 0.2))
+                        page.keyboard.press("Backspace")
+                        time.sleep(random.uniform(0.1, 0.2))
                 
             import re
             # Tách chuỗi ra làm các thành phần: chữ thường và hashtag
@@ -136,16 +142,47 @@ class HumanBehavior:
                         page.keyboard.type(char)
                         time.sleep(random.uniform(0.04, 0.12))
                         
-                    # Chờ hiển thị popup gợi ý của nền tảng
-                    time.sleep(random.uniform(0.8, 1.2))
-                    
+                    # Chờ hiển thị popup gợi ý của nền tảng (chỉ áp dụng cho TikTok/nền tảng cần Enter)
                     if enter_after_hashtag:
-                        # Dành cho các nền tảng đặc thù như TikTok cần Enter để chọn
+                        sug_selectors = [
+                            "div[class*='recommend']",
+                            "div[class*='suggest']",
+                            "div[class*='sug']",
+                            "div[class*='hashtag']",
+                            "div[class*='popover']",
+                            "div[class*='dropdown']",
+                            "div[class*='listbox']",
+                            "[data-e2e='mention-hashtag-list']",
+                            "[data-e2e='hashtag-recommendation']"
+                        ]
+                        found_sug = False
+                        start_wait = time.time()
+                        while time.time() - start_wait < 6.0:
+                            for frame in [page] + page.frames:
+                                try:
+                                    for sel in sug_selectors:
+                                        if frame.locator(sel).first.is_visible():
+                                            found_sug = True
+                                            break
+                                except Exception:
+                                    pass
+                                if found_sug:
+                                    break
+                            if found_sug:
+                                break
+                            time.sleep(0.1)
+                        
+                        # Chờ thêm 0.8s nếu đã tìm thấy để danh sách render xong, hoặc nghỉ 1.8s làm fallback
+                        time.sleep(0.8 if found_sug else 1.8)
+                        
                         page.keyboard.press("Enter")
                         time.sleep(random.uniform(0.4, 0.6))
                         # Cách một khoảng trắng
                         page.keyboard.press("Space")
                         time.sleep(random.uniform(0.2, 0.4))
+                    else:
+                        # Các nền tảng khác gõ hashtag nhanh hơn và không cần Enter để chọn gợi ý
+                        time.sleep(random.uniform(0.1, 0.25))
                 else:
                     # Dán thẳng chữ thường để tiết kiệm thời gian
                     page.keyboard.insert_text(part)

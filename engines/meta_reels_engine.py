@@ -6,6 +6,7 @@ import random
 from engines.base_engine import BaseEngine
 from engines.text_formatter import extract_and_append_hashtags
 from engines.human_behavior import HumanBehavior
+from core.error_tracker import log_error, check_mitigation
 
 if sys.platform.startswith('win'):
     try:
@@ -16,6 +17,11 @@ if sys.platform.startswith('win'):
 class MetaReelsEngine(BaseEngine):
     def __init__(self, browser_context=None):
         super().__init__("Meta Reels", browser_context)
+
+    def is_footer_button(self, box, viewport_width, viewport_height):
+        if not box:
+            return False
+        return box["y"] > viewport_height * 0.65 and box["x"] > viewport_width * 0.35
 
     def click_visible_next_button(self):
         next_btn_selector = (
@@ -30,15 +36,21 @@ class MetaReelsEngine(BaseEngine):
         viewport_width = viewport['width'] if viewport else 1280
         viewport_height = viewport['height'] if viewport else 720
         
+        candidates = []
         for btn in buttons:
             if btn.is_visible() and btn.is_enabled():
                 box = btn.bounding_box()
-                if box:
-                    if box['x'] > viewport_width * 0.7 and box['y'] > viewport_height * 0.7:
-                        text = btn.inner_text().strip().replace(chr(8203), '')
-                        print(f"👉 Tìm thấy nút Next thật: '{text}' tại tọa độ: {box}")
-                        HumanBehavior.click(self.page, btn)
-                        return True
+                if self.is_footer_button(box, viewport_width, viewport_height):
+                    candidates.append((box["x"] + box["y"], box, btn))
+
+        candidates.sort(key=lambda item: item[0], reverse=True)
+        if candidates:
+            _, box, btn = candidates[0]
+            text = btn.inner_text().strip().replace(chr(8203), '')
+            print(f"ðŸ‘‰ TÃ¬m tháº¥y nÃºt Next tháº­t: '{text}' táº¡i tá»a Ä‘á»™: {box}")
+            HumanBehavior.click(self.page, btn)
+            return True
+
         return False
 
     def wait_and_click_next(self, step_name, timeout_ms=120000):
@@ -213,11 +225,25 @@ class MetaReelsEngine(BaseEngine):
         self.start_browser(headless=False)
         
         try:
+            # Self-healing mitigation check
+            has_blank_page_history = check_mitigation("Meta Reels", "blank page") or check_mitigation("Meta Reels", "trắng trang") or check_mitigation("Meta Reels", "timeout")
+            extra_delay = 5.0 if has_blank_page_history else 0.0
+            
+            if has_blank_page_history:
+                print("⚠️ [Self-Healing] Phát hiện lịch sử có lỗi trắng trang hoặc timeout gần đây. Sẽ áp dụng các biện pháp giảm thiểu...")
+
             print("🌐 Đang truy cập Meta Business Suite Reels Composer...")
             self.page.goto("https://business.facebook.com/latest/reels_composer/")
             self.page.wait_for_load_state("domcontentloaded")
-            print("⏳ Chờ trang ổn định (8 giây)...")
-            time.sleep(8)
+            
+            if has_blank_page_history:
+                print("🔄 [Self-Healing] Thực hiện reload trang phòng ngừa chống trắng trang...")
+                self.page.reload()
+                self.page.wait_for_load_state("domcontentloaded")
+                
+            print(f"⏳ Chờ trang ổn định ({8 + extra_delay} giây)...")
+            time.sleep(8 + extra_delay)
+
             
             if "loginpage" in self.page.url:
                 print("❌ CẢNH BÁO: Bạn chưa đăng nhập tài khoản Meta Business Suite trên profile này!")
@@ -311,8 +337,12 @@ class MetaReelsEngine(BaseEngine):
             self.wait_for_step("Edit", "Chỉnh sửa")
             time.sleep(3)
             
-            self.wait_and_click_next("Tiếp tục (2/2) - Chỉnh sửa -> Đăng tải", timeout_ms=30000)
-            self.wait_for_step("Share", "Chia sẻ")
+            self.wait_and_click_next("Tiếp tục (2/2) - Chỉnh sửa -> Đăng tải", timeout_ms=120000)
+            if not self.wait_for_step("Share", "Chia sẻ"):
+                print("⚠️ [Meta] Chưa chuyển sang tab Chia sẻ, thử bấm Next thêm một lần...")
+                self.wait_and_click_next("Tiếp tục (retry) - Chuyển sang Chia sẻ", timeout_ms=60000)
+                if not self.wait_for_step("Share", "Chia sẻ"):
+                    raise Exception("Không thể chuyển sang tab Chia sẻ sau khi bấm Next.")
             time.sleep(3)
 
             if schedule_time:
@@ -323,74 +353,161 @@ class MetaReelsEngine(BaseEngine):
                     hour_str = f"{target_time.hour:02d}"
                     minute_str = f"{target_time.minute:02d}"
                     
-                    schedule_opts = self.page.locator("span:text-is('Lên lịch'), span:text-is('Schedule'), div:text-is('Lên lịch'), div:text-is('Schedule')").all()
+                    schedule_opts = self.page.locator(
+                        "div[role='button']:has-text('Lên lịch'), div[role='button']:has-text('Schedule')"
+                    ).all()
+                    
+                    viewport = self.page.viewport_size
+                    viewport_width = viewport['width'] if viewport else 1280
+                    viewport_height = viewport['height'] if viewport else 720
+                    
                     for opt in schedule_opts:
                         if opt.is_visible():
-                            HumanBehavior.click(self.page, opt, force=True)
-                            time.sleep(random.uniform(1.5, 2.5))
+                            box = opt.bounding_box()
+                            # Skip the final publish button at the bottom right corner if matched
+                            if self.is_footer_button(box, viewport_width, viewport_height):
+                                continue
+                            print("👉 [Meta] Đang click chọn phương thức Lên lịch/Schedule...")
+                            opt.click(force=True)
+                            time.sleep(1)
                             break
                             
-                    active_times_btn = self.page.locator("div[role='button']:has-text('Thời điểm hoạt động tích cực'), div[role='button']:has-text('Active times'), span:has-text('Thời điểm hoạt động tích cực'), span:has-text('Active times')").last
+                    # Always open the active times panel/dialog to schedule
+                    active_times_btn_sel = (
+                        "button:has-text('Thời điểm hoạt động tích cực'), button:has-text('Active times'), "
+                        "div[role='button']:has-text('Thời điểm hoạt động tích cực'), div[role='button']:has-text('Active times'), "
+                        "span:has-text('Thời điểm hoạt động tích cực'), span:has-text('Active times')"
+                    )
+                    
+                    print("⏳ Đang chờ nút 'Thời điểm hoạt động tích cực' hiển thị...")
+                    try:
+                        self.page.locator(active_times_btn_sel).last.wait_for(state="attached", timeout=15000)
+                    except Exception:
+                        pass
+                    active_times_btn = self.page.locator(active_times_btn_sel).last
                     if active_times_btn.is_visible():
-                        print("👉 [Meta] Đang mở Popup Thời điểm hoạt động tích cực...")
-                        HumanBehavior.click(self.page, active_times_btn)
-                        time.sleep(random.uniform(1.5, 2.5))
-                    
-                    dialog = self.page.locator("div[role='dialog']").last
-                    if dialog.is_visible():
-                        date_inputs = dialog.locator("input[placeholder='dd/mm/yyyy']").all()
-                        hour_inputs = dialog.locator("input[aria-label='giờ'], input[aria-label='hours'], input[aria-label='hour']").all()
-                        min_inputs = dialog.locator("input[aria-label='phút'], input[aria-label='minutes'], input[aria-label='minute']").all()
+                        print("👉 [Meta] Đang click 'Thời điểm hoạt động tích cực' để mở Popup lên lịch...")
+                        active_times_btn.scroll_into_view_if_needed()
+                        active_times_btn.click(force=True)
+                        time.sleep(random.uniform(2.5, 3.5))
                     else:
-                        date_inputs = self.page.locator("input[placeholder='dd/mm/yyyy']").all()
-                        hour_inputs = self.page.locator("input[aria-label='giờ'], input[aria-label='hours'], input[aria-label='hour']").all()
-                        min_inputs = self.page.locator("input[aria-label='phút'], input[aria-label='minutes'], input[aria-label='minute']").all()
+                        raise Exception("Không tìm thấy nút 'Thời điểm hoạt động tích cực' (Active times) để thực hiện hẹn lịch an toàn.")
+                        
+                    dialog_sel = "div[role='dialog']"
+                    dialog = self.page.locator(dialog_sel).filter(has_text="Lên lịch đăng bài")
+                    if not dialog.is_visible():
+                        dialog = self.page.locator(dialog_sel).filter(has_text="Schedule post")
+                    if not dialog.is_visible():
+                        dialog = self.page.locator(dialog_sel).last
+                        
+                    try:
+                        dialog.wait_for(state="visible", timeout=10000)
+                    except Exception:
+                        pass
+                        
+                    if not dialog.is_visible():
+                        raise Exception("Không mở được hộp thoại Popup hẹn lịch 'Thời điểm hoạt động tích cực'.")
+                        
+                    date_sel = "input[placeholder*='/'], input[placeholder*='-'], input[placeholder*='yyyy'], input[placeholder*='YYYY']"
+                    date_inputs = dialog.locator(date_sel).all()
+                    hour_inputs = dialog.locator("input[aria-valuemax='23'], input[aria-label*='giờ'], input[aria-label*='hour']").all()
+                    min_inputs = dialog.locator("input[aria-valuemax='59'], input[aria-label*='phút'], input[aria-label*='minute']").all()
                     
-                    print(f"📅 Tìm thấy {len(date_inputs)} ô ngày, {len(hour_inputs)} ô giờ, {len(min_inputs)} ô phút")
+                    print(f"📅 Tìm thấy {len(date_inputs)} ô ngày, {len(hour_inputs)} ô giờ, {len(min_inputs)} ô phút trong popup")
                     
                     for i in range(len(date_inputs)):
-                        if date_inputs[i].is_visible():
-                            print(f"👉 [Meta] Đang điền Ngày (ô {i+1})...")
-                            HumanBehavior.click(self.page, date_inputs[i])
-                            self.page.keyboard.press("Control+A")
-                            time.sleep(0.1)
+                        print(f"👉 [Meta] Đang điền Ngày (ô {i+1})...")
+                        try:
+                            date_inputs[i].click()
+                            date_inputs[i].select_text(timeout=2000)
                             self.page.keyboard.press("Backspace")
                             time.sleep(0.1)
-                            self.page.keyboard.type(date_str, delay=150)
-                            time.sleep(random.uniform(0.8, 1.2))
-                            self.page.keyboard.press("Tab")
-                            time.sleep(random.uniform(0.3, 0.6))
-                            
-                            if i < len(hour_inputs) and hour_inputs[i].is_visible():
-                                print(f"👉 [Meta] Đang điền Giờ (ô {i+1})...")
-                                HumanBehavior.click(self.page, hour_inputs[i])
-                                self.page.keyboard.press("Control+A")
-                                time.sleep(0.1)
+                            self.page.keyboard.type(date_str, delay=50)
+                        except Exception:
+                            try:
+                                date_inputs[i].fill("")
+                                date_inputs[i].fill(date_str)
+                            except Exception:
+                                try:
+                                    self.page.keyboard.press("Control+A")
+                                    time.sleep(0.1)
+                                    self.page.keyboard.press("Backspace")
+                                    time.sleep(0.1)
+                                    self.page.keyboard.type(date_str, delay=150)
+                                except Exception as date_err:
+                                    print(f"⚠️ Lỗi điền ngày ô {i+1}: {date_err}")
+                        time.sleep(random.uniform(0.5, 0.8))
+                        
+                        if i < len(hour_inputs):
+                            print(f"👉 [Meta] Đang điền Giờ (ô {i+1})...")
+                            try:
+                                hour_inputs[i].click()
+                                hour_inputs[i].select_text(timeout=2000)
                                 self.page.keyboard.press("Backspace")
                                 time.sleep(0.1)
                                 self.page.keyboard.type(hour_str)
-                                time.sleep(random.uniform(0.4, 0.6))
-                                
-                            if i < len(min_inputs) and min_inputs[i].is_visible():
-                                print(f"👉 [Meta] Đang điền Phút (ô {i+1})...")
-                                HumanBehavior.click(self.page, min_inputs[i])
-                                self.page.keyboard.press("Control+A")
-                                time.sleep(0.1)
+                            except Exception:
+                                try:
+                                    hour_inputs[i].fill("")
+                                    hour_inputs[i].fill(hour_str)
+                                except Exception:
+                                    try:
+                                        self.page.keyboard.press("Control+A")
+                                        time.sleep(0.1)
+                                        self.page.keyboard.press("Backspace")
+                                        time.sleep(0.1)
+                                        self.page.keyboard.type(hour_str)
+                                    except Exception as hr_err:
+                                        print(f"⚠️ Lỗi điền giờ ô {i+1}: {hr_err}")
+                            time.sleep(random.uniform(0.4, 0.6))
+                            
+                        if i < len(min_inputs):
+                            print(f"👉 [Meta] Đang điền Phút (ô {i+1})...")
+                            try:
+                                min_inputs[i].click()
+                                min_inputs[i].select_text(timeout=2000)
                                 self.page.keyboard.press("Backspace")
                                 time.sleep(0.1)
                                 self.page.keyboard.type(minute_str)
-                                time.sleep(random.uniform(0.4, 0.6))
-                                
-                    if dialog.is_visible():
-                        print("👉 [Meta] Đang bấm Lưu (Save) Popup lên lịch...")
-                        save_btn = dialog.locator("div[role='button']:has-text('Lưu'), div[role='button']:has-text('Save'), button:has-text('Lưu'), button:has-text('Save')").last
+                            except Exception:
+                                try:
+                                    min_inputs[i].fill("")
+                                    min_inputs[i].fill(minute_str)
+                                except Exception:
+                                    try:
+                                        self.page.keyboard.press("Control+A")
+                                        time.sleep(0.1)
+                                        self.page.keyboard.press("Backspace")
+                                        time.sleep(0.1)
+                                        self.page.keyboard.type(minute_str)
+                                    except Exception as min_err:
+                                        print(f"⚠️ Lỗi điền phút ô {i+1}: {min_err}")
+                            time.sleep(random.uniform(0.4, 0.6))
+                            
+                    # Click Save/Lưu button
+                    save_btn_sel = "button:has-text('Lưu'), button:has-text('Save'), div[role='button']:has-text('Lưu'), div[role='button']:has-text('Save')"
+                    try:
+                        # Attempt to locate by the specific tracked dialog
+                        save_btn = dialog.locator(save_btn_sel).last
                         if save_btn.is_visible() and save_btn.is_enabled():
-                            HumanBehavior.click(self.page, save_btn)
+                            print("👉 [Meta] Đang bấm Lưu (Save) Popup lên lịch...")
+                            save_btn.click(force=True)
                             time.sleep(random.uniform(1.5, 2.5))
+                        else:
+                            # Fallback: check visible dialogs on page
+                            page_save_btn = self.page.locator(dialog_sel).locator(save_btn_sel).last
+                            if page_save_btn.is_visible():
+                                print("👉 [Meta] Đang bấm Lưu (Save) qua selector dự phòng...")
+                                page_save_btn.click(force=True)
+                                time.sleep(random.uniform(1.5, 2.5))
+                    except Exception as btn_err:
+                        print(f"⚠️ Lỗi click nút Lưu: {btn_err}")
                             
                     print(f"✅ Đã cấu hình lên lịch thành công cho: {target_time.strftime('%Y-%m-%d %H:%M')}")
+                    time.sleep(2)
                 except Exception as ex:
                     print(f"⚠️ Lỗi khi lên lịch: {ex}")
+
  
             if click_publish:
                 if schedule_time:
@@ -409,12 +526,16 @@ class MetaReelsEngine(BaseEngine):
                 viewport_height = viewport['height'] if viewport else 720
                 
                 publish_btn = None
+                candidates = []
                 for btn in buttons:
                     if btn.is_visible() and btn.is_enabled():
                         box = btn.bounding_box()
-                        if box and box['x'] > viewport_width * 0.7 and box['y'] > viewport_height * 0.7:
-                            publish_btn = btn
-                            break
+                        if self.is_footer_button(box, viewport_width, viewport_height):
+                            candidates.append((box["x"] + box["y"], box, btn))
+
+                candidates.sort(key=lambda item: item[0], reverse=True)
+                if candidates:
+                    _, _, publish_btn = candidates[0]
                             
                 if publish_btn:
                     print(f"👉 Bấm nút Chia sẻ tại tọa độ: {publish_btn.bounding_box()}")
@@ -423,8 +544,7 @@ class MetaReelsEngine(BaseEngine):
                     print("⚠️ Không tìm thấy nút Chia sẻ ở góc dưới bên phải, click mặc định...")
                     HumanBehavior.click(self.page, self.page.locator(publish_btn_selector).first)
                     
-                print("⏳ Đang chờ hệ thống xử lý đăng bài (15 giây)...")
-                time.sleep(15)
+                time.sleep(2)
                 print("🎉 Đăng Reels lên Facebook & Instagram THÀNH CÔNG!")
             else:
                 print("⚠️ [CHẾ ĐỘ THỬ NGHIỆM] Đã điền xong thông tin và bấm Next đến màn hình cuối.")
@@ -439,6 +559,7 @@ class MetaReelsEngine(BaseEngine):
  
         except Exception as e:
             print(f"❌ Có lỗi xảy ra trong quá trình thao tác: {e}")
+            log_error("Meta Reels", str(e), context={"video": video_filename, "schedule_time": schedule_time})
             screenshot_path = os.path.join(self.project_root, "screenshots", "meta_error_screenshot.png")
             try:
                 self.page.screenshot(path=screenshot_path)

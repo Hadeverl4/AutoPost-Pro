@@ -35,6 +35,7 @@ class BaseEngine:
             user_data_dir=self.user_data_dir,
             headless=headless,
             channel="chrome",
+            no_viewport=True,
             args=launch_args,
             ignore_default_args=["--enable-automation"]
         )

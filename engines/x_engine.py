@@ -123,16 +123,17 @@ class XEngine(BaseEngine):
         print("📝 [X] Đang điền nội dung bài đăng...")
         HumanBehavior.click(self.page, text_box)
         time.sleep(random.uniform(0.4, 0.8))
-        self.page.keyboard.press("Control+A")
-        self.page.keyboard.press("Backspace")
+        try:
+            text_box.fill("")
+        except Exception:
+            try:
+                text_box.evaluate("el => el.textContent = ''")
+            except Exception:
+                self.page.keyboard.press("Control+A")
+                self.page.keyboard.press("Backspace")
         time.sleep(random.uniform(0.4, 0.8))
         
-        for char in post_text:
-            self.page.keyboard.type(char)
-            delay = random.uniform(0.04, 0.12)
-            if char in [' ', '\n', '#', '.', ',']:
-                delay += random.uniform(0.1, 0.2)
-            time.sleep(delay)
+        self.page.keyboard.insert_text(post_text)
             
         print(f"✅ [X] Đã điền nội dung: '{post_text[:80]}...'")
         time.sleep(random.uniform(0.8, 1.2))
@@ -241,8 +242,25 @@ class XEngine(BaseEngine):
                 else:
                     print("🚀 [X] Đang bấm nút ĐĂNG (POST)...")
                     self.click_x_post_button(is_schedule=False)
-                print("⏳ [X] Đang chờ hệ thống xử lý sau khi đăng/lên lịch...")
-                time.sleep(10)
+                    
+                # Check for standard overlays/popups after publishing in X
+                print("⏳ Đang theo dõi tiến trình hoàn tất và các popup đề xuất nếu có (tối đa 10 giây)...")
+                start_p = time.time()
+                while time.time() - start_p < 10.0:
+                    try:
+                        dialog = self.page.locator("div[role='dialog'], [class*='modal'], [class*='dialog']").last
+                        if dialog.is_visible():
+                            print("⚠️ [X] Phát hiện popup xuất hiện sau khi click đăng bài.")
+                            for kw in ["Not now", "Got it", "Đã hiểu", "Done", "Hoàn tất", "Close", "Đóng", "Skip", "Bỏ qua"]:
+                                btn = dialog.locator(f"button:has-text('{kw}'), div[role='button']:has-text('{kw}')").first
+                                if btn.is_visible():
+                                    print(f"👉 [X] Bấm nút đóng popup: '{kw}'")
+                                    HumanBehavior.click(self.page, btn)
+                                    time.sleep(1)
+                                    break
+                    except Exception:
+                        pass
+                    time.sleep(1.0)
                 if schedule_time:
                     print("🎉 [X] Lên lịch bài THÀNH CÔNG!")
                 else:

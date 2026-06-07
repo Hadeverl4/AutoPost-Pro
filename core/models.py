@@ -31,6 +31,7 @@ class BatchRequest(BaseModel):
     batch: List[BatchItem]
     click_post: bool = True
     profile: Optional[str] = "browser_profile"
+    auto_shutdown: Optional[bool] = False
 
 class SetupProfileRequest(BaseModel):
     profile: str
@@ -45,3 +46,7 @@ class AutoRunRequest(BaseModel):
 
 class SmartBatchRequest(BatchRequest):
     prompt: str = ""
+
+class RenameProfileRequest(BaseModel):
+    profile: str
+    name: str

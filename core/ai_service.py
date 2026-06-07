@@ -16,6 +16,8 @@ def generate_content_sync(video: VideoData, prompt_template: str) -> SocialConte
     max_retries = 3
     backoff_delay = 8.0
     
+    print(f"🤖 [AI] Bắt đầu gọi API tạo nội dung cho: {video.filename}...")
+    
     for attempt in range(max_retries):
         with concurrent.futures.ThreadPoolExecutor() as executor:
             future = executor.submit(
@@ -36,10 +38,14 @@ def generate_content_sync(video: VideoData, prompt_template: str) -> SocialConte
                     text = text[3:]
                 if text.endswith("```"):
                     text = text[:-3]
-                return SocialContent(**json.loads(text.strip()))
+                
+                result = SocialContent(**json.loads(text.strip()))
+                print(f"✅ [AI] Tạo nội dung THÀNH CÔNG cho {video.filename} ở lần thử {attempt + 1}!")
+                return result
             except Exception as e:
-                print(f"⚠️ [AI Lần {attempt + 1}] Gặp lỗi hoặc timeout cho {video.filename}: {e}")
+                print(f"⚠️ [AI Lần {attempt + 1} THẤT BẠI] Gặp lỗi hoặc timeout cho {video.filename}: {e}")
                 if attempt == max_retries - 1:
+                    print(f"❌ [AI] Tạo nội dung THẤT BẠI HOÀN TOÀN cho {video.filename} sau {max_retries} lần thử.")
                     raise Exception(f"API AI (Gemini) bị treo hoặc lỗi liên tục sau {max_retries} lần thử! Chi tiết: {e}")
                 print(f"⏳ Nghỉ {backoff_delay} giây trước khi thử lại...")
                 time.sleep(backoff_delay)

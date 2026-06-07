@@ -49,40 +49,55 @@ class ThreadsEngine(BaseEngine):
     def open_new_thread(self):
         print("📝 [Threads] Đang mở khung tạo bài mới...")
 
-        text_box = self.page.locator(
-            "div[role='textbox'][contenteditable='true'], textarea"
+        # Nếu dialog đã mở sẵn, trả về textbox trong dialog luôn
+        dialog_text_box = self.page.locator("div[role='dialog'] div[role='textbox'][contenteditable='true'], div[role='dialog'] textarea").first
+        if dialog_text_box.is_visible():
+            print("✅ [Threads] Khung soạn bài trong dialog đã hiển thị sẵn.")
+            return dialog_text_box
+
+        # Thử bấm vào khung "What's new?" / "Bạn đang nghĩ gì?" ở đầu bảng tin trước (nút khoanh đỏ)
+        whats_new_btn = self.page.locator(
+            'div[role="button"]:has-text("What\'s new?"), '
+            'div[role="button"]:has-text("Bạn đang nghĩ gì?"), '
+            'span:has-text("What\'s new?"), '
+            'span:has-text("Bạn đang nghĩ gì?")'
         ).first
+
+        if whats_new_btn.is_visible(timeout=3000):
+            print("👉 [Threads] Đang bấm vào khu vực 'What's new?' đầu bảng tin...")
+            HumanBehavior.click(self.page, whats_new_btn)
+            time.sleep(random.uniform(1.5, 2.5))
+        else:
+            # Fallback nếu không có khung ở đầu bảng tin, dùng các selector khác (như sidebar)
+            new_thread_selectors = [
+                "div[role='button']:has-text('New thread')",
+                "button:has-text('New thread')",
+                "svg[aria-label='New thread']",
+                "svg[aria-label='Create']",
+                "svg[aria-label='Tạo']",
+                "a[href*='/intent/post']",
+            ]
+            for selector in new_thread_selectors:
+                try:
+                    btn = self.page.locator(selector).first
+                    if btn.is_visible(timeout=2000):
+                        print(f"👉 [Threads] Đang bấm nút tạo bài: {selector}")
+                        HumanBehavior.click(self.page, btn)
+                        time.sleep(random.uniform(1.5, 2.5))
+                        break
+                except Exception:
+                    continue
+
+        text_box = self.page.locator("div[role='dialog'] div[role='textbox'][contenteditable='true'], div[role='dialog'] textarea").first
         try:
-            text_box.wait_for(state="visible", timeout=5000)
-            print("✅ [Threads] Khung soạn bài đã hiển thị sẵn.")
+            text_box.wait_for(state="visible", timeout=10000)
+            print("✅ [Threads] Khung soạn bài đã hiển thị trong dialog.")
             return text_box
         except Exception:
-            pass
-
-        new_thread_selectors = [
-            "div[role='button']:has-text('New thread')",
-            "button:has-text('New thread')",
-            "a[href*='/intent/post']",
-            "div[role='button'][aria-label*='Create']",
-            "div[role='button'][aria-label*='New thread']",
-            "div[role='button'][aria-label*='Bài viết']",
-            "div[role='button'][aria-label*='Tạo']",
-        ]
-
-        for selector in new_thread_selectors:
-            try:
-                btn = self.page.locator(selector).first
-                if btn.is_visible(timeout=3000):
-                    print(f"👉 [Threads] Đang bấm nút New thread/Tạo bài: {selector}")
-                    HumanBehavior.click(self.page, btn)
-                    time.sleep(random.uniform(1.5, 2.5))
-                    break
-            except Exception:
-                continue
-
-        text_box.wait_for(state="visible", timeout=20000)
-        print("✅ [Threads] Khung soạn bài đã hiển thị.")
-        return text_box
+            any_text_box = self.page.locator("div[role='textbox'][contenteditable='true'], textarea").first
+            any_text_box.wait_for(state="visible", timeout=5000)
+            print("✅ [Threads] Khung soạn bài đã hiển thị (fallback).")
+            return any_text_box
 
     def upload_media_file(self, video_path):
         print(f"⬆️ [Threads] Đang tải file video lên: {video_path}")
@@ -129,15 +144,25 @@ class ThreadsEngine(BaseEngine):
         print("📝 [Threads] Đang điền nội dung bài đăng...")
         HumanBehavior.click(self.page, text_box)
         time.sleep(random.uniform(0.4, 0.8))
-        self.page.keyboard.press("Control+A")
-        self.page.keyboard.press("Backspace")
+        try:
+            text_box.fill("")
+        except Exception:
+            try:
+                text_box.evaluate("el => el.textContent = ''")
+            except Exception:
+                self.page.keyboard.press("Control+A")
+                self.page.keyboard.press("Backspace")
         time.sleep(random.uniform(0.4, 0.8))
 
-        words = [w for w in thread_text.split(" ") if w.strip()]
-        regular_words = [w for w in words if not w.startswith("#")]
-        hashtags = [w for w in words if w.startswith("#")]
+        import re
+        hashtags = re.findall(r'#\S+', thread_text)
         
-        description = " ".join(regular_words)
+        description = thread_text
+        for tag in hashtags:
+            description = description.replace(tag, "")
+        
+        # Dọn dẹp khoảng trắng nhưng giữ lại văn bản mô tả sạch
+        description = re.sub(r'\s+', ' ', description).strip()
         
         if description:
             print(f"✍️ [Threads] Đang ghi mô tả: '{description}'")
@@ -158,28 +183,26 @@ class ThreadsEngine(BaseEngine):
             self.page.keyboard.press("Enter")
             time.sleep(random.uniform(0.8, 1.2))
             
-            if len(hashtags) > 1:
-                self.page.keyboard.press("Space")
-                time.sleep(random.uniform(0.2, 0.4))
-                other_tags = " ".join(hashtags[1:])
-                print(f"🏷️ [Threads] Ghi các hashtag phụ như text thường: '{other_tags}'")
-                self.page.keyboard.insert_text(other_tags)
-                time.sleep(random.uniform(0.8, 1.2))
+            # Threads chỉ cần duy nhất 1 hashtag chủ đề/cộng đồng, bỏ qua các hashtag phụ khác
+            pass
 
         print(f"✅ [Threads] Đã điền nội dung và xử lý chủ đề thành công.")
         time.sleep(random.uniform(1.5, 2.5))
 
     def click_threads_post_button(self, is_scheduled=False):
+        dialog = self.page.locator("div").filter(
+            has=self.page.locator("div[role='textbox'][contenteditable='true'], textarea")
+        )
+
         if is_scheduled:
             print("⏳ [Threads] Đang chờ nút đăng chuyển sang chế độ hẹn giờ...")
             try:
-                self.page.locator("div[role='dialog'] div[role='button']:has-text('Schedule'), div[role='dialog'] button:has-text('Schedule'), div[role='dialog'] div[role='button']:has-text('Lên lịch'), div[role='dialog'] button:has-text('Lên lịch')").wait_for(state="visible", timeout=6000)
+                dialog.locator("div[role='button']:has-text('Schedule'), button:has-text('Schedule'), div[role='button']:has-text('Lên lịch'), button:has-text('Lên lịch')").wait_for(state="visible", timeout=6000)
                 time.sleep(1)
             except Exception:
                 print("⚠️ [Threads] Hết thời gian chờ nút chuyển văn bản, tiến hành bấm theo các selector có sẵn...")
                 
-        dialog = self.page.locator("div[role='dialog']").first
-        if not dialog.is_visible():
+        if not dialog.first.is_visible():
             dialog = self.page 
 
         btn = None
@@ -246,20 +269,33 @@ class ThreadsEngine(BaseEngine):
                     minute_val = f"{target_time.minute:02d}"
                     ampm_val = "AM" if target_time.hour < 12 else "PM"
                     
-                    dialog = self.page.locator("div[role='dialog']").first
-                    more_btn = dialog.locator("svg[aria-label='More'], svg[aria-label='Khác']").first
-                    if more_btn.is_visible(timeout=5000):
-                        HumanBehavior.click(self.page, more_btn.locator(".."))
-                        time.sleep(random.uniform(1.5, 2.5))
+                    dialog = self.page.locator("div[role='dialog']").last
+                    more_btn = dialog.locator("div[role='button']:has(svg[aria-label='More']), div[role='button']:has(svg[aria-label='Khác'])").first
+                    more_btn.wait_for(state="visible", timeout=5000)
+                    HumanBehavior.click(self.page, more_btn)
+                    time.sleep(random.uniform(1.5, 2.5))
+                    if True:
                         
-                        schedule_opts = self.page.locator("div[role='menuitem']:has-text('Schedule'), div[role='button']:has-text('Schedule'), span:has-text('Schedule')").all()
-                        for opt in schedule_opts:
-                            if opt.is_visible():
-                                HumanBehavior.click(self.page, opt, force=True)
-                                time.sleep(random.uniform(1.5, 2.5))
-                                break
+                        menu_container = self.page.locator("div[role='menu']").last
+                        menu_container.wait_for(state="visible", timeout=5000)
+                        schedule_opt = menu_container.locator(
+                            "div[role='menuitem']:has-text('Schedule'), "
+                            "div[role='button']:has-text('Schedule'), "
+                            "span:has-text('Schedule'), "
+                            "div[role='menuitem']:has-text('Lên lịch'), "
+                            "div[role='button']:has-text('Lên lịch'), "
+                            "span:has-text('Lên lịch')"
+                        ).first
+                        schedule_opt.wait_for(state="visible", timeout=5000)
+                        HumanBehavior.click(self.page, schedule_opt, force=True)
+                        time.sleep(random.uniform(1.5, 2.5))
                                 
                         try:
+                            picker_container = self.page.locator("div[role='menu']").filter(
+                                has=self.page.locator("input[placeholder='hh']")
+                            ).last
+                            picker_container.wait_for(state="visible", timeout=5000)
+                            
                             target_month = target_time.month
                             target_year = target_time.year
                             target_day = target_time.day
@@ -292,7 +328,7 @@ class ThreadsEngine(BaseEngine):
                             print("📅 [Threads] Đang điều hướng lịch...")
                             for _ in range(12):
                                 header_text = ""
-                                prev_btn = self.page.locator("button[aria-label='Previous Month'], button[aria-label='Tháng trước'], button[aria-label*='Prev'], button[aria-label*='trước']").first
+                                prev_btn = picker_container.locator("button[aria-label='Previous Month'], button[aria-label='Tháng trước'], button[aria-label*='Prev'], button[aria-label*='trước']").first
                                 if prev_btn.is_visible():
                                     h2_el = prev_btn.locator("xpath=../preceding-sibling::div//h2").first
                                     if not h2_el.is_visible():
@@ -301,12 +337,12 @@ class ThreadsEngine(BaseEngine):
                                         header_text = h2_el.inner_text()
                                         
                                 if not header_text:
-                                    h2_el = self.page.locator("div[role='dialog'] h2").first
+                                    h2_el = picker_container.locator("h2").first
                                     if h2_el.is_visible() and h2_el.inner_text().strip() not in ["For you", "Dành cho bạn"]:
                                         header_text = h2_el.inner_text()
                                     else:
                                         for cls in ["xuxw1ft", "xlyipyv"]:
-                                            span_el = self.page.locator(f"span[class*='{cls}']").first
+                                            span_el = picker_container.locator(f"span[class*='{cls}']").first
                                             if span_el.is_visible() and span_el.inner_text().strip() not in ["For you", "Dành cho bạn"]:
                                                 header_text = span_el.inner_text()
                                                 break
@@ -327,8 +363,8 @@ class ThreadsEngine(BaseEngine):
                                 curr_total_months = curr_year * 12 + curr_month
                                 target_total_months = target_year * 12 + target_month
                                 
-                                prev_month_btn = self.page.locator("button[aria-label='Previous Month'], button[aria-label='Tháng trước'], button[aria-label*='Prev'], button[aria-label*='trước']").first
-                                next_month_btn = self.page.locator("button[aria-label='Next Month'], button[aria-label='Tháng sau'], button[aria-label*='Next'], button[aria-label*='sau']").first
+                                prev_month_btn = picker_container.locator("button[aria-label='Previous Month'], button[aria-label='Tháng trước'], button[aria-label*='Prev'], button[aria-label*='trước']").first
+                                next_month_btn = picker_container.locator("button[aria-label='Next Month'], button[aria-label='Tháng sau'], button[aria-label*='Next'], button[aria-label*='sau']").first
                                 
                                 if target_total_months > curr_total_months:
                                     if next_month_btn.is_visible():
@@ -343,7 +379,7 @@ class ThreadsEngine(BaseEngine):
                                         break
                                 time.sleep(random.uniform(1.2, 1.8))
                                 
-                            day_cells = self.page.locator("div[role='gridcell'], [role='button'][aria-label]").all()
+                            day_cells = picker_container.locator("div[role='gridcell'], [role='button'][aria-label]").all()
                             day_clicked = False
                             
                             eng_months_short = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -380,7 +416,7 @@ class ThreadsEngine(BaseEngine):
                                     
                             if not day_clicked:
                                 print(f"⚠️ [Threads] Không tìm thấy cell khớp aria-label, dùng fallback get_by_text cho ngày {day_val}...")
-                                day_btn = self.page.get_by_text(day_val, exact=True).last
+                                day_btn = picker_container.get_by_text(day_val, exact=True).last
                                 if day_btn.is_visible(timeout=2000):
                                     HumanBehavior.click(self.page, day_btn)
                                     
@@ -388,19 +424,19 @@ class ThreadsEngine(BaseEngine):
                         except Exception as day_err:
                             print(f"⚠️ [Threads] Lỗi khi chọn ngày: {day_err}")
                         
-                        hh_input = self.page.locator("input[placeholder='hh']")
+                        hh_input = picker_container.locator("input[placeholder='hh']")
                         if hh_input.is_visible(timeout=2000):
                             hh_input.fill(hour_val)
                             time.sleep(random.uniform(0.3, 0.6))
                             
-                        mm_input = self.page.locator("input[placeholder='mm']")
+                        mm_input = picker_container.locator("input[placeholder='mm']")
                         if mm_input.is_visible(timeout=2000):
                             mm_input.fill(minute_val)
                             time.sleep(random.uniform(0.3, 0.6))
                         
                         try:
                             ampm_input = None
-                            for inp in self.page.locator("input").all():
+                            for inp in picker_container.locator("input").all():
                                 val = inp.get_attribute("value") or ""
                                 if val in ["AM", "PM", "SA", "CH"]:
                                     ampm_input = inp
@@ -441,17 +477,14 @@ class ThreadsEngine(BaseEngine):
                             print(f"⚠️ [Threads] Lỗi khi đổi AM/PM: {ex}")
                             
                         time.sleep(random.uniform(0.8, 1.5))
-                        done_btn = self.page.locator("div[role='button']:has-text('Done'), div[role='button']:has-text('Xong'), button:has-text('Done'), button:has-text('Xong')").first
-                        if done_btn.is_visible(timeout=2000):
-                            HumanBehavior.click(self.page, done_btn)
-                            time.sleep(random.uniform(1.5, 2.5))
-                            print(f"✅ [Threads] Đã cấu hình lên lịch thành công cho: {target_time.strftime('%Y-%m-%d %H:%M')}")
-                        else:
-                            print("⚠️ [Threads] Lỗi: Không tìm thấy nút Done để xác nhận lên lịch.")
-                    else:
-                        print("⚠️ [Threads] Không tìm thấy nút More để mở tùy chọn Schedule.")
+                        done_btn = picker_container.locator("div[role='button']:has-text('Done'), div[role='button']:has-text('Xong'), button:has-text('Done'), button:has-text('Xong')").first
+                        done_btn.wait_for(state="visible", timeout=5000)
+                        HumanBehavior.click(self.page, done_btn)
+                        time.sleep(random.uniform(1.5, 2.5))
+                        print(f"✅ [Threads] Đã cấu hình lên lịch thành công cho: {target_time.strftime('%Y-%m-%d %H:%M')}")
                 except Exception as ex:
-                    print(f"⚠️ [Threads] Lỗi khi cấu hình lên lịch: {ex}")
+                    print(f"❌ [Threads] Lỗi khi cấu hình lên lịch: {ex}")
+                    raise ex
 
             if click_post:
                 if schedule_time:
@@ -459,8 +492,25 @@ class ThreadsEngine(BaseEngine):
                 else:
                     print("🚀 [Threads] Đang bấm nút ĐĂNG (POST)...")
                 self.click_threads_post_button(is_scheduled=bool(schedule_time))
-                print("⏳ [Threads] Đang chờ hệ thống xử lý sau khi đăng/lên lịch...")
-                time.sleep(10)
+                
+                # Check for standard overlays/popups after publishing in Threads
+                print("⏳ Đang theo dõi tiến trình hoàn tất và các popup đề xuất nếu có (tối đa 10 giây)...")
+                start_p = time.time()
+                while time.time() - start_p < 10.0:
+                    try:
+                        dialog = self.page.locator("div[role='dialog'], [class*='modal'], [class*='dialog']").last
+                        if dialog.is_visible():
+                            print("⚠️ [Threads] Phát hiện popup xuất hiện sau khi click đăng bài.")
+                            for kw in ["Not now", "Got it", "Đã hiểu", "Done", "Hoàn tất", "Close", "Đóng", "Skip", "Bỏ qua"]:
+                                btn = dialog.locator(f"button:has-text('{kw}'), div[role='button']:has-text('{kw}')").first
+                                if btn.is_visible():
+                                    print(f"👉 [Threads] Bấm nút đóng popup: '{kw}'")
+                                    HumanBehavior.click(self.page, btn)
+                                    time.sleep(1)
+                                    break
+                    except Exception:
+                        pass
+                    time.sleep(1.0)
                 if schedule_time:
                     print("🎉 [Threads] Lên lịch bài THÀNH CÔNG!")
                 else:

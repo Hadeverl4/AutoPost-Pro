@@ -187,7 +187,7 @@ Kịch bản video:
     });
 
     // Custom Profile Names Loading
-    function loadProfileNames() {
+    async function loadProfileNames() {
         const options = profileSelect.options;
         for (let i = 0; i < options.length; i++) {
             const opt = options[i];
@@ -195,6 +195,21 @@ Kịch bản video:
             if (savedName) {
                 opt.text = savedName;
             }
+        }
+        
+        try {
+            const res = await fetch('/api/profile-names');
+            const serverNames = await res.json();
+            for (let i = 0; i < options.length; i++) {
+                const opt = options[i];
+                const serverName = serverNames[opt.value];
+                if (serverName) {
+                    opt.text = serverName;
+                    localStorage.setItem(`profileName_${opt.value}`, serverName);
+                }
+            }
+        } catch (e) {
+            console.error("Lỗi đồng bộ tên profile từ máy chủ:", e);
         }
     }
 
@@ -207,15 +222,28 @@ Kịch bản video:
             
             const newName = await showCustomPrompt("Đổi tên Kênh", `Nhập tên hiển thị mới cho Kênh [${currentValue}]:`, currentValue);
             if (newName && newName.trim() !== "") {
-                selectedOption.text = newName.trim();
-                localStorage.setItem(`profileName_${selectedOption.value}`, newName.trim());
-                await showCustomAlert("Thành công", `Đã đổi tên kênh thành: ${newName.trim()}`);
+                const trimmedName = newName.trim();
+                selectedOption.text = trimmedName;
+                localStorage.setItem(`profileName_${selectedOption.value}`, trimmedName);
+                
+                try {
+                    await fetch('/api/rename-profile', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ profile: selectedOption.value, name: trimmedName })
+                    });
+                } catch (e) {
+                    console.error("Lỗi đồng bộ tên profile lên máy chủ:", e);
+                }
+                
+                await showCustomAlert("Thành công", `Đã đổi tên kênh thành: ${trimmedName}`);
             }
         });
     }
 
     // Initial load
     loadProfileNames();
+
     loadPromptForProfile();
 
     let isPromptLocked = false;
@@ -249,19 +277,49 @@ Kịch bản video:
             videos = data.videos;
             videoCount.textContent = videos.length;
             
+            const selectAllLabel = document.getElementById('select-all-label');
+            const selectAllCheckbox = document.getElementById('select-all-checkbox');
+            
             if (videos.length === 0) {
                 videoList.innerHTML = `<div class="empty-state"><p>Chưa có video nào. Vui lòng thả video vào thư mục <code>uploads/</code> và quét lại.</p></div>`;
                 btnScan.textContent = "🔄 Quét Video & Áp dụng Lịch";
+                if (selectAllLabel) selectAllLabel.style.display = 'none';
                 return;
             }
 
             renderVideos();
             applySchedule();
             btnScan.textContent = "🔄 Quét Lại & Cập Nhật Lịch";
+            if (selectAllLabel) selectAllLabel.style.display = 'flex';
+            if (selectAllCheckbox) selectAllCheckbox.checked = true;
         } catch (error) {
             console.error(error);
             await showCustomAlert("Lỗi", "Lỗi khi kết nối với máy chủ!");
             btnScan.textContent = "🔄 Quét Video & Áp dụng Lịch";
+        }
+    });
+
+    // Select/Deselect All Videos logic
+    const selectAllCheckbox = document.getElementById('select-all-checkbox');
+    if (selectAllCheckbox) {
+        selectAllCheckbox.addEventListener('change', (e) => {
+            const isChecked = e.target.checked;
+            const checkboxes = document.querySelectorAll('.video-select-checkbox');
+            checkboxes.forEach(cb => {
+                cb.checked = isChecked;
+            });
+        });
+    }
+
+    // Update select-all checkbox when individual checkboxes are checked/unchecked
+    document.addEventListener('change', (e) => {
+        if (e.target.classList.contains('video-select-checkbox')) {
+            const selectAll = document.getElementById('select-all-checkbox');
+            if (selectAll) {
+                const checkboxes = Array.from(document.querySelectorAll('.video-select-checkbox'));
+                const allChecked = checkboxes.every(cb => cb.checked);
+                selectAll.checked = allChecked;
+            }
         }
     });
 
@@ -538,6 +596,38 @@ Kịch bản video:
         fillEmptyContentForAuto(card, data.results[0]);
     }
 
+    async function waitForBatchReset(btnStart, oldText) {
+        btnStart.disabled = true;
+
+        while (true) {
+            await new Promise(resolve => setTimeout(resolve, 5000));
+
+            try {
+                const statusRes = await fetch('/api/batch-status');
+                const statusData = await statusRes.json();
+                const status = statusData.status || 'idle';
+
+                if (status === 'running') {
+                    btnStart.innerHTML = '<span class="spinner"></span> Đang chạy chuỗi hẹn lịch...';
+                    continue;
+                }
+
+                btnStart.disabled = false;
+                btnStart.innerHTML = oldText;
+
+                if (status === 'completed') {
+                    await showCustomAlert("Hoàn tất", "Chuỗi hẹn lịch đã hoàn tất. Hệ thống đã trở về trạng thái ban đầu.");
+                } else if (status === 'failed') {
+                    await showCustomAlert("Có lỗi", statusData.message || "Chuỗi hẹn lịch bị lỗi. Nút đã được reset để bạn có thể chạy lại.");
+                }
+                return;
+            } catch (e) {
+                console.error("Lỗi kiểm tra trạng thái batch:", e);
+                btnStart.innerHTML = '<span class="spinner"></span> Đang chạy, chờ server phản hồi...';
+            }
+        }
+    }
+
     document.getElementById('btn-start-batch').addEventListener('click', async (event) => {
         event.preventDefault();
         event.stopImmediatePropagation();
@@ -643,26 +733,28 @@ Kịch bản video:
                 });
             }
 
+            const autoShutdown = document.getElementById('auto-shutdown-checkbox')?.checked || false;
             btnStart.innerHTML = '<span class="spinner"></span> Đang gửi smart batch...';
             const res = await fetch('/api/start-smart-batch', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ batch: payload, prompt: promptTemplate, click_post: true, profile: selectedProfile })
+                body: JSON.stringify({ batch: payload, prompt: promptTemplate, click_post: true, profile: selectedProfile, auto_shutdown: autoShutdown })
             });
             const data = await res.json();
             if (data.success) {
                 await showCustomAlert("Khởi chạy thành công", "Tiến trình đã khởi chạy trên Terminal. Server sẽ tự viết mô tả còn thiếu rồi tự chạy batch.");
+                btnStart.innerHTML = '<span class="spinner"></span> Đang chạy chuỗi hẹn lịch...';
+                await waitForBatchReset(btnStart, oldText);
             } else {
                 await showCustomAlert("Lỗi", "Lỗi: " + data.error);
+                btnStart.disabled = false;
+                btnStart.innerHTML = oldText;
             }
         } catch (e) {
             console.error(e);
             await showCustomAlert("Lỗi Hệ Thống", "Lỗi trong quá trình tự động viết mô tả hoặc gửi batch: " + e.message);
-        } finally {
-            setTimeout(() => {
-                btnStart.disabled = false;
-                btnStart.innerHTML = oldText;
-            }, 3000);
+            btnStart.disabled = false;
+            btnStart.innerHTML = oldText;
         }
     }, true);
 

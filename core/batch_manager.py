@@ -54,7 +54,7 @@ def _save_batch_report(results: List[Dict]):
         json.dump(results, f, ensure_ascii=False, indent=2)
     print(f"📄 Đã lưu báo cáo batch tại: {os.path.abspath(report_path)}")
 
-def run_batch_task_v2(batch: List[BatchItem], click_post: bool = True, pipeline_start_time: float = None, profile: str = "browser_profile"):
+def run_batch_task_v2(batch: List[BatchItem], click_post: bool = True, pipeline_start_time: float = None, profile: str = "browser_profile", auto_shutdown: bool = False):
     os.environ["ACTIVE_BROWSER_PROFILE"] = profile
     if pipeline_start_time is None:
         pipeline_start_time = time.time()
@@ -87,6 +87,7 @@ def run_batch_task_v2(batch: List[BatchItem], click_post: bool = True, pipeline_
                     user_data_dir=user_data_dir,
                     headless=False,
                     channel="chrome",
+                    no_viewport=True,
                     args=launch_args,
                     ignore_default_args=["--enable-automation"]
                 )
@@ -182,8 +183,14 @@ def run_batch_task_v2(batch: List[BatchItem], click_post: bool = True, pipeline_
     print(f"📊 Tổng kết: {success_count} thành công, {error_count} lỗi.")
     print(f"⏱️ Tổng thời gian thực hiện: {duration_str}")
     print("=========================================")
+    
+    if auto_shutdown:
+        print("\n🔌 [Auto Shutdown] Đã hoàn tất toàn bộ tiến trình đăng bài!")
+        print("🔌 Hệ thống sẽ tự động tắt máy tính sau 60 giây nữa.")
+        print("💡 Gõ 'shutdown /a' trong CMD/Terminal để hủy bỏ lệnh tắt máy.")
+        os.system("shutdown /s /t 60")
 
-def smart_prepare_and_run_task(batch: List[BatchItem], prompt: str, click_post: bool = True, profile: str = "browser_profile"):
+def smart_prepare_and_run_task(batch: List[BatchItem], prompt: str, click_post: bool = True, profile: str = "browser_profile", auto_shutdown: bool = False):
     os.environ["ACTIVE_BROWSER_PROFILE"] = profile
     pipeline_start_time = time.time()
     print("=========================================")
@@ -207,4 +214,4 @@ def smart_prepare_and_run_task(batch: List[BatchItem], prompt: str, click_post: 
             except Exception as e:
                 print(f"❌ Lỗi khi generate nội dung cho {item.filename}: {e}")
                 
-    run_batch_task_v2(batch, click_post, pipeline_start_time, profile)
+    run_batch_task_v2(batch, click_post, pipeline_start_time, profile, auto_shutdown)

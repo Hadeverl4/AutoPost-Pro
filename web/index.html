@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AutoPost Pro - Batch Scheduler</title>
     <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/style.css?v=2.5">
+    <link rel="stylesheet" href="/static/style.css?v=2.7">
 </head>
 <body>
     <div class="background-orbs">
@@ -16,7 +16,7 @@
 
     <div class="container">
         <header>
-            <h1>AutoPost Pro <span class="badge">v2.5</span></h1>
+            <h1>AutoPost Pro <span class="badge">v2.7</span></h1>
             <div class="author-tag">by <span class="signature">Fonq</span></div>
             <p>Hệ thống tự động lên lịch và đăng bài đa nền tảng bằng AI</p>
         </header>
@@ -81,9 +81,19 @@ Kịch bản video:
         </div>
 
         <div class="panel dashboard-panel glass">
-            <div class="dashboard-header">
-                <h2>📋 Danh sách Video (<span id="video-count">0</span>)</h2>
-                <button id="btn-start-batch" class="btn success pulse">🚀 Tiến hành Bắt đầu Lên Lịch Toàn Bộ</button>
+            <div class="dashboard-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px;">
+                <div style="display: flex; align-items: center; gap: 15px;">
+                    <h2 style="margin: 0;">📋 Danh sách Video (<span id="video-count">0</span>)</h2>
+                    <label id="select-all-label" style="display: none; align-items: center; gap: 6px; font-weight: 600; font-size: 0.95rem; cursor: pointer; color: var(--text-muted); user-select: none;">
+                        <input type="checkbox" id="select-all-checkbox" checked style="width: 18px; height: 18px; cursor: pointer; margin: 0;"> Chọn tất cả
+                    </label>
+                </div>
+                <div style="display: flex; align-items: center; gap: 15px;">
+                    <label style="display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 0.95rem; cursor: pointer; color: var(--text-muted); user-select: none;">
+                        <input type="checkbox" id="auto-shutdown-checkbox" style="width: 18px; height: 18px; cursor: pointer; margin: 0;"> 🔌 Tắt máy khi xong
+                    </label>
+                    <button id="btn-start-batch" class="btn success pulse">🚀 Tiến hành Bắt đầu Lên Lịch Toàn Bộ</button>
+                </div>
             </div>
             
             <div class="video-list" id="video-list">
@@ -108,6 +118,6 @@ Kịch bản video:
         </div>
     </div>
 
-    <script src="/static/script.js?v=2.5"></script>
+    <script src="/static/script.js?v=2.7"></script>
 </body>
 </html>
