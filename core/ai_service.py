@@ -5,6 +5,7 @@ from google import genai
 from google.genai import types
 from core.config import Config
 from core.models import VideoData, SocialContent
+from core.terminal_logger import log_line, timer_elapsed, timer_start
 
 def generate_content_sync(video: VideoData, prompt_template: str) -> SocialContent:
     if not Config.GEMINI_API_KEY:
@@ -16,9 +17,12 @@ def generate_content_sync(video: VideoData, prompt_template: str) -> SocialConte
     max_retries = 3
     backoff_delay = 8.0
     
-    print(f"🤖 [AI] Bắt đầu gọi API tạo nội dung cho: {video.filename}...")
+    total_timer = timer_start()
+    log_line("START", "AI", f"Gọi Gemini tạo nội dung: {video.filename}")
     
     for attempt in range(max_retries):
+        attempt_timer = timer_start()
+        log_line("RUN", "AI", f"Lần thử {attempt + 1}/{max_retries}: {video.filename}")
         with concurrent.futures.ThreadPoolExecutor() as executor:
             future = executor.submit(
                 client.models.generate_content,
@@ -40,13 +44,13 @@ def generate_content_sync(video: VideoData, prompt_template: str) -> SocialConte
                     text = text[:-3]
                 
                 result = SocialContent(**json.loads(text.strip()))
-                print(f"✅ [AI] Tạo nội dung THÀNH CÔNG cho {video.filename} ở lần thử {attempt + 1}!")
+                log_line("DONE", "AI", f"Tạo nội dung thành công ở lần thử {attempt + 1}: {video.filename}", timer_elapsed(total_timer))
                 return result
             except Exception as e:
-                print(f"⚠️ [AI Lần {attempt + 1} THẤT BẠI] Gặp lỗi hoặc timeout cho {video.filename}: {e}")
+                log_line("WARN", "AI", f"Lần thử {attempt + 1} thất bại: {e}", timer_elapsed(attempt_timer))
                 if attempt == max_retries - 1:
-                    print(f"❌ [AI] Tạo nội dung THẤT BẠI HOÀN TOÀN cho {video.filename} sau {max_retries} lần thử.")
+                    log_line("ERROR", "AI", f"Tạo nội dung thất bại sau {max_retries} lần thử: {video.filename}", timer_elapsed(total_timer))
                     raise Exception(f"API AI (Gemini) bị treo hoặc lỗi liên tục sau {max_retries} lần thử! Chi tiết: {e}")
-                print(f"⏳ Nghỉ {backoff_delay} giây trước khi thử lại...")
+                log_line("WAIT", "AI", f"Nghỉ {int(backoff_delay)} giây trước khi thử lại.")
                 time.sleep(backoff_delay)
                 backoff_delay *= 2.0

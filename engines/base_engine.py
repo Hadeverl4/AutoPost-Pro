@@ -1,5 +1,6 @@
 import os
 from playwright.sync_api import sync_playwright, Page, BrowserContext
+from core.terminal_logger import log_line
 
 class BaseEngine:
     def __init__(self, platform_name: str, browser_context: BrowserContext = None):
@@ -14,7 +15,7 @@ class BaseEngine:
 
     def start_browser(self, headless: bool = False):
         if self._shared_browser and self.browser:
-            print(f"📂 [{self.platform_name}] Sử dụng trình duyệt chia sẻ. Đang mở tab mới...")
+            log_line("INFO", self.platform_name, "Sử dụng trình duyệt chia sẻ, mở tab mới.")
             self.page = self.browser.new_page()
             self.page.set_default_navigation_timeout(0)
             self.page.set_default_timeout(0)
@@ -22,7 +23,7 @@ class BaseEngine:
 
         profile_name = os.environ.get("ACTIVE_BROWSER_PROFILE", "browser_profile")
         self.user_data_dir = os.path.join(self.project_root, profile_name)
-        print(f"📂 [{self.platform_name}] Khởi tạo trình duyệt tại: {self.user_data_dir}")
+        log_line("INFO", self.platform_name, f"Khởi tạo trình duyệt: {self.user_data_dir}")
         self.playwright_instance = sync_playwright().start()
         
         launch_args = [
@@ -48,7 +49,7 @@ class BaseEngine:
         if self.page:
             try:
                 self.page.close()
-                print(f"🚪 [{self.platform_name}] Đã đóng tab.")
+                log_line("DONE", self.platform_name, "Đã đóng tab.")
             except Exception:
                 pass
         

@@ -8,6 +8,7 @@ from core.config import SCREENSHOTS_DIR
 from core.models import BatchItem, SmartBatchRequest, AutoRunRequest, VideoData
 from core.excel_utils import list_upload_videos, load_video_scripts
 from core.ai_service import generate_content_sync
+from core.terminal_logger import format_duration, log_line, log_section, timer_elapsed, timer_start
 from engines.youtube_engine import upload_to_youtube
 from engines.tiktok_engine import upload_to_tiktok
 from engines.meta_reels_engine import upload_to_meta_reels
@@ -21,20 +22,23 @@ def _content(platform_content, field: str, default: str = "") -> str:
 
 def _run_platform_step(results: List[Dict], video_name: str, platform: str, runner):
     started_at = datetime.now().isoformat(timespec="seconds")
-    print("-------------------------------------------------")
-    print(f"🚀 [{platform}] Bắt đầu xử lý video: {video_name}")
+    step_timer = timer_start()
+    log_line("START", platform, f"Bắt đầu xử lý: {video_name}")
     try:
         runner()
+        elapsed = timer_elapsed(step_timer)
         results.append({
             "video": video_name,
             "platform": platform,
             "status": "success",
             "started_at": started_at,
             "finished_at": datetime.now().isoformat(timespec="seconds"),
+            "duration": format_duration(elapsed),
             "error": "",
         })
-        print(f"✅ [{platform}] Hoàn tất video: {video_name}")
+        log_line("DONE", platform, f"Hoàn tất: {video_name}", elapsed)
     except Exception as e:
+        elapsed = timer_elapsed(step_timer)
         error_text = str(e)
         results.append({
             "video": video_name,
@@ -42,38 +46,41 @@ def _run_platform_step(results: List[Dict], video_name: str, platform: str, runn
             "status": "error",
             "started_at": started_at,
             "finished_at": datetime.now().isoformat(timespec="seconds"),
+            "duration": format_duration(elapsed),
             "error": error_text,
         })
-        print(f"❌ [{platform}] Có lỗi khi xử lý video '{video_name}': {error_text}")
-        print("🔍 Chi tiết lỗi:")
+        log_line("ERROR", platform, f"{video_name}: {error_text}", elapsed)
+        log_line("DETAIL", platform, "Chi tiết lỗi bên dưới.")
         traceback.print_exc()
 
 def _save_batch_report(results: List[Dict]):
     report_path = os.path.join(SCREENSHOTS_DIR, "batch_report.json")
     with open(report_path, "w", encoding="utf-8") as f:
         json.dump(results, f, ensure_ascii=False, indent=2)
-    print(f"📄 Đã lưu báo cáo batch tại: {os.path.abspath(report_path)}")
+    log_line("INFO", "Report", f"Đã lưu báo cáo: {os.path.abspath(report_path)}")
 
 def run_batch_task_v2(batch: List[BatchItem], click_post: bool = True, pipeline_start_time: float = None, profile: str = "browser_profile", auto_shutdown: bool = False):
     os.environ["ACTIVE_BROWSER_PROFILE"] = profile
     if pipeline_start_time is None:
         pipeline_start_time = time.time()
-    print("=========================================")
-    print("🚀 BẮT ĐẦU TIẾN TRÌNH UPLOAD HÀNG LOẠT")
-    print(f"⚙️ Chế độ bấm nút cuối: {'BẬT - sẽ đăng/lên lịch thật' if click_post else 'TẮT - chỉ chạy thử'}")
-    print("=========================================")
+    log_section("BẮT ĐẦU TIẾN TRÌNH UPLOAD HÀNG LOẠT")
+    log_line("INFO", "Batch", f"Số video: {len(batch)}")
+    log_line("INFO", "Batch", f"Chế độ bấm nút cuối: {'BẬT - đăng/lên lịch thật' if click_post else 'TẮT - chỉ chạy thử'}")
+    log_line("INFO", "Profile", profile)
 
     from playwright.sync_api import sync_playwright
     results = []
     for idx, item in enumerate(batch):
+        video_timer = timer_start()
         vid_path = f"uploads/{item.filename}"
-        print(f"\n🎬 [{idx + 1}/{len(batch)}] Đang xử lý video: {item.filename}")
-        print(f"   🕒 Hẹn giờ: {item.schedule_time}")
-        print(f"   🌐 Nền tảng: {', '.join(item.platforms)}")
+        log_section(f"VIDEO {idx + 1}/{len(batch)}")
+        log_line("START", "Video", item.filename)
+        log_line("INFO", "Schedule", item.schedule_time)
+        log_line("INFO", "Platforms", ", ".join(item.platforms))
 
         project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         user_data_dir = os.path.join(project_root, profile)
-        print(f"📂 Khởi chạy trình duyệt dùng chung tại: {user_data_dir}")
+        log_line("INFO", "Browser", f"Profile path: {user_data_dir}")
         
         with sync_playwright() as p:
             launch_args = [
@@ -154,18 +161,20 @@ def run_batch_task_v2(batch: List[BatchItem], click_post: bool = True, pipeline_
                         ),
                     )
             except Exception as e:
-                print(f"❌ Lỗi khi khởi chạy trình duyệt hoặc đăng bài: {e}")
+                log_line("ERROR", "Browser", f"Lỗi khi khởi chạy trình duyệt hoặc đăng bài: {e}")
                 traceback.print_exc()
             finally:
                 if browser_context:
                     try:
                         browser_context.close()
-                        print(f"✅ Đã đóng trình duyệt dùng chung cho video: {item.filename}")
+                        log_line("DONE", "Browser", f"Đã đóng trình duyệt cho: {item.filename}")
                     except Exception:
                         pass
 
+        log_line("DONE", "Video", f"Hoàn tất video {idx + 1}/{len(batch)}: {item.filename}", timer_elapsed(video_timer))
+
         if idx < len(batch) - 1:
-            print("⏳ Nghỉ 5 giây trước khi chuyển sang video tiếp theo...")
+            log_line("WAIT", "Batch", "Nghỉ 5 giây trước khi chuyển sang video tiếp theo.")
             time.sleep(5)
 
     success_count = sum(1 for r in results if r["status"] == "success")
@@ -173,37 +182,29 @@ def run_batch_task_v2(batch: List[BatchItem], click_post: bool = True, pipeline_
     _save_batch_report(results)
     
     elapsed_time = time.time() - pipeline_start_time
-    hours = int(elapsed_time // 3600)
-    minutes = int((elapsed_time % 3600) // 60)
-    seconds = int(elapsed_time % 60)
-    duration_str = f"{hours} giờ {minutes} phút {seconds} giây" if hours > 0 else f"{minutes} phút {seconds} giây" if minutes > 0 else f"{seconds} giây"
-        
-    print("\n=========================================")
-    print("✅ HOÀN TẤT TOÀN BỘ TIẾN TRÌNH!")
-    print(f"📊 Tổng kết: {success_count} thành công, {error_count} lỗi.")
-    print(f"⏱️ Tổng thời gian thực hiện: {duration_str}")
-    print("=========================================")
+
+    log_section("HOÀN TẤT TOÀN BỘ TIẾN TRÌNH")
+    log_line("DONE", "Summary", f"{success_count} thành công, {error_count} lỗi", elapsed_time)
+    log_line("INFO", "Finished", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
     
     if auto_shutdown:
-        print("\n🔌 [Auto Shutdown] Đã hoàn tất toàn bộ tiến trình đăng bài!")
-        print("🔌 Hệ thống sẽ tự động tắt máy tính sau 60 giây nữa.")
-        print("💡 Gõ 'shutdown /a' trong CMD/Terminal để hủy bỏ lệnh tắt máy.")
+        log_line("INFO", "Shutdown", "Hệ thống sẽ tự động tắt máy tính sau 60 giây.")
+        log_line("INFO", "Shutdown", "Gõ 'shutdown /a' trong CMD/Terminal để hủy bỏ.")
         os.system("shutdown /s /t 60")
 
 def smart_prepare_and_run_task(batch: List[BatchItem], prompt: str, click_post: bool = True, profile: str = "browser_profile", auto_shutdown: bool = False):
     os.environ["ACTIVE_BROWSER_PROFILE"] = profile
     pipeline_start_time = time.time()
-    print("=========================================")
-    print("🧠 BẮT ĐẦU TIẾN TRÌNH SMART BATCH")
-    print("=========================================")
-    for item in batch:
+    log_section("BẮT ĐẦU TIẾN TRÌNH SMART BATCH")
+    for idx, item in enumerate(batch):
         if not any([
             item.content.youtube.title, item.content.youtube.description,
             item.content.tiktok.description, item.content.facebook.description,
             item.content.instagram.description, item.content.x.description,
             item.content.threads.description
         ]):
-            print(f"🤖 Đang AI Generate nội dung cho: {item.filename}")
+            ai_timer = timer_start()
+            log_line("START", "AI", f"[{idx + 1}/{len(batch)}] Tạo nội dung cho: {item.filename}")
             try:
                 # Đọc kịch bản nếu có
                 scripts = load_video_scripts()
@@ -211,7 +212,10 @@ def smart_prepare_and_run_task(batch: List[BatchItem], prompt: str, click_post: 
                 v_data = VideoData(filename=item.filename, script=script_content)
                 gen_data = generate_content_sync(v_data, prompt)
                 item.content = gen_data
+                log_line("DONE", "AI", f"Đã tạo nội dung cho: {item.filename}", timer_elapsed(ai_timer))
             except Exception as e:
-                print(f"❌ Lỗi khi generate nội dung cho {item.filename}: {e}")
+                log_line("ERROR", "AI", f"Lỗi khi tạo nội dung cho {item.filename}: {e}", timer_elapsed(ai_timer))
+        else:
+            log_line("SKIP", "AI", f"[{idx + 1}/{len(batch)}] Đã có nội dung: {item.filename}")
                 
     run_batch_task_v2(batch, click_post, pipeline_start_time, profile, auto_shutdown)
