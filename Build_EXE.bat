@@ -1,10 +1,16 @@
 @echo off
 title Build AutoPost Pro EXE
-echo Dang cai dat PyInstaller...
-py -m pip install pyinstaller
+echo Dang kiem tra PyInstaller...
+py -c "import PyInstaller" >nul 2>&1
+if errorlevel 1 (
+    echo Chua co PyInstaller, dang cai dat...
+    py -m pip install pyinstaller
+) else (
+    echo PyInstaller da san sang, bo qua buoc cai dat.
+)
 
-echo Dang bien dich main.py thanh file thuc thi (.exe)...
-py -m PyInstaller --name "AutoPost_Pro" --add-data "web;web" --add-data "engines;engines" --icon=NONE main.py
+echo Dang bien dich AutoPost Pro theo file cau hinh .spec...
+py -m PyInstaller AutoPost_Pro.spec --noconfirm
 
 echo.
 echo ==============================================

@@ -73,3 +73,20 @@ Tài liệu này lưu trữ các trường hợp lỗi quan trọng đã xảy r
     3. Định vị menu More/Khác bằng phần tử div cha có `role="button"`, sau đó trỏ `menu_container` làm gốc tìm kiếm nút Schedule/Lên lịch.
     4. Trỏ `picker_container` (lọc theo input giờ/phút `input[placeholder='hh']`) làm gốc tìm kiếm tất cả các thao tác trên lịch hẹn (nút quay lại, tiêu đề tháng, cell chọn ngày, input điền giờ và nút Done/Xong).
     5. Phát hiện lỗi và đẩy (propagate/raise) exception ngay lập tức nếu tiến trình đặt lịch gặp lỗi, ngăn không cho script tiếp tục bấm Post/Đăng bài khi chưa cấu hình lịch thành công.
+
+---
+
+## 8. YouTube Popup "We're Still Checking" sau khi phát hiện nội dung bản quyền
+- **Hiện tượng**: Sau khi YouTube hoàn tất kiểm tra, một số video hiển thị trạng thái **"Checks complete. Copyright-protected content found."**. Khi bot bấm **Schedule/Lên lịch** hoặc **Publish/Đăng**, YouTube có thể hiện popup kiểu **"We're still checking..."**. Nếu bot chỉ bấm Schedule một lần hoặc chỉ bấm nút xác nhận chung chung, phiên YouTube có thể bị kẹt ở popup và không hoàn tất hẹn lịch.
+- **Bài học kinh nghiệm**:
+  - Trạng thái có nội dung bản quyền không nhất thiết phải làm dừng batch, nhưng phải log rõ lên terminal ở cấp batch để người vận hành biết video này có cảnh báo.
+  - **KHÔNG** giả định popup chỉ xuất hiện một lần. Sau khi bấm `Got it` / `Đã hiểu`, **không được dừng phiên YouTube ngay**, mà bắt buộc phải bấm lại `Schedule/Lên lịch` và quét lại popup.
+  - **Nguyên nhân khác biệt giữa thao tác tay và bot**: popup này không được đóng bằng `Escape` hoặc thao tác đóng chung. Nếu bot làm popup biến mất bằng cách khác thay vì bấm đúng nút `Got it`, YouTube có thể không ghi nhận hành động xác nhận, nên khi bấm lại `Schedule/Lên lịch` popup `We're still checking...` sẽ xuất hiện lặp lại.
+  - Một biến thể khác: sau khi tắt popup, YouTube có thể đã hiện cửa sổ **`Video scheduled`**, nhưng nếu bot chỉ kiểm tra popup warning mà không kiểm tra trạng thái thành công trước, nó sẽ hiểu nhầm dialog xác nhận là popup cảnh báo và tiếp tục bấm `Schedule/Lên lịch`, tạo vòng lặp sai.
+  - **GIẢI PHÁP**: Sau khi bấm nút cuối, nếu popup chứa các cụm như `still checking`, `we're still checking`, `we still check`, `vẫn đang kiểm tra`, `đang kiểm tra`, bot phải:
+    1. Bắt buộc bấm đúng nút `Got it` / `Đã hiểu` trong popup; không dùng `Escape` để đóng popup này.
+    2. Chờ đủ lâu và quét lại nội dung trang để YouTube cập nhật trạng thái; không retry ngay sau vài giây quá ngắn.
+    3. Quay lại vòng lặp và bấm lại `Schedule/Lên lịch` hoặc `Publish/Đăng`; chỉ coi phiên hoàn tất khi bấm nút cuối xong mà không còn popup.
+    4. Quét lại popup và lặp đến khi popup không còn xuất hiện.
+    5. Trong mỗi vòng retry, kiểm tra **`Video scheduled`** trước khi xử lý popup cảnh báo. Nếu đã thấy xác nhận này thì dừng retry ngay và báo batch là **HẸN LỊCH THÀNH CÔNG**.
+    6. Giới hạn số lần thử để tránh vòng lặp vô hạn; nếu vẫn còn popup sau nhiều lần thử thì báo lỗi rõ ràng cho batch.

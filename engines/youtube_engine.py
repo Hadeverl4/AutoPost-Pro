@@ -15,6 +15,102 @@ class YouTubeEngine(BaseEngine):
     def __init__(self, browser_context=None):
         super().__init__("YouTube", browser_context)
 
+    def find_visible_dialog(self):
+        for dialog in self.page.locator("ytcp-dialog, tp-yt-paper-dialog, [role='dialog']").all():
+            try:
+                if dialog.is_visible():
+                    return dialog
+            except Exception:
+                pass
+        return None
+
+    def click_dialog_button_by_text(self, dialog, keywords):
+        try:
+            buttons = dialog.locator("button, ytcp-button, [role='button']").all()
+            for btn in buttons:
+                if not btn.is_visible():
+                    continue
+                btn_text = (btn.inner_text() or "").strip()
+                btn_text_lower = btn_text.lower()
+                if any(keyword in btn_text_lower for keyword in keywords):
+                    HumanBehavior.click(self.page, btn)
+                    time.sleep(2.5)
+                    return True
+        except Exception as btn_err:
+            print(f"⚠️ [YouTube] Lỗi khi quét nút trong popup: {btn_err}")
+        return False
+
+    def dialog_has_text(self, dialog, keywords):
+        try:
+            dialog_text = (dialog.inner_text() or "").lower()
+            return any(keyword in dialog_text for keyword in keywords)
+        except Exception:
+            return False
+
+    def click_got_it_on_still_checking_popup(self, dialog):
+        print("👉 [YouTube] Bấm đúng nút 'Got it' để bỏ qua popup still checking.")
+        got_it_selectors = [
+            "button:has-text('Got it')",
+            "ytcp-button:has-text('Got it')",
+            "[role='button']:has-text('Got it')",
+            "button:has-text('Đã hiểu')",
+            "ytcp-button:has-text('Đã hiểu')",
+            "[role='button']:has-text('Đã hiểu')",
+        ]
+        for selector in got_it_selectors:
+            try:
+                btn = dialog.locator(selector).first
+                if btn.is_visible(timeout=1500):
+                    btn.click(force=True)
+                    time.sleep(2.5)
+                    return True
+            except Exception:
+                continue
+
+        clicked = self.click_dialog_button_by_text(dialog, ["got it", "đã hiểu"])
+        if clicked:
+            return True
+
+        raise Exception("Không bấm được nút Got it trên popup 'We're still checking'.")
+
+    def wait_before_retry_submit(self, keywords, timeout=45):
+        print(f"⏳ [YouTube] Chờ YouTube cập nhật trạng thái trước khi bấm lại Schedule (tối đa {timeout}s)...")
+        start_wait = time.time()
+        while time.time() - start_wait < timeout:
+            try:
+                page_text = (self.page.locator("body").inner_text(timeout=3000) or "").lower()
+                if not any(keyword in page_text for keyword in keywords):
+                    time.sleep(3)
+                    return True
+            except Exception:
+                pass
+            time.sleep(5)
+        print("⚠️ [YouTube] Hết thời gian chờ, thử bấm lại Schedule một lần nữa.")
+        return False
+
+    def wait_for_scheduled_confirmation(self, timeout=60):
+        print(f"⏳ [YouTube] Đang chờ xác nhận 'Video scheduled' (tối đa {timeout}s)...")
+        start_wait = time.time()
+        while time.time() - start_wait < timeout:
+            if self.has_scheduled_confirmation():
+                return True
+            time.sleep(3)
+        print("⚠️ [YouTube] Chưa phát hiện được cửa sổ 'Video scheduled' trong thời gian chờ.")
+        return False
+
+    def has_scheduled_confirmation(self):
+        success_keywords = [
+            "video scheduled",
+            "scheduled",
+            "đã lên lịch",
+            "video đã được lên lịch",
+        ]
+        try:
+            body_text = (self.page.locator("body").inner_text(timeout=3000) or "").lower()
+            return any(keyword in body_text for keyword in success_keywords)
+        except Exception:
+            return False
+
     def upload(self, video_filename: str, title: str, description: str, schedule_time=None, click_publish=False):
         description = extract_and_append_hashtags(description)
         video_path = self.get_video_path(video_filename)
@@ -227,6 +323,8 @@ class YouTubeEngine(BaseEngine):
                 print("⏳ [YouTube] Đang chờ hệ thống kiểm tra bản quyền & xử lý video hoàn tất...")
                 start_wait = time.time()
                 timeout_limit = 600  # Max 10 minutes
+                copyright_found = False
+                copyright_warning_logged = False
                 while time.time() - start_wait < timeout_limit:
                     status_text = ""
                     try:
@@ -235,6 +333,18 @@ class YouTubeEngine(BaseEngine):
                             status_text = status_loc.inner_text().lower()
                     except Exception:
                         pass
+
+                    has_copyright_warning = (
+                        "copyright-protected content found" in status_text
+                        or "checks complete. copyright-protected content found" in status_text
+                        or "nội dung được bảo vệ bản quyền" in status_text
+                        or ("bản quyền" in status_text and "hoàn tất" in status_text)
+                    )
+                    if has_copyright_warning:
+                        copyright_found = True
+                        if not copyright_warning_logged:
+                            print("⚠️ [YouTube][Batch Warning] Checks complete. Copyright-protected content found.")
+                            copyright_warning_logged = True
                         
                     is_checking = False
                     for term in ["checking", "processing", "kiểm tra", "xử lý", "còn lại", "left", "tiến trình"]:
@@ -250,46 +360,96 @@ class YouTubeEngine(BaseEngine):
                         break
                         
                 done_button = self.page.locator("#done-button")
-                HumanBehavior.click(self.page, done_button)
-                time.sleep(3)
-                
-                # Check for copyright check / warning popup (scanning for the active visible dialog)
-                dialog = None
-                for d in self.page.locator("ytcp-dialog, tp-yt-paper-dialog, [role='dialog']").all():
-                    try:
-                        if d.is_visible():
-                            dialog = d
+
+                still_checking_keywords = [
+                    "still checking",
+                    "we're still checking",
+                    "we still check",
+                    "vẫn đang kiểm tra",
+                    "đang kiểm tra",
+                ]
+                got_it_keywords = ["got it", "đã hiểu", "ok"]
+                confirm_keywords = [
+                    "publish anyway",
+                    "vẫn đăng",
+                    "schedule",
+                    "lên lịch",
+                    "publish",
+                    "đăng",
+                    "confirm",
+                    "xác nhận",
+                ]
+
+                max_submit_attempts = 8
+                scheduled_confirmed = False
+                for submit_attempt in range(1, max_submit_attempts + 1):
+                    print(f"🚀 [YouTube] Bấm nút LÊN LỊCH/ĐĂNG lần {submit_attempt}/{max_submit_attempts}...")
+                    HumanBehavior.click(self.page, done_button)
+                    time.sleep(3)
+
+                    if schedule_time and self.has_scheduled_confirmation():
+                        scheduled_confirmed = True
+                        break
+
+                    dialog = self.find_visible_dialog()
+                    if not dialog:
+                        if not schedule_time:
+                            print("✅ [YouTube] Không còn popup cảnh báo sau khi bấm ĐĂNG.")
+                        break
+
+                    if schedule_time and self.dialog_has_text(dialog, ["video scheduled", "scheduled", "đã lên lịch", "video đã được lên lịch"]):
+                        scheduled_confirmed = True
+                        break
+
+                    if self.dialog_has_text(dialog, still_checking_keywords):
+                        print("⚠️ [YouTube][Batch Warning] Popup 'We're still checking' còn xuất hiện. Bấm Got it rồi thử lại.")
+                        self.click_got_it_on_still_checking_popup(dialog)
+                        if schedule_time and self.has_scheduled_confirmation():
+                            scheduled_confirmed = True
                             break
-                    except Exception:
-                        pass
-                        
-                if dialog:
-                    print("⚠️ [YouTube] Phát hiện popup cảnh báo xuất hiện.")
-                    clicked_confirm = False
-                    
-                    # Search for any button inside the visible dialog
-                    try:
-                        buttons = dialog.locator("button, ytcp-button, [role='button']").all()
-                        for btn in buttons:
-                            if btn.is_visible():
-                                btn_text = (btn.inner_text() or "").strip().lower()
-                                print(f"🔍 [YouTube] Phát hiện nút trong popup: '{btn_text}'")
-                                if btn_text in ["got it", "đã hiểu", "publish anyway", "vẫn đăng", "đăng", "công khai", "schedule", "lên lịch", "publish", "xác nhận", "confirm"]:
-                                    print(f"👉 [YouTube] Bấm nút xác nhận trong popup: '{btn.inner_text().strip()}'")
-                                    HumanBehavior.click(self.page, btn)
-                                    clicked_confirm = True
-                                    time.sleep(2.5)
-                                    break
-                    except Exception as btn_err:
-                        print(f"⚠️ [YouTube] Lỗi khi quét nút trong popup: {btn_err}")
-                        
+                        self.wait_before_retry_submit(still_checking_keywords)
+                        continue
+
+                    clicked_confirm = self.click_dialog_button_by_text(dialog, got_it_keywords + confirm_keywords)
                     if clicked_confirm:
-                        print("🚀 [YouTube] Bấm lại nút LÊN LỊCH/ĐĂNG một lần nữa...")
-                        HumanBehavior.click(self.page, done_button)
-                        
-                print("⏳ [YouTube] Đang chờ hệ thống xử lý (10 giây)...")
-                time.sleep(10)
-                print("🎉 [YouTube] Tải video lên YouTube ĐĂNG/LÊN LỊCH THÀNH CÔNG!")
+                        time.sleep(2)
+                        if schedule_time and self.has_scheduled_confirmation():
+                            scheduled_confirmed = True
+                            break
+                        dialog_after_confirm = self.find_visible_dialog()
+                        if schedule_time and dialog_after_confirm and self.dialog_has_text(dialog_after_confirm, ["video scheduled", "scheduled", "đã lên lịch", "video đã được lên lịch"]):
+                            scheduled_confirmed = True
+                            break
+                        if dialog_after_confirm and self.dialog_has_text(dialog_after_confirm, still_checking_keywords):
+                            print("⚠️ [YouTube][Batch Warning] Popup still checking vẫn còn sau xác nhận. Tiếp tục retry.")
+                            self.click_got_it_on_still_checking_popup(dialog_after_confirm)
+                            if schedule_time and self.has_scheduled_confirmation():
+                                scheduled_confirmed = True
+                                break
+                            self.wait_before_retry_submit(still_checking_keywords)
+                            continue
+                        self.wait_before_retry_submit(still_checking_keywords)
+                        continue
+
+                    print("⚠️ [YouTube] Không tìm thấy nút phù hợp trong popup. Dừng retry để tránh bấm sai.")
+                    break
+                else:
+                    raise Exception("YouTube vẫn hiện popup 'We're still checking' sau nhiều lần thử.")
+
+                if copyright_found:
+                    print("⚠️ [YouTube][Batch Warning] Video có nội dung được bảo vệ bản quyền. Hệ thống đã tiếp tục hoàn tất phiên YouTube theo popup hiện có.")
+                         
+                if schedule_time:
+                    if scheduled_confirmed:
+                        print("🎉 [YouTube][Batch] HẸN LỊCH THÀNH CÔNG - đã xác nhận 'Video scheduled'.")
+                    elif self.wait_for_scheduled_confirmation():
+                        print("🎉 [YouTube][Batch] HẸN LỊCH THÀNH CÔNG - đã xác nhận 'Video scheduled'.")
+                    else:
+                        print("⚠️ [YouTube] Không xác nhận được cửa sổ 'Video scheduled', nhưng không còn popup chặn. Vui lòng kiểm tra lại trong YouTube Studio nếu cần.")
+                else:
+                    print("⏳ [YouTube] Đang chờ hệ thống xử lý (10 giây)...")
+                    time.sleep(10)
+                    print("🎉 [YouTube][Batch] ĐĂNG VIDEO THÀNH CÔNG.")
             else:
                 screenshot_path = os.path.join(self.project_root, "screenshots", "youtube_success_test.png")
                 self.page.screenshot(path=screenshot_path)

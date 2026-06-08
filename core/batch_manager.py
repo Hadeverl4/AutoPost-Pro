@@ -5,8 +5,8 @@ import traceback
 from datetime import datetime
 from typing import List, Dict
 from core.config import SCREENSHOTS_DIR
-from core.models import BatchItem, SmartBatchRequest, AutoRunRequest, VideoData
-from core.excel_utils import list_upload_videos, load_video_scripts
+from core.models import BatchItem, VideoData
+from core.excel_utils import load_video_scripts
 from core.ai_service import generate_content_sync
 from core.terminal_logger import format_duration, log_line, log_section, timer_elapsed, timer_start
 from engines.youtube_engine import upload_to_youtube
@@ -14,7 +14,6 @@ from engines.tiktok_engine import upload_to_tiktok
 from engines.meta_reels_engine import upload_to_meta_reels
 from engines.x_engine import upload_to_x
 from engines.threads_engine import upload_to_threads
-import pandas as pd
 
 def _content(platform_content, field: str, default: str = "") -> str:
     value = getattr(platform_content, field, default)
@@ -70,35 +69,41 @@ def run_batch_task_v2(batch: List[BatchItem], click_post: bool = True, pipeline_
 
     from playwright.sync_api import sync_playwright
     results = []
-    for idx, item in enumerate(batch):
-        video_timer = timer_start()
-        vid_path = f"uploads/{item.filename}"
-        log_section(f"VIDEO {idx + 1}/{len(batch)}")
-        log_line("START", "Video", item.filename)
-        log_line("INFO", "Schedule", item.schedule_time)
-        log_line("INFO", "Platforms", ", ".join(item.platforms))
+    project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    user_data_dir = os.path.join(project_root, profile)
 
-        project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        user_data_dir = os.path.join(project_root, profile)
-        log_line("INFO", "Browser", f"Profile path: {user_data_dir}")
-        
-        with sync_playwright() as p:
-            launch_args = [
-                "--start-maximized",
-                "--test-type",
-                "--disable-blink-features=AutomationControlled"
-            ]
-            browser_context = None
-            try:
-                browser_context = p.chromium.launch_persistent_context(
-                    user_data_dir=user_data_dir,
-                    headless=False,
-                    channel="chrome",
-                    no_viewport=True,
-                    args=launch_args,
-                    ignore_default_args=["--enable-automation"]
-                )
-                
+    launch_args = [
+        "--start-maximized",
+        "--test-type",
+        "--disable-blink-features=AutomationControlled",
+        "--disable-background-networking",
+        "--disable-component-update",
+        "--disable-default-apps",
+        "--disable-sync",
+        "--disable-features=Translate,MediaRouter,OptimizationHints"
+    ]
+
+    with sync_playwright() as p:
+        browser_context = None
+        try:
+            log_line("START", "Browser", "Mở một cửa sổ Chrome dùng xuyên suốt toàn bộ chuỗi.")
+            browser_context = p.chromium.launch_persistent_context(
+                user_data_dir=user_data_dir,
+                headless=False,
+                channel="chrome",
+                no_viewport=True,
+                args=launch_args,
+                ignore_default_args=["--enable-automation"]
+            )
+
+            for idx, item in enumerate(batch):
+                video_timer = timer_start()
+                vid_path = f"uploads/{item.filename}"
+                log_section(f"VIDEO {idx + 1}/{len(batch)}")
+                log_line("START", "Video", item.filename)
+                log_line("INFO", "Schedule", item.schedule_time)
+                log_line("INFO", "Platforms", ", ".join(item.platforms))
+
                 if "youtube" in item.platforms:
                     _run_platform_step(
                         results, item.filename, "YouTube",
@@ -160,22 +165,22 @@ def run_batch_task_v2(batch: List[BatchItem], click_post: bool = True, pipeline_
                             browser_context=browser_context,
                         ),
                     )
-            except Exception as e:
-                log_line("ERROR", "Browser", f"Lỗi khi khởi chạy trình duyệt hoặc đăng bài: {e}")
-                traceback.print_exc()
-            finally:
-                if browser_context:
-                    try:
-                        browser_context.close()
-                        log_line("DONE", "Browser", f"Đã đóng trình duyệt cho: {item.filename}")
-                    except Exception:
-                        pass
 
-        log_line("DONE", "Video", f"Hoàn tất video {idx + 1}/{len(batch)}: {item.filename}", timer_elapsed(video_timer))
+                log_line("DONE", "Video", f"Hoàn tất video {idx + 1}/{len(batch)}: {item.filename}", timer_elapsed(video_timer))
 
-        if idx < len(batch) - 1:
-            log_line("WAIT", "Batch", "Nghỉ 5 giây trước khi chuyển sang video tiếp theo.")
-            time.sleep(5)
+                if idx < len(batch) - 1:
+                    log_line("WAIT", "Batch", "Nghỉ 5 giây trước khi chuyển sang video tiếp theo.")
+                    time.sleep(5)
+        except Exception as e:
+            log_line("ERROR", "Browser", f"Lỗi khi khởi chạy trình duyệt hoặc đăng bài: {e}")
+            traceback.print_exc()
+        finally:
+            if browser_context:
+                try:
+                    browser_context.close()
+                    log_line("DONE", "Browser", "Đã đóng cửa sổ Chrome sau khi hoàn tất toàn bộ chuỗi.")
+                except Exception:
+                    pass
 
     success_count = sum(1 for r in results if r["status"] == "success")
     error_count = sum(1 for r in results if r["status"] == "error")
@@ -185,6 +190,7 @@ def run_batch_task_v2(batch: List[BatchItem], click_post: bool = True, pipeline_
 
     log_section("HOÀN TẤT TOÀN BỘ TIẾN TRÌNH")
     log_line("DONE", "Summary", f"{success_count} thành công, {error_count} lỗi", elapsed_time)
+    log_line("INFO", "Duration", f"Tổng thời gian đã tiến hành hẹn lịch: {format_duration(elapsed_time)}")
     log_line("INFO", "Finished", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
     
     if auto_shutdown:

@@ -27,7 +27,15 @@ def setup_browser_profile():
             headless=False,         # False nghĩa là HIỂN THỊ giao diện để bạn thao tác
             channel="chrome",       # Sử dụng thẳng nhân Chrome thật có trên máy bạn
             no_viewport=True,       # Mở full màn hình
-            args=["--start-maximized", "--disable-blink-features=AutomationControlled"],
+            args=[
+                "--start-maximized",
+                "--disable-blink-features=AutomationControlled",
+                "--disable-background-networking",
+                "--disable-component-update",
+                "--disable-default-apps",
+                "--disable-sync",
+                "--disable-features=Translate,MediaRouter,OptimizationHints"
+            ],
             ignore_default_args=["--enable-automation"] # Ẩn thanh cảnh báo tự động hóa và thuộc tính webdriver
         )
         

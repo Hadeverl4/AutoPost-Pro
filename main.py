@@ -8,7 +8,7 @@ from fastapi import FastAPI, Request, BackgroundTasks
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from core.models import GenerateRequest, BatchRequest, AutoRunRequest, SmartBatchRequest, SetupProfileRequest, RenameProfileRequest
+from core.models import GenerateRequest, BatchRequest, SmartBatchRequest, SetupProfileRequest, RenameProfileRequest
 from core.excel_utils import list_upload_videos
 from core.ai_service import generate_content_sync
 from core.batch_manager import run_batch_task_v2, smart_prepare_and_run_task
@@ -77,7 +77,6 @@ async def get_videos():
 @app.post("/api/generate-content")
 async def generate_content(req: GenerateRequest):
     try:
-        import concurrent.futures
         results = []
         for v in req.videos:
             data = generate_content_sync(v, req.prompt)

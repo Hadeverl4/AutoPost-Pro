@@ -12,6 +12,7 @@ env/
 dist/
 build/
 *.spec
+!AutoPost_Pro.spec
 
 # Browser Profile (CRITICAL: contains sensitive active login sessions/cookies!)
 browser_profile/
@@ -25,6 +26,9 @@ logs/*
 screenshots/*
 !screenshots/.gitkeep
 _debug_archive/
+scratch/
+core/error_logs.json
+core/profile_names.json
 
 # Excel temp files
 ~$*.xlsx

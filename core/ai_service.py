@@ -23,34 +23,46 @@ def generate_content_sync(video: VideoData, prompt_template: str) -> SocialConte
     for attempt in range(max_retries):
         attempt_timer = timer_start()
         log_line("RUN", "AI", f"Lần thử {attempt + 1}/{max_retries}: {video.filename}")
-        with concurrent.futures.ThreadPoolExecutor() as executor:
-            future = executor.submit(
-                client.models.generate_content,
-                model="gemma-4-31b-it",
-                contents=final_prompt,
-                config=types.GenerateContentConfig(
-                    response_mime_type="application/json",
-                    response_schema=SocialContent,
-                )
+        executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+        future = executor.submit(
+            client.models.generate_content,
+            model="gemma-4-31b-it",
+            contents=final_prompt,
+            config=types.GenerateContentConfig(
+                response_mime_type="application/json",
+                response_schema=SocialContent,
             )
-            try:
-                response = future.result(timeout=40.0)
-                text = response.text.strip()
-                if text.startswith("```json"):
-                    text = text[7:]
-                if text.startswith("```"):
-                    text = text[3:]
-                if text.endswith("```"):
-                    text = text[:-3]
-                
-                result = SocialContent(**json.loads(text.strip()))
-                log_line("DONE", "AI", f"Tạo nội dung thành công ở lần thử {attempt + 1}: {video.filename}", timer_elapsed(total_timer))
-                return result
-            except Exception as e:
-                log_line("WARN", "AI", f"Lần thử {attempt + 1} thất bại: {e}", timer_elapsed(attempt_timer))
-                if attempt == max_retries - 1:
-                    log_line("ERROR", "AI", f"Tạo nội dung thất bại sau {max_retries} lần thử: {video.filename}", timer_elapsed(total_timer))
-                    raise Exception(f"API AI (Gemini) bị treo hoặc lỗi liên tục sau {max_retries} lần thử! Chi tiết: {e}")
-                log_line("WAIT", "AI", f"Nghỉ {int(backoff_delay)} giây trước khi thử lại.")
-                time.sleep(backoff_delay)
-                backoff_delay *= 2.0
+        )
+        try:
+            response = future.result(timeout=40.0)
+            text = response.text.strip()
+            if text.startswith("```json"):
+                text = text[7:]
+            if text.startswith("```"):
+                text = text[3:]
+            if text.endswith("```"):
+                text = text[:-3]
+            
+            result = SocialContent(**json.loads(text.strip()))
+            log_line("DONE", "AI", f"Tạo nội dung thành công ở lần thử {attempt + 1}: {video.filename}", timer_elapsed(total_timer))
+            return result
+        except concurrent.futures.TimeoutError:
+            future.cancel()
+            error_message = "Gemini timeout sau 40 giây"
+            log_line("WARN", "AI", f"Lần thử {attempt + 1} thất bại: {error_message}", timer_elapsed(attempt_timer))
+            if attempt == max_retries - 1:
+                log_line("ERROR", "AI", f"Tạo nội dung thất bại sau {max_retries} lần thử: {video.filename}", timer_elapsed(total_timer))
+                raise Exception(f"API AI (Gemini) bị treo sau {max_retries} lần thử timeout!")
+            log_line("WAIT", "AI", f"Nghỉ {int(backoff_delay)} giây trước khi thử lại.")
+            time.sleep(backoff_delay)
+            backoff_delay *= 2.0
+        except Exception as e:
+            log_line("WARN", "AI", f"Lần thử {attempt + 1} thất bại: {e}", timer_elapsed(attempt_timer))
+            if attempt == max_retries - 1:
+                log_line("ERROR", "AI", f"Tạo nội dung thất bại sau {max_retries} lần thử: {video.filename}", timer_elapsed(total_timer))
+                raise Exception(f"API AI (Gemini) bị treo hoặc lỗi liên tục sau {max_retries} lần thử! Chi tiết: {e}")
+            log_line("WAIT", "AI", f"Nghỉ {int(backoff_delay)} giây trước khi thử lại.")
+            time.sleep(backoff_delay)
+            backoff_delay *= 2.0
+        finally:
+            executor.shutdown(wait=False, cancel_futures=True)

@@ -29,7 +29,12 @@ class BaseEngine:
         launch_args = [
             "--start-maximized",
             "--test-type",
-            "--disable-blink-features=AutomationControlled"
+            "--disable-blink-features=AutomationControlled",
+            "--disable-background-networking",
+            "--disable-component-update",
+            "--disable-default-apps",
+            "--disable-sync",
+            "--disable-features=Translate,MediaRouter,OptimizationHints"
         ]
 
         self.browser: BrowserContext = self.playwright_instance.chromium.launch_persistent_context(
