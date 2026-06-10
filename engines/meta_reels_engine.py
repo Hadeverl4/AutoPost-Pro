@@ -92,6 +92,82 @@ class MetaReelsEngine(BaseEngine):
         except Exception:
             return ""
 
+    def checkbox_label_text(self, locator):
+        try:
+            return locator.evaluate(
+                """(el) => {
+                    const ownText = [
+                        el.getAttribute("aria-label") || "",
+                        el.innerText || ""
+                    ].join(" ").trim();
+                    if (ownText) return ownText;
+                    let node = el.parentElement;
+                    for (let i = 0; i < 3 && node; i += 1, node = node.parentElement) {
+                        const text = (node.innerText || "").trim();
+                        const lower = text.toLowerCase();
+                        const hasFacebook = lower.includes("facebook");
+                        const hasInstagram = lower.includes("instagram");
+                        if (hasFacebook !== hasInstagram) return text;
+                    }
+                    return "";
+                }"""
+            )
+        except Exception:
+            return ""
+
+    def checkbox_is_checked(self, locator):
+        aria_checked = locator.get_attribute("aria-checked")
+        if aria_checked in ("true", "false"):
+            return aria_checked == "true"
+        try:
+            return locator.is_checked()
+        except Exception:
+            return False
+
+    def configure_publish_targets(self, combobox, publish_facebook, publish_instagram):
+        requested = []
+        if publish_facebook:
+            requested.append("Facebook")
+        if publish_instagram:
+            requested.append("Instagram")
+        print(f"[Meta] Tài khoản đích: {' + '.join(requested)}")
+
+        HumanBehavior.click(self.page, combobox)
+        time.sleep(random.uniform(1.5, 2.5))
+
+        found = {"facebook": False, "instagram": False}
+        checkboxes = self.page.locator("div[role='checkbox'], input[type='checkbox']").all()
+        for checkbox in checkboxes:
+            try:
+                if not checkbox.is_visible():
+                    continue
+                label_text = self.checkbox_label_text(checkbox).lower()
+                platform = None
+                if "facebook" in label_text and "instagram" not in label_text:
+                    platform = "facebook"
+                elif "instagram" in label_text and "facebook" not in label_text:
+                    platform = "instagram"
+                if not platform:
+                    continue
+
+                found[platform] = True
+                desired = publish_facebook if platform == "facebook" else publish_instagram
+                current = self.checkbox_is_checked(checkbox)
+                if current != desired:
+                    action = "chọn" if desired else "bỏ chọn"
+                    print(f"[Meta] Đang {action} {platform.title()}...")
+                    HumanBehavior.click(self.page, checkbox)
+                    time.sleep(random.uniform(1.0, 1.5))
+            except Exception:
+                continue
+
+        HumanBehavior.click(self.page, combobox)
+        time.sleep(random.uniform(1.2, 1.8))
+
+        missing = [name.title() for name, was_found in found.items() if not was_found]
+        if missing:
+            raise Exception(f"Không xác định được tài khoản Meta: {', '.join(missing)}")
+
     def visible_caption_boxes(self):
         boxes = []
         for box in self.page.locator("div[role='textbox'], div[contenteditable='true'], textarea").all():
@@ -211,7 +287,19 @@ class MetaReelsEngine(BaseEngine):
                 continue
         return False
 
-    def upload(self, video_filename: str, caption_text: str, caption_text_ig=None, schedule_time=None, click_publish=False):
+    def upload(
+        self,
+        video_filename: str,
+        caption_text: str,
+        caption_text_ig=None,
+        schedule_time=None,
+        click_publish=False,
+        publish_facebook=True,
+        publish_instagram=True,
+    ):
+        if not publish_facebook and not publish_instagram:
+            raise ValueError("Meta requires at least one publish target.")
+
         caption_text = extract_and_append_hashtags(caption_text)
         if caption_text_ig:
             caption_text_ig = extract_and_append_hashtags(caption_text_ig)
@@ -256,27 +344,9 @@ class MetaReelsEngine(BaseEngine):
                 
                 current_selection = combobox.inner_text().strip()
                 print(f"📊 Tài khoản đang chọn mặc định: '{current_selection}'")
-                
-                if "và" not in current_selection.lower() and "and" not in current_selection.lower():
-                    print("🔄 Đang bấm mở rộng danh sách tài khoản...")
-                    HumanBehavior.click(self.page, combobox)
-                    time.sleep(random.uniform(1.5, 2.5))
-                    
-                    checkboxes = self.page.locator("div[role='checkbox'], input[type='checkbox']").all()
-                    for idx, cb in enumerate(checkboxes):
-                        aria_checked = cb.get_attribute("aria-checked")
-                        label = cb.inner_text().strip().split("\n")[0]
-                        if aria_checked == "false":
-                            print(f"➕ Bấm chọn thêm tài khoản: '{label}'")
-                            HumanBehavior.click(self.page, cb)
-                            time.sleep(random.uniform(1.2, 1.8))
-                    
-                    HumanBehavior.click(self.page, combobox)
-                    time.sleep(random.uniform(1.2, 1.8))
-                else:
-                    print("✅ Cả Facebook và Instagram đã được chọn sẵn từ trước!")
+                self.configure_publish_targets(combobox, publish_facebook, publish_instagram)
             except Exception as cb_err:
-                print(f"⚠️ Lỗi khi cấu hình chọn tài khoản đăng: {cb_err}")
+                raise Exception(f"Không thể cấu hình tài khoản Meta: {cb_err}")
 
             print(f"⬆️ Đang tải video {video_filename} lên Reels...")
             try:
@@ -297,7 +367,8 @@ class MetaReelsEngine(BaseEngine):
             print("✅ Trình upload và form nhập liệu đã hiển thị!")
             time.sleep(random.uniform(2.5, 3.5))
 
-            if caption_text_ig:
+            use_separate_captions = publish_facebook and publish_instagram and bool(caption_text_ig)
+            if use_separate_captions:
                 print("🔀 Đang bật toggle 'Tùy chỉnh bài viết cho Facebook và Instagram'...")
                 try:
                     toggle = self.page.locator("input[role='switch'][aria-label*='Tùy chỉnh'], input[role='switch'][aria-label*='Customize']").first
@@ -310,9 +381,9 @@ class MetaReelsEngine(BaseEngine):
                         time.sleep(random.uniform(1.5, 2.5))
                 except Exception as toggle_err:
                     print(f"⚠️ Không tìm thấy toggle tùy chỉnh: {toggle_err}")
-                    caption_text_ig = None
+                    use_separate_captions = False
 
-            if caption_text_ig:
+            if use_separate_captions:
                 print("📝 Đang điền mô tả cho Facebook...")
                 if not self.click_platform_caption_tab("Facebook"):
                     raise Exception("Khong the chuyen sang tab Facebook de dien mo ta.")
@@ -328,9 +399,11 @@ class MetaReelsEngine(BaseEngine):
                 except Exception as ig_err:
                     print(f"⚠️ Không thể chuyển sang tab Instagram: {ig_err}")
             else:
-                print("📝 Đang điền mô tả Reels (chung cho cả 2 nền tảng)...")
-                HumanBehavior.type(self.page, desc_box, caption_text, clear_first=True)
-                print(f"✅ Đã điền mô tả chung: '{caption_text[:50]}...'")
+                target_name = "Facebook" if publish_facebook else "Instagram"
+                target_caption = caption_text if publish_facebook else (caption_text_ig or caption_text)
+                print(f"📝 [Meta] Đang điền mô tả cho {target_name}...")
+                HumanBehavior.type(self.page, desc_box, target_caption, clear_first=True)
+                print(f"✅ [Meta] Đã điền mô tả {target_name}: '{target_caption[:50]}...'")
             time.sleep(random.uniform(1.5, 2.5))
             
             self.wait_and_click_next("Tiếp tục (1/2) - Chi tiết -> Chỉnh sửa", timeout_ms=120000)
@@ -545,7 +618,12 @@ class MetaReelsEngine(BaseEngine):
                     HumanBehavior.click(self.page, self.page.locator(publish_btn_selector).first)
                     
                 time.sleep(2)
-                print("🎉 Đăng Reels lên Facebook & Instagram THÀNH CÔNG!")
+                published_targets = []
+                if publish_facebook:
+                    published_targets.append("Facebook")
+                if publish_instagram:
+                    published_targets.append("Instagram")
+                print(f"🎉 [Meta] Đăng Reels lên {' + '.join(published_targets)} THÀNH CÔNG!")
             else:
                 print("⚠️ [CHẾ ĐỘ THỬ NGHIỆM] Đã điền xong thông tin và bấm Next đến màn hình cuối.")
                 screenshot_path = os.path.join(self.project_root, "screenshots", "meta_success_test.png")
@@ -569,9 +647,26 @@ class MetaReelsEngine(BaseEngine):
         finally:
             self.close_browser()
 
-def upload_to_meta_reels(video_filename, caption_text, caption_text_ig=None, schedule_time=None, click_publish=False, browser_context=None):
+def upload_to_meta_reels(
+    video_filename,
+    caption_text,
+    caption_text_ig=None,
+    schedule_time=None,
+    click_publish=False,
+    browser_context=None,
+    publish_facebook=True,
+    publish_instagram=True,
+):
     engine = MetaReelsEngine(browser_context)
-    engine.upload(video_filename, caption_text, caption_text_ig, schedule_time, click_publish)
+    engine.upload(
+        video_filename,
+        caption_text,
+        caption_text_ig,
+        schedule_time,
+        click_publish,
+        publish_facebook,
+        publish_instagram,
+    )
 
 if __name__ == "__main__":
     test_caption_fb = "Bí kíp sống sót mỗi ngày cực chất #reels #lifehacks #tips #vietnam"

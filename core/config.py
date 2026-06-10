@@ -19,4 +19,4 @@ os.makedirs(SCREENSHOTS_DIR, exist_ok=True)
 sys.path.append(PROJECT_ROOT)
 
 class Config:
-    GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "AQ.Ab8RN6Lea_v609nLcK4KoNj3ERajkrjMEMOYdmVtXHCVldAkUQ")
+    GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")

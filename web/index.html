@@ -5,38 +5,81 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AutoPost Pro - Batch Scheduler</title>
     <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/style.css?v=2.7">
+    <link rel="stylesheet" href="/static/style.css?v=3.1.4">
 </head>
 <body>
-    <div class="background-orbs">
-        <div class="orb orb-1"></div>
-        <div class="orb orb-2"></div>
-        <div class="orb orb-3"></div>
+    <div class="scene-background" aria-hidden="true">
+        <img src="/static/assets/automation-sculpture.png" alt="">
     </div>
 
     <div class="container">
-        <header>
-            <h1>AutoPost Pro <span class="badge">v2.7</span></h1>
-            <div class="author-tag">by <span class="signature">Fonq</span></div>
-            <p>Hệ thống tự động lên lịch và đăng bài đa nền tảng bằng AI</p>
+        <header class="app-header glass">
+            <div class="brand-lockup">
+                <div class="brand-mark">AP</div>
+                <div>
+                    <h1>AutoPost Pro <span class="badge">v3.0 UI</span></h1>
+                    <p>Video publishing workspace</p>
+                </div>
+            </div>
+            <div class="header-actions">
+                <span class="author-tag">by <span class="signature">Fonq</span></span>
+                <button id="theme-toggle" class="icon-button" type="button" title="Chuyển giao diện sáng/tối" aria-label="Chuyển giao diện sáng/tối">
+                    <span id="theme-icon">☀</span>
+                </button>
+                <button id="settings-toggle" class="icon-button" type="button" title="Mở cài đặt" aria-label="Mở cài đặt">
+                    <span aria-hidden="true">⚙</span>
+                </button>
+            </div>
         </header>
 
-        <div class="panel settings-panel glass">
-            <h2>⚙️ Cấu hình Tự động hóa</h2>
+        <main class="workspace">
+        <section class="panel settings-panel glass">
+            <div class="section-heading">
+                <span class="section-index">01</span>
+                <div>
+                    <h2>Cấu hình tự động hóa</h2>
+                    <p>Profile, lịch đăng, thông báo và prompt nội dung</p>
+                </div>
+            </div>
             
             <div class="form-row profile-row" style="margin-bottom: 20px;">
                 <div class="form-group">
                     <label>👤 Chọn Profile Kênh Đăng:</label>
                     <div style="display: flex; gap: 10px; width: 100%;">
-                        <select id="profile-select" style="flex: 1;">
-                            <option value="browser_profile">Kênh mặc định (Default)</option>
-                            <option value="browser_profile_kenh_2">Kênh phụ 2</option>
-                            <option value="browser_profile_kenh_3">Kênh phụ 3</option>
-                            <option value="browser_profile_kenh_4">Kênh phụ 4</option>
-                        </select>
+                        <div class="select-shell" style="flex: 1;">
+                            <select id="profile-select">
+                                <option value="browser_profile">Kênh mặc định (Default)</option>
+                                <option value="browser_profile_kenh_2">Kênh phụ 2</option>
+                                <option value="browser_profile_kenh_3">Kênh phụ 3</option>
+                                <option value="browser_profile_kenh_4">Kênh phụ 4</option>
+                            </select>
+                            <span class="select-chevron" aria-hidden="true">⌄</span>
+                        </div>
                         <button id="btn-rename-profile" class="btn primary" style="padding: 10px 16px; font-size: 0.9rem;" title="Đổi tên hiển thị cho Kênh này">✏️ Đổi tên</button>
                         <button id="btn-setup-profile" class="btn secondary" style="padding: 10px 16px; font-size: 0.9rem;" title="Mở trình duyệt đăng nhập tài khoản cho Kênh này">🔑 Đăng nhập Kênh</button>
                     </div>
+                </div>
+            </div>
+
+            <div class="profile-platform-settings">
+                <div class="profile-platform-heading">
+                    <div>
+                        <label>Nền tảng mặc định của Profile</label>
+                        <p id="profile-platform-summary">Áp dụng cho các video khi quét danh sách.</p>
+                    </div>
+                    <button id="btn-save-profile-platforms" class="btn secondary" type="button">Lưu cấu hình</button>
+                </div>
+                <div id="profile-platform-options" class="platforms-group">
+                    <label class="checkbox-label"><input type="checkbox" value="youtube"> YouTube</label>
+                    <label class="checkbox-label"><input type="checkbox" value="tiktok"> TikTok</label>
+                    <label class="checkbox-label"><input type="checkbox" value="meta"> Meta</label>
+                    <label class="checkbox-label"><input type="checkbox" value="x"> X (Twitter)</label>
+                    <label class="checkbox-label"><input type="checkbox" value="threads"> Threads</label>
+                </div>
+                <div id="meta-target-options" class="meta-target-options">
+                    <span>Meta đăng tới:</span>
+                    <label class="checkbox-label"><input type="checkbox" value="facebook"> Facebook</label>
+                    <label class="checkbox-label"><input type="checkbox" value="instagram"> Instagram</label>
                 </div>
             </div>
 
@@ -50,7 +93,7 @@
                     <input type="number" id="interval-days" value="1" min="1" max="30">
                 </div>
             </div>
-            
+
             <div class="form-group ai-prompt-group">
                 <div class="prompt-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
                     <label style="margin: 0;">✨ Prompt AI (Sẽ tự động ghép với Kịch Bản Video):</label>
@@ -75,24 +118,28 @@ Kịch bản video:
             </div>
             
             <div class="action-buttons">
-                <button id="btn-scan" class="btn primary">🔄 Quét Video & Áp dụng Lịch</button>
                 <button id="btn-ai-gen" class="btn secondary">🤖 Tạo Nội dung bằng AI</button>
             </div>
-        </div>
+        </section>
 
-        <div class="panel dashboard-panel glass">
-            <div class="dashboard-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px;">
-                <div style="display: flex; align-items: center; gap: 15px;">
-                    <h2 style="margin: 0;">📋 Danh sách Video (<span id="video-count">0</span>)</h2>
+        <section class="panel dashboard-panel glass">
+            <div class="dashboard-header">
+                <div class="dashboard-header-summary">
+                    <span class="section-index">02</span>
+                    <h2 style="margin: 0;">Danh sách Video <span class="count-badge" id="video-count">0</span></h2>
+                    <button id="btn-scan" class="btn scan-button" type="button" title="Quét lại video và cập nhật lịch">
+                        <span class="scan-button-icon" aria-hidden="true">↻</span>
+                        <span class="scan-button-text">Quét lại</span>
+                    </button>
                     <label id="select-all-label" style="display: none; align-items: center; gap: 6px; font-weight: 600; font-size: 0.95rem; cursor: pointer; color: var(--text-muted); user-select: none;">
                         <input type="checkbox" id="select-all-checkbox" checked style="width: 18px; height: 18px; cursor: pointer; margin: 0;"> Chọn tất cả
                     </label>
                 </div>
-                <div style="display: flex; align-items: center; gap: 15px;">
+                <div class="dashboard-header-actions">
                     <label style="display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 0.95rem; cursor: pointer; color: var(--text-muted); user-select: none;">
                         <input type="checkbox" id="auto-shutdown-checkbox" style="width: 18px; height: 18px; cursor: pointer; margin: 0;"> 🔌 Tắt máy khi xong
                     </label>
-                    <button id="btn-start-batch" class="btn success pulse">🚀 Tiến hành Bắt đầu Lên Lịch Toàn Bộ</button>
+                    <button id="btn-start-batch" class="btn success pulse">Tiến hành Bắt đầu Lên Lịch Toàn Bộ</button>
                 </div>
             </div>
             
@@ -102,7 +149,64 @@ Kịch bản video:
                     <p>Chưa có video nào. Vui lòng thả video vào thư mục <code>uploads/</code> và bấm "Quét Video".</p>
                 </div>
             </div>
-        </div>
+        </section>
+        </main>
+    </div>
+
+    <div id="settings-overlay" class="settings-overlay" hidden>
+        <aside class="settings-drawer glass" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+            <div class="settings-drawer-header">
+                <div>
+                    <span class="settings-eyebrow">AutoPost Pro</span>
+                    <h2 id="settings-title">Cài đặt</h2>
+                </div>
+                <button id="settings-close" class="icon-button" type="button" title="Đóng cài đặt" aria-label="Đóng cài đặt">×</button>
+            </div>
+
+            <div class="settings-section">
+                <div class="settings-section-heading">
+                    <div>
+                        <h3>AI Gemini</h3>
+                        <p>API được lưu riêng trên máy này.</p>
+                    </div>
+                    <span id="ai-settings-status" class="settings-status">Đang kiểm tra</span>
+                </div>
+                <div class="form-group">
+                    <label for="ai-api-key">Gemini API Key</label>
+                    <input type="password" id="ai-api-key" autocomplete="off" placeholder="Dán API key mới">
+                </div>
+                <div class="form-group">
+                    <label for="ai-model">Model</label>
+                    <input type="text" id="ai-model" value="gemma-4-31b-it">
+                </div>
+                <div class="settings-actions">
+                    <button id="btn-save-ai-settings" class="btn primary" type="button">Lưu API AI</button>
+                </div>
+            </div>
+
+            <div class="settings-section">
+                <div class="settings-section-heading">
+                    <div>
+                        <h3>Thông báo Telegram</h3>
+                        <p>Thông báo hoàn thành luôn được bật.</p>
+                    </div>
+                    <span id="telegram-status" class="settings-status">Đang kiểm tra</span>
+                </div>
+                <input type="checkbox" id="telegram-enabled" checked disabled hidden>
+                <div class="form-group">
+                    <label for="telegram-bot-token">Bot Token</label>
+                    <input type="password" id="telegram-bot-token" autocomplete="off" placeholder="Dán token từ BotFather">
+                </div>
+                <div class="form-group">
+                    <label for="telegram-chat-id">Chat ID</label>
+                    <input type="text" id="telegram-chat-id" placeholder="Ví dụ: 123456789">
+                </div>
+                <div class="settings-actions">
+                    <button id="btn-save-telegram" class="btn secondary" type="button">Lưu Telegram</button>
+                    <button id="btn-test-telegram" class="btn primary" type="button">Gửi thử</button>
+                </div>
+            </div>
+        </aside>
     </div>
 
     <!-- Custom Modal Dialog -->
@@ -118,6 +222,6 @@ Kịch bản video:
         </div>
     </div>
 
-    <script src="/static/script.js?v=2.7"></script>
+    <script src="/static/script.js?v=3.1.4"></script>
 </body>
 </html>

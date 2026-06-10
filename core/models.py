@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import List, Optional
 
 class VideoData(BaseModel):
@@ -26,6 +26,7 @@ class BatchItem(BaseModel):
     schedule_time: str
     content: SocialContent
     platforms: List[str]
+    meta_targets: List[str] = Field(default_factory=lambda: ["facebook", "instagram"])
 
 class BatchRequest(BaseModel):
     batch: List[BatchItem]
@@ -50,3 +51,17 @@ class SmartBatchRequest(BatchRequest):
 class RenameProfileRequest(BaseModel):
     profile: str
     name: str
+
+class ProfilePlatformSettingsRequest(BaseModel):
+    profile: str
+    platforms: List[str]
+    meta_targets: List[str] = Field(default_factory=lambda: ["facebook", "instagram"])
+
+class TelegramSettingsRequest(BaseModel):
+    enabled: bool = True
+    bot_token: str = ""
+    chat_id: str = ""
+
+class AISettingsRequest(BaseModel):
+    api_key: str = ""
+    model: str = "gemma-4-31b-it"

@@ -3,15 +3,16 @@ import time
 import concurrent.futures
 from google import genai
 from google.genai import types
-from core.config import Config
+from core.ai_settings import load_ai_settings
 from core.models import VideoData, SocialContent
 from core.terminal_logger import log_line, timer_elapsed, timer_start
 
 def generate_content_sync(video: VideoData, prompt_template: str) -> SocialContent:
-    if not Config.GEMINI_API_KEY:
+    ai_settings = load_ai_settings()
+    if not ai_settings["api_key"]:
         raise Exception("Chưa thiết lập GEMINI_API_KEY.")
 
-    client = genai.Client(api_key=Config.GEMINI_API_KEY)
+    client = genai.Client(api_key=ai_settings["api_key"])
     final_prompt = prompt_template.replace("{video_script}", video.script or "")
     
     max_retries = 3
@@ -26,7 +27,7 @@ def generate_content_sync(video: VideoData, prompt_template: str) -> SocialConte
         executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
         future = executor.submit(
             client.models.generate_content,
-            model="gemma-4-31b-it",
+            model=ai_settings["model"],
             contents=final_prompt,
             config=types.GenerateContentConfig(
                 response_mime_type="application/json",

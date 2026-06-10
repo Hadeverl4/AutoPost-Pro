@@ -1,5 +1,15 @@
 import time
+import sys
 from datetime import datetime
+
+
+def _safe_print(message: str):
+    try:
+        print(message)
+    except UnicodeEncodeError:
+        encoding = getattr(sys.stdout, "encoding", None) or "utf-8"
+        safe_message = message.encode(encoding, errors="replace").decode(encoding, errors="replace")
+        print(safe_message)
 
 
 def format_duration(seconds: float) -> str:
@@ -15,16 +25,16 @@ def format_duration(seconds: float) -> str:
 
 
 def log_section(title: str):
-    print("")
-    print("=" * 72)
-    print(f"[{datetime.now().strftime('%H:%M:%S')}] {title}")
-    print("=" * 72)
+    _safe_print("")
+    _safe_print("=" * 72)
+    _safe_print(f"[{datetime.now().strftime('%H:%M:%S')}] {title}")
+    _safe_print("=" * 72)
 
 
 def log_line(status: str, area: str, message: str, elapsed: float = None):
     time_text = datetime.now().strftime("%H:%M:%S")
     suffix = f" | {format_duration(elapsed)}" if elapsed is not None else ""
-    print(f"[{time_text}] [{status:<7}] [{area}] {message}{suffix}")
+    _safe_print(f"[{time_text}] [{status:<7}] [{area}] {message}{suffix}")
 
 
 def timer_start() -> float:

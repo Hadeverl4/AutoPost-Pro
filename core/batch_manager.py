@@ -103,6 +103,8 @@ def run_batch_task_v2(batch: List[BatchItem], click_post: bool = True, pipeline_
                 log_line("START", "Video", item.filename)
                 log_line("INFO", "Schedule", item.schedule_time)
                 log_line("INFO", "Platforms", ", ".join(item.platforms))
+                if "meta" in item.platforms:
+                    log_line("INFO", "Meta targets", ", ".join(item.meta_targets))
 
                 if "youtube" in item.platforms:
                     _run_platform_step(
@@ -139,6 +141,8 @@ def run_batch_task_v2(batch: List[BatchItem], click_post: bool = True, pipeline_
                             schedule_time=item.schedule_time,
                             click_publish=click_post,
                             browser_context=browser_context,
+                            publish_facebook="facebook" in item.meta_targets,
+                            publish_instagram="instagram" in item.meta_targets,
                         ),
                     )
 

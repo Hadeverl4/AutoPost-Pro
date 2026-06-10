@@ -1,4 +1,55 @@
 document.addEventListener('DOMContentLoaded', () => {
+    const themeToggle = document.getElementById('theme-toggle');
+    const themeIcon = document.getElementById('theme-icon');
+
+    function applyTheme(theme) {
+        const selectedTheme = theme === 'light' ? 'light' : 'dark';
+        document.documentElement.dataset.theme = selectedTheme;
+        themeIcon.textContent = selectedTheme === 'dark' ? '☀' : '☾';
+        themeToggle.setAttribute(
+            'aria-label',
+            selectedTheme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'
+        );
+        localStorage.setItem('autopostTheme', selectedTheme);
+    }
+
+    const savedTheme = localStorage.getItem('autopostTheme');
+    const preferredTheme = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    applyTheme(savedTheme || preferredTheme);
+
+    themeToggle.addEventListener('click', () => {
+        applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+    });
+
+    const settingsToggle = document.getElementById('settings-toggle');
+    const settingsOverlay = document.getElementById('settings-overlay');
+    const settingsClose = document.getElementById('settings-close');
+
+    function openSettings() {
+        settingsOverlay.hidden = false;
+        document.body.classList.add('settings-open');
+        requestAnimationFrame(() => settingsOverlay.classList.add('is-open'));
+        loadAISettings();
+        loadTelegramSettings();
+    }
+
+    function closeSettings() {
+        settingsOverlay.classList.remove('is-open');
+        document.body.classList.remove('settings-open');
+        setTimeout(() => {
+            settingsOverlay.hidden = true;
+        }, 180);
+    }
+
+    settingsToggle.addEventListener('click', openSettings);
+    settingsClose.addEventListener('click', closeSettings);
+    settingsOverlay.addEventListener('click', event => {
+        if (event.target === settingsOverlay) closeSettings();
+    });
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !settingsOverlay.hidden) closeSettings();
+    });
+
     // Custom Modal Helpers
     const customModal = document.getElementById('custom-modal');
     const modalTitle = document.getElementById('modal-title');
@@ -131,6 +182,468 @@ document.addEventListener('DOMContentLoaded', () => {
     const aiPromptInput = document.getElementById('ai-prompt');
     const btnLockPrompt = document.getElementById('btn-lock-prompt');
     const profileSelect = document.getElementById('profile-select');
+    const profileSelectShell = profileSelect.closest('.select-shell');
+    let refreshProfileDropdown = () => {};
+
+    function initializeProfileDropdown() {
+        const trigger = document.createElement('button');
+        trigger.type = 'button';
+        trigger.className = 'themed-select-trigger';
+        trigger.setAttribute('aria-haspopup', 'listbox');
+        trigger.innerHTML = '<span class="themed-select-value"></span><span class="themed-select-arrow">⌄</span>';
+
+        const menu = document.createElement('div');
+        menu.className = 'themed-select-menu';
+        menu.setAttribute('role', 'listbox');
+        menu.hidden = true;
+        profileSelectShell.append(trigger, menu);
+
+        function closeMenu() {
+            menu.classList.remove('is-open');
+            trigger.classList.remove('is-open');
+            setTimeout(() => {
+                menu.hidden = true;
+            }, 140);
+        }
+
+        refreshProfileDropdown = () => {
+            const selectedOption = profileSelect.options[profileSelect.selectedIndex];
+            trigger.querySelector('.themed-select-value').textContent = selectedOption?.text || '';
+            menu.innerHTML = '';
+            Array.from(profileSelect.options).forEach(option => {
+                const item = document.createElement('button');
+                item.type = 'button';
+                item.className = 'themed-select-option';
+                item.setAttribute('role', 'option');
+                item.setAttribute('aria-selected', String(option.value === profileSelect.value));
+                item.textContent = option.text;
+                item.addEventListener('click', () => {
+                    profileSelect.value = option.value;
+                    profileSelect.dispatchEvent(new Event('change', { bubbles: true }));
+                    refreshProfileDropdown();
+                    closeMenu();
+                });
+                menu.appendChild(item);
+            });
+        };
+
+        trigger.addEventListener('click', () => {
+            if (menu.hidden) {
+                menu.hidden = false;
+                requestAnimationFrame(() => {
+                    menu.classList.add('is-open');
+                    trigger.classList.add('is-open');
+                });
+            } else {
+                closeMenu();
+            }
+        });
+        document.addEventListener('click', event => {
+            if (!profileSelectShell.contains(event.target) && !menu.hidden) closeMenu();
+        });
+        refreshProfileDropdown();
+    }
+
+    let closeActiveDateTimePicker = null;
+
+    function enhanceDateTimeInput(input) {
+        if (!input || input.dataset.themed === 'true') return;
+        input.dataset.themed = 'true';
+        const shell = document.createElement('div');
+        shell.className = 'themed-datetime-shell';
+        input.parentNode.insertBefore(shell, input);
+        shell.appendChild(input);
+        input.classList.add('native-datetime-value');
+
+        const trigger = document.createElement('button');
+        trigger.type = 'button';
+        trigger.className = 'themed-datetime-trigger';
+        trigger.innerHTML = '<span class="themed-datetime-value"></span><span class="themed-datetime-icon" aria-hidden="true">▦</span>';
+        shell.appendChild(trigger);
+
+        const popover = document.createElement('div');
+        popover.className = 'datetime-popover glass';
+        popover.hidden = true;
+        document.body.appendChild(popover);
+
+        let selectedDate = null;
+        let visibleMonth = null;
+
+        function parseInputValue() {
+            if (!input.value) return new Date();
+            const [datePart, timePart = '09:00'] = input.value.split('T');
+            const [year, month, day] = datePart.split('-').map(Number);
+            const [hour, minute] = timePart.split(':').map(Number);
+            return new Date(year, month - 1, day, hour, minute, 0, 0);
+        }
+
+        function updateTrigger() {
+            if (!input.value) {
+                trigger.querySelector('.themed-datetime-value').textContent = 'Chọn ngày và giờ';
+                return;
+            }
+            const value = parseInputValue();
+            trigger.querySelector('.themed-datetime-value').textContent =
+                `${String(value.getDate()).padStart(2, '0')}/${String(value.getMonth() + 1).padStart(2, '0')}/${value.getFullYear()} ` +
+                `${String(value.getHours()).padStart(2, '0')}:${String(value.getMinutes()).padStart(2, '0')}`;
+        }
+
+        function sameDate(a, b) {
+            return a && b
+                && a.getFullYear() === b.getFullYear()
+                && a.getMonth() === b.getMonth()
+                && a.getDate() === b.getDate();
+        }
+
+        function renderCalendar() {
+            const year = visibleMonth.getFullYear();
+            const month = visibleMonth.getMonth();
+            const firstDay = new Date(year, month, 1);
+            const gridStart = new Date(year, month, 1 - ((firstDay.getDay() + 6) % 7));
+            const hour24 = selectedDate.getHours();
+            const hour12 = hour24 % 12 || 12;
+            const period = hour24 >= 12 ? 'pm' : 'am';
+            const minuteValue = selectedDate.getMinutes();
+            const hourOptions = Array.from({ length: 12 }, (_, index) => index + 1);
+            const minuteOptions = Array.from({ length: 60 }, (_, index) => index);
+
+            popover.innerHTML = `
+                <div class="datetime-calendar-header">
+                    <button type="button" class="datetime-nav prev-month" title="Tháng trước">‹</button>
+                    <strong>Tháng ${month + 1}, ${year}</strong>
+                    <button type="button" class="datetime-nav next-month" title="Tháng sau">›</button>
+                </div>
+                <div class="datetime-weekdays">
+                    <span>T2</span><span>T3</span><span>T4</span><span>T5</span><span>T6</span><span>T7</span><span>CN</span>
+                </div>
+                <div class="datetime-days"></div>
+                <div class="datetime-time-row">
+                    <label>
+                        <span>Giờ</span>
+                        <div class="time-dropdown" data-value="${hour12}">
+                            <div class="time-dropdown-control">
+                                <input class="time-dropdown-input" type="text" inputmode="numeric" maxlength="2" aria-label="Giờ" value="${String(hour12).padStart(2, '0')}">
+                                <button type="button" class="time-dropdown-toggle" aria-label="Mở danh sách giờ"><span class="time-dropdown-arrow">⌄</span></button>
+                            </div>
+                            <div class="time-dropdown-menu" hidden>
+                                ${hourOptions.map(value => `<button type="button" data-value="${value}" class="${value === hour12 ? 'selected' : ''}">${String(value).padStart(2, '0')}</button>`).join('')}
+                            </div>
+                        </div>
+                    </label>
+                    <span class="datetime-time-separator">:</span>
+                    <label>
+                        <span>Phút</span>
+                        <div class="time-dropdown" data-value="${minuteValue}">
+                            <div class="time-dropdown-control">
+                                <input class="time-dropdown-input" type="text" inputmode="numeric" maxlength="2" aria-label="Phút" value="${String(minuteValue).padStart(2, '0')}">
+                                <button type="button" class="time-dropdown-toggle" aria-label="Mở danh sách phút"><span class="time-dropdown-arrow">⌄</span></button>
+                            </div>
+                            <div class="time-dropdown-menu" hidden>
+                                ${minuteOptions.map(value => `<button type="button" data-value="${value}" class="${value === minuteValue ? 'selected' : ''}">${String(value).padStart(2, '0')}</button>`).join('')}
+                            </div>
+                        </div>
+                    </label>
+                    <div class="datetime-period" aria-label="Buổi">
+                        <button type="button" data-period="am" class="${period === 'am' ? 'active' : ''}">SA</button>
+                        <button type="button" data-period="pm" class="${period === 'pm' ? 'active' : ''}">CH</button>
+                    </div>
+                </div>
+                <div class="datetime-actions">
+                    <button type="button" class="datetime-today">Hôm nay</button>
+                    <button type="button" class="btn primary datetime-apply">Áp dụng</button>
+                </div>
+            `;
+
+            const daysContainer = popover.querySelector('.datetime-days');
+            const today = new Date();
+            for (let index = 0; index < 42; index += 1) {
+                const date = new Date(gridStart);
+                date.setDate(gridStart.getDate() + index);
+                const dayButton = document.createElement('button');
+                dayButton.type = 'button';
+                dayButton.className = 'datetime-day';
+                dayButton.textContent = date.getDate();
+                if (date.getMonth() !== month) dayButton.classList.add('outside');
+                if (sameDate(date, today)) dayButton.classList.add('today');
+                if (sameDate(date, selectedDate)) dayButton.classList.add('selected');
+                dayButton.addEventListener('click', () => {
+                    selectedDate.setFullYear(date.getFullYear(), date.getMonth(), date.getDate());
+                    visibleMonth = new Date(date.getFullYear(), date.getMonth(), 1);
+                    renderCalendar();
+                });
+                daysContainer.appendChild(dayButton);
+            }
+
+            popover.querySelector('.prev-month').addEventListener('click', () => {
+                visibleMonth.setMonth(visibleMonth.getMonth() - 1);
+                renderCalendar();
+            });
+            popover.querySelector('.next-month').addEventListener('click', () => {
+                visibleMonth.setMonth(visibleMonth.getMonth() + 1);
+                renderCalendar();
+            });
+            popover.querySelector('.datetime-today').addEventListener('click', () => {
+                const now = new Date();
+                selectedDate.setFullYear(now.getFullYear(), now.getMonth(), now.getDate());
+                visibleMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+                renderCalendar();
+            });
+
+            function closeTimeDropdowns(except = null) {
+                popover.querySelectorAll('.time-dropdown').forEach(dropdown => {
+                    if (dropdown === except) return;
+                    dropdown.classList.remove('is-open');
+                    dropdown.querySelector('.time-dropdown-menu').hidden = true;
+                });
+            }
+
+            popover.querySelectorAll('.time-dropdown').forEach(dropdown => {
+                const dropdownInput = dropdown.querySelector('.time-dropdown-input');
+                const dropdownToggle = dropdown.querySelector('.time-dropdown-toggle');
+                const dropdownMenu = dropdown.querySelector('.time-dropdown-menu');
+                const isHourDropdown = dropdownInput.getAttribute('aria-label') === 'Giờ';
+                const minimum = isHourDropdown ? 1 : 0;
+                const maximum = isHourDropdown ? 12 : 59;
+
+                function commitTypedValue() {
+                    const parsed = Number(dropdownInput.value);
+                    const fallback = Number(dropdown.dataset.value);
+                    const normalized = Number.isFinite(parsed)
+                        ? Math.min(maximum, Math.max(minimum, parsed))
+                        : fallback;
+                    dropdown.dataset.value = String(normalized);
+                    dropdownInput.value = String(normalized).padStart(2, '0');
+                    dropdownMenu.querySelectorAll('button').forEach(item => {
+                        item.classList.toggle('selected', Number(item.dataset.value) === normalized);
+                    });
+                }
+
+                dropdownInput.addEventListener('input', () => {
+                    dropdownInput.value = dropdownInput.value.replace(/\D/g, '').slice(0, 2);
+                });
+                dropdownInput.addEventListener('focus', () => {
+                    closeTimeDropdowns();
+                    dropdownInput.select();
+                });
+                dropdownInput.addEventListener('blur', commitTypedValue);
+                dropdownInput.addEventListener('keydown', event => {
+                    if (event.key === 'Enter') {
+                        event.preventDefault();
+                        commitTypedValue();
+                        dropdownInput.blur();
+                    }
+                });
+
+                dropdownToggle.addEventListener('click', () => {
+                    const shouldOpen = dropdownMenu.hidden;
+                    closeTimeDropdowns(dropdown);
+                    dropdownMenu.hidden = !shouldOpen;
+                    dropdown.classList.toggle('is-open', shouldOpen);
+                    if (shouldOpen) {
+                        dropdownMenu.querySelector('.selected')?.scrollIntoView({ block: 'center' });
+                    }
+                });
+                dropdownMenu.querySelectorAll('button[data-value]').forEach(option => {
+                    option.addEventListener('click', () => {
+                        dropdown.dataset.value = option.dataset.value;
+                        dropdownInput.value = String(Number(option.dataset.value)).padStart(2, '0');
+                        dropdownMenu.querySelectorAll('button').forEach(item => item.classList.remove('selected'));
+                        option.classList.add('selected');
+                        closeTimeDropdowns();
+                    });
+                });
+            });
+
+            popover.querySelectorAll('[data-period]').forEach(button => {
+                button.addEventListener('click', () => {
+                    closeTimeDropdowns();
+                    popover.querySelectorAll('[data-period]').forEach(item => item.classList.remove('active'));
+                    button.classList.add('active');
+                });
+            });
+            popover.querySelector('.datetime-apply').addEventListener('click', () => {
+                const timeDropdowns = popover.querySelectorAll('.time-dropdown');
+                let hour = Number(timeDropdowns[0].dataset.value) || 12;
+                const minute = Number(timeDropdowns[1].dataset.value) || 0;
+                const selectedPeriod = popover.querySelector('[data-period].active')?.dataset.period || 'am';
+                if (selectedPeriod === 'am' && hour === 12) hour = 0;
+                if (selectedPeriod === 'pm' && hour !== 12) hour += 12;
+                selectedDate.setHours(hour, minute, 0, 0);
+
+                const yearValue = selectedDate.getFullYear();
+                const monthValue = String(selectedDate.getMonth() + 1).padStart(2, '0');
+                const dayValue = String(selectedDate.getDate()).padStart(2, '0');
+                const hourValue = String(selectedDate.getHours()).padStart(2, '0');
+                const minuteValue = String(selectedDate.getMinutes()).padStart(2, '0');
+                input.value = `${yearValue}-${monthValue}-${dayValue}T${hourValue}:${minuteValue}`;
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+                updateTrigger();
+                closePicker();
+            });
+        }
+
+        function positionPopover() {
+            const rect = trigger.getBoundingClientRect();
+            const width = Math.min(360, window.innerWidth - 24);
+            const left = Math.min(Math.max(12, rect.left), window.innerWidth - width - 12);
+            const estimatedHeight = 470;
+            const top = rect.bottom + estimatedHeight <= window.innerHeight
+                ? rect.bottom + 8
+                : Math.max(12, rect.top - estimatedHeight - 8);
+            popover.style.width = `${width}px`;
+            popover.style.left = `${left}px`;
+            popover.style.top = `${top}px`;
+        }
+
+        function closePicker() {
+            popover.classList.remove('is-open');
+            trigger.classList.remove('is-open');
+            setTimeout(() => {
+                popover.hidden = true;
+            }, 140);
+            if (closeActiveDateTimePicker === closePicker) closeActiveDateTimePicker = null;
+        }
+
+        trigger.addEventListener('click', event => {
+            event.stopPropagation();
+            if (!popover.hidden) {
+                closePicker();
+                return;
+            }
+            if (closeActiveDateTimePicker) closeActiveDateTimePicker();
+            closeActiveDateTimePicker = closePicker;
+            selectedDate = parseInputValue();
+            visibleMonth = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
+            renderCalendar();
+            positionPopover();
+            popover.hidden = false;
+            requestAnimationFrame(() => {
+                popover.classList.add('is-open');
+                trigger.classList.add('is-open');
+            });
+        });
+        popover.addEventListener('click', event => event.stopPropagation());
+        document.addEventListener('click', () => {
+            if (!popover.hidden) closePicker();
+        });
+        window.addEventListener('resize', () => {
+            if (!popover.hidden) positionPopover();
+        });
+        window.addEventListener('scroll', () => {
+            if (!popover.hidden) positionPopover();
+        }, true);
+        input.addEventListener('change', updateTrigger);
+        updateTrigger();
+    }
+
+    initializeProfileDropdown();
+    enhanceDateTimeInput(startTimeInput);
+    const profilePlatformOptions = document.getElementById('profile-platform-options');
+    const metaTargetOptions = document.getElementById('meta-target-options');
+    const profilePlatformSummary = document.getElementById('profile-platform-summary');
+    const btnSaveProfilePlatforms = document.getElementById('btn-save-profile-platforms');
+    let activeProfilePlatformSettings = {
+        platforms: ['youtube', 'tiktok', 'meta', 'x', 'threads'],
+        meta_targets: ['facebook', 'instagram']
+    };
+
+    function selectedValues(container) {
+        return Array.from(container.querySelectorAll('input[type="checkbox"]:checked')).map(input => input.value);
+    }
+
+    function updateMetaTargetVisibility() {
+        const metaEnabled = profilePlatformOptions.querySelector('input[value="meta"]').checked;
+        metaTargetOptions.style.display = metaEnabled ? 'flex' : 'none';
+    }
+
+    function applyProfileSettingsToControls(settings) {
+        activeProfilePlatformSettings = {
+            platforms: Array.isArray(settings.platforms) ? settings.platforms : [],
+            meta_targets: Array.isArray(settings.meta_targets) ? settings.meta_targets : []
+        };
+
+        profilePlatformOptions.querySelectorAll('input[type="checkbox"]').forEach(input => {
+            input.checked = activeProfilePlatformSettings.platforms.includes(input.value);
+        });
+        metaTargetOptions.querySelectorAll('input[type="checkbox"]').forEach(input => {
+            input.checked = activeProfilePlatformSettings.meta_targets.includes(input.value);
+        });
+        updateMetaTargetVisibility();
+
+        const metaLabel = activeProfilePlatformSettings.meta_targets
+            .map(value => value === 'facebook' ? 'Facebook' : 'Instagram')
+            .join(' + ');
+        const platformLabels = activeProfilePlatformSettings.platforms.map(value => {
+            if (value === 'meta') return `Meta (${metaLabel || 'chưa chọn'})`;
+            if (value === 'youtube') return 'YouTube';
+            if (value === 'tiktok') return 'TikTok';
+            if (value === 'threads') return 'Threads';
+            return 'X';
+        });
+        profilePlatformSummary.textContent = `Mặc định: ${platformLabels.join(', ') || 'chưa chọn nền tảng'}.`;
+        applyProfileSettingsToVideoCards();
+    }
+
+    function applyProfileSettingsToVideoCards() {
+        document.querySelectorAll('.video-card').forEach(card => {
+            card.querySelectorAll('.platforms-group input[type="checkbox"]').forEach(input => {
+                input.checked = activeProfilePlatformSettings.platforms.includes(input.value);
+            });
+            const metaLabel = card.querySelector('.meta-platform-label');
+            if (metaLabel) {
+                const targets = activeProfilePlatformSettings.meta_targets
+                    .map(value => value === 'facebook' ? 'FB' : 'IG')
+                    .join('/');
+                metaLabel.textContent = `Meta (${targets || 'chưa chọn'})`;
+            }
+        });
+    }
+
+    async function loadProfilePlatformSettings() {
+        try {
+            const res = await fetch(`/api/profile-platform-settings/${encodeURIComponent(profileSelect.value)}`);
+            if (!res.ok) throw new Error('Không tải được cấu hình nền tảng.');
+            applyProfileSettingsToControls(await res.json());
+        } catch (e) {
+            console.error('Lỗi tải cấu hình nền tảng theo profile:', e);
+        }
+    }
+
+    profilePlatformOptions.addEventListener('change', updateMetaTargetVisibility);
+
+    btnSaveProfilePlatforms.addEventListener('click', async () => {
+        const platforms = selectedValues(profilePlatformOptions);
+        const metaTargets = selectedValues(metaTargetOptions);
+        if (platforms.includes('meta') && metaTargets.length === 0) {
+            await showCustomAlert('Thiếu cấu hình Meta', 'Hãy chọn Facebook, Instagram hoặc cả hai.');
+            return;
+        }
+        if (platforms.length === 0) {
+            await showCustomAlert('Thiếu nền tảng', 'Hãy chọn ít nhất một nền tảng cho profile.');
+            return;
+        }
+
+        btnSaveProfilePlatforms.disabled = true;
+        try {
+            const res = await fetch('/api/profile-platform-settings', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    profile: profileSelect.value,
+                    platforms,
+                    meta_targets: metaTargets
+                })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) throw new Error(data.error || 'Không lưu được cấu hình.');
+            applyProfileSettingsToControls(data);
+            await showCustomAlert('Đã lưu', 'Cấu hình nền tảng của profile đã được cập nhật.');
+        } catch (e) {
+            await showCustomAlert('Lỗi', e.message);
+        } finally {
+            btnSaveProfilePlatforms.disabled = false;
+        }
+    });
 
     const DEFAULT_PROMPT = `Bạn là một chuyên gia sáng tạo nội dung đa nền tảng.
 Dưới đây là kịch bản (script) của một video ngắn. Hãy viết tiêu đề và mô tả (description) tối ưu nhất cho kịch bản này trên 6 nền tảng: YouTube, TikTok, Facebook, Instagram, X (Twitter), Threads.
@@ -176,6 +689,7 @@ Kịch bản video:
     // Load prompt when profile changes and reset setup button state
     profileSelect.addEventListener('change', () => {
         loadPromptForProfile();
+        loadProfilePlatformSettings();
         
         const btnSetup = document.getElementById('btn-setup-profile');
         if (btnSetup) {
@@ -211,6 +725,7 @@ Kịch bản video:
         } catch (e) {
             console.error("Lỗi đồng bộ tên profile từ máy chủ:", e);
         }
+        refreshProfileDropdown();
     }
 
     // Rename Profile functionality
@@ -224,6 +739,7 @@ Kịch bản video:
             if (newName && newName.trim() !== "") {
                 const trimmedName = newName.trim();
                 selectedOption.text = trimmedName;
+                refreshProfileDropdown();
                 localStorage.setItem(`profileName_${selectedOption.value}`, trimmedName);
                 
                 try {
@@ -245,6 +761,135 @@ Kịch bản video:
     loadProfileNames();
 
     loadPromptForProfile();
+    loadProfilePlatformSettings();
+
+    const telegramEnabled = document.getElementById('telegram-enabled');
+    const telegramBotToken = document.getElementById('telegram-bot-token');
+    const telegramChatId = document.getElementById('telegram-chat-id');
+    const telegramStatus = document.getElementById('telegram-status');
+    const btnSaveTelegram = document.getElementById('btn-save-telegram');
+    const btnTestTelegram = document.getElementById('btn-test-telegram');
+    const aiApiKey = document.getElementById('ai-api-key');
+    const aiModel = document.getElementById('ai-model');
+    const aiSettingsStatus = document.getElementById('ai-settings-status');
+    const btnSaveAISettings = document.getElementById('btn-save-ai-settings');
+
+    async function loadAISettings() {
+        try {
+            const res = await fetch('/api/ai-settings');
+            const data = await res.json();
+            aiApiKey.value = '';
+            aiApiKey.placeholder = data.configured
+                ? 'API key đã được lưu, để trống nếu không đổi'
+                : 'Dán Gemini API key';
+            aiModel.value = data.model || 'gemma-4-31b-it';
+            aiSettingsStatus.textContent = data.configured ? 'Đã cấu hình' : 'Chưa cấu hình';
+        } catch (e) {
+            aiSettingsStatus.textContent = 'Không đọc được';
+        }
+    }
+
+    btnSaveAISettings.addEventListener('click', async () => {
+        btnSaveAISettings.disabled = true;
+        aiSettingsStatus.textContent = 'Đang lưu...';
+        try {
+            const res = await fetch('/api/ai-settings', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    api_key: aiApiKey.value.trim(),
+                    model: aiModel.value.trim()
+                })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || 'Không thể lưu cấu hình AI.');
+            }
+            aiApiKey.value = '';
+            aiApiKey.placeholder = 'API key đã được lưu, để trống nếu không đổi';
+            aiModel.value = data.model;
+            aiSettingsStatus.textContent = data.configured ? 'Đã cấu hình' : 'Chưa cấu hình';
+            await showCustomAlert('AI Gemini', 'Đã lưu API và model AI trên máy này.');
+        } catch (e) {
+            aiSettingsStatus.textContent = 'Lưu thất bại';
+            await showCustomAlert('Lỗi cấu hình AI', e.message);
+        } finally {
+            btnSaveAISettings.disabled = false;
+        }
+    });
+
+    async function loadTelegramSettings() {
+        try {
+            const res = await fetch('/api/telegram-settings');
+            const data = await res.json();
+            telegramEnabled.checked = true;
+            telegramChatId.value = data.chat_id || '';
+            telegramBotToken.value = '';
+            telegramBotToken.placeholder = data.configured
+                ? 'Token đã được lưu, để trống nếu không đổi'
+                : 'Dán token từ BotFather';
+            telegramStatus.textContent = data.configured ? 'Đã cấu hình' : 'Chưa cấu hình';
+        } catch (e) {
+            telegramStatus.textContent = 'Không đọc được cấu hình';
+        }
+    }
+
+    async function saveTelegramSettings() {
+        const res = await fetch('/api/telegram-settings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                enabled: true,
+                bot_token: telegramBotToken.value.trim(),
+                chat_id: telegramChatId.value.trim()
+            })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.error || 'Không thể lưu cấu hình Telegram.');
+        }
+        telegramBotToken.value = '';
+        telegramBotToken.placeholder = 'Token đã được lưu, để trống nếu không đổi';
+        telegramStatus.textContent = data.configured ? 'Đã cấu hình' : 'Chưa đủ thông tin';
+        return data;
+    }
+
+    btnSaveTelegram.addEventListener('click', async () => {
+        btnSaveTelegram.disabled = true;
+        telegramStatus.textContent = 'Đang lưu...';
+        try {
+            await saveTelegramSettings();
+            await showCustomAlert('Telegram', 'Đã lưu cấu hình Telegram trên máy này.');
+        } catch (e) {
+            telegramStatus.textContent = 'Lưu thất bại';
+            await showCustomAlert('Lỗi Telegram', e.message);
+        } finally {
+            btnSaveTelegram.disabled = false;
+        }
+    });
+
+    btnTestTelegram.addEventListener('click', async () => {
+        btnTestTelegram.disabled = true;
+        telegramStatus.textContent = 'Đang gửi thử...';
+        try {
+            await saveTelegramSettings();
+            const res = await fetch('/api/test-telegram', { method: 'POST' });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || 'Không thể gửi tin nhắn thử.');
+            }
+            telegramStatus.textContent = 'Gửi thử thành công';
+            await showCustomAlert('Telegram', 'Đã gửi thông báo thử. Hãy kiểm tra điện thoại.');
+        } catch (e) {
+            telegramStatus.textContent = 'Gửi thử thất bại';
+            await showCustomAlert('Lỗi Telegram', e.message);
+        } finally {
+            btnTestTelegram.disabled = false;
+        }
+    });
+
+    loadTelegramSettings();
+    loadAISettings();
 
     let isPromptLocked = false;
     btnLockPrompt.addEventListener('click', () => {
@@ -269,9 +914,20 @@ Kịch bản video:
 
     let videos = [];
 
+    function setScanButtonState(label, disabled = false, spinning = false) {
+        const icon = btnScan.querySelector('.scan-button-icon');
+        const text = btnScan.querySelector('.scan-button-text');
+        if (text) text.textContent = label;
+        if (icon) {
+            icon.textContent = '↻';
+            icon.classList.toggle('is-spinning', spinning);
+        }
+        btnScan.disabled = disabled;
+    }
+
     btnScan.addEventListener('click', async () => {
         try {
-            btnScan.textContent = "Đang quét...";
+            setScanButtonState("Đang quét", true, true);
             const res = await fetch('/api/videos');
             const data = await res.json();
             videos = data.videos;
@@ -282,20 +938,20 @@ Kịch bản video:
             
             if (videos.length === 0) {
                 videoList.innerHTML = `<div class="empty-state"><p>Chưa có video nào. Vui lòng thả video vào thư mục <code>uploads/</code> và quét lại.</p></div>`;
-                btnScan.textContent = "🔄 Quét Video & Áp dụng Lịch";
+                setScanButtonState("Quét lại");
                 if (selectAllLabel) selectAllLabel.style.display = 'none';
                 return;
             }
 
             renderVideos();
             applySchedule();
-            btnScan.textContent = "🔄 Quét Lại & Cập Nhật Lịch";
+            setScanButtonState("Quét lại");
             if (selectAllLabel) selectAllLabel.style.display = 'flex';
             if (selectAllCheckbox) selectAllCheckbox.checked = true;
         } catch (error) {
             console.error(error);
             await showCustomAlert("Lỗi", "Lỗi khi kết nối với máy chủ!");
-            btnScan.textContent = "🔄 Quét Video & Áp dụng Lịch";
+            setScanButtonState("Quét lại");
         }
     });
 
@@ -517,7 +1173,7 @@ Kịch bản video:
                         <div class="platforms-group" data-index="${index}">
                             <label class="checkbox-label"><input type="checkbox" value="youtube" checked> YouTube</label>
                             <label class="checkbox-label"><input type="checkbox" value="tiktok" checked> TikTok</label>
-                            <label class="checkbox-label"><input type="checkbox" value="meta" checked> Meta (FB/IG)</label>
+                            <label class="checkbox-label"><input type="checkbox" value="meta" checked> <span class="meta-platform-label">Meta (FB/IG)</span></label>
                             <label class="checkbox-label"><input type="checkbox" value="x" checked> X (Twitter)</label>
                             <label class="checkbox-label"><input type="checkbox" value="threads" checked> Threads</label>
                         </div>
@@ -525,7 +1181,9 @@ Kịch bản video:
                 </div>
             `;
             videoList.appendChild(card);
+            enhanceDateTimeInput(card.querySelector('.time-input'));
         });
+        applyProfileSettingsToVideoCards();
     }
 
     function applySchedule() {
@@ -545,6 +1203,7 @@ Kịch bản video:
             const tzoffset = targetDate.getTimezoneOffset() * 60000;
             const localISOTime = (new Date(targetDate - tzoffset)).toISOString().slice(0, 16);
             input.value = localISOTime;
+            input.dispatchEvent(new Event('change', { bubbles: true }));
         });
     }
     
@@ -565,8 +1224,12 @@ Kịch bản video:
         }
         if (platforms.includes('tiktok') && !card.querySelector('.tt-desc').value.trim()) missing.push('TikTok description');
         if (platforms.includes('meta')) {
-            if (!card.querySelector('.fb-desc').value.trim()) missing.push('Facebook description');
-            if (!card.querySelector('.ig-desc').value.trim()) missing.push('Instagram description');
+            if (activeProfilePlatformSettings.meta_targets.includes('facebook') && !card.querySelector('.fb-desc').value.trim()) {
+                missing.push('Facebook description');
+            }
+            if (activeProfilePlatformSettings.meta_targets.includes('instagram') && !card.querySelector('.ig-desc').value.trim()) {
+                missing.push('Instagram description');
+            }
         }
         if (platforms.includes('x') && !card.querySelector('.x-desc').value.trim()) missing.push('X description');
         if (platforms.includes('threads') && !card.querySelector('.th-desc').value.trim()) missing.push('Threads description');
@@ -729,7 +1392,8 @@ Kịch bản video:
                             description: card.querySelector('.th-desc').value
                         }
                     },
-                    platforms: platforms
+                    platforms: platforms,
+                    meta_targets: activeProfilePlatformSettings.meta_targets
                 });
             }
 

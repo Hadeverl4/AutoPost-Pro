@@ -76,6 +76,22 @@ Tài liệu này lưu trữ các trường hợp lỗi quan trọng đã xảy r
 
 ---
 
+## 8. Thiết lập Thông báo Telegram trên Điện thoại
+
+1. Cài ứng dụng Telegram trên điện thoại và đăng nhập.
+2. Tìm tài khoản `@BotFather`, gửi `/newbot`, đặt tên và username cho bot.
+3. Sao chép Bot Token mà BotFather trả về.
+4. Mở cuộc trò chuyện với bot vừa tạo và bấm **Start**, sau đó gửi một tin nhắn bất kỳ.
+5. Trên trình duyệt, mở:
+   `https://api.telegram.org/bot<BOT_TOKEN>/getUpdates`
+6. Tìm trường `"chat":{"id":...}` và sao chép số Chat ID.
+7. Mở AutoPost Pro, nhập Bot Token và Chat ID tại mục **Thông báo Telegram trên điện thoại**.
+8. Bật **Bật thông báo**, bấm **Lưu Telegram**, sau đó bấm **Gửi thử**.
+
+Cấu hình được lưu cục bộ tại `core/telegram_settings.json` và đã được đưa vào `.gitignore`, do đó Bot Token không bị commit lên GitHub.
+
+---
+
 ## 8. YouTube Popup "We're Still Checking" sau khi phát hiện nội dung bản quyền
 - **Hiện tượng**: Sau khi YouTube hoàn tất kiểm tra, một số video hiển thị trạng thái **"Checks complete. Copyright-protected content found."**. Khi bot bấm **Schedule/Lên lịch** hoặc **Publish/Đăng**, YouTube có thể hiện popup kiểu **"We're still checking..."**. Nếu bot chỉ bấm Schedule một lần hoặc chỉ bấm nút xác nhận chung chung, phiên YouTube có thể bị kẹt ở popup và không hoàn tất hẹn lịch.
 - **Bài học kinh nghiệm**:
