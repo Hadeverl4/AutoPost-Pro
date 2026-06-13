@@ -28,10 +28,12 @@ screenshots/*
 _debug_archive/
 scratch/
 core/error_logs.json
+core/error_logs.corrupted*.json
 core/profile_names.json
 core/profile_platform_settings.json
 core/telegram_settings.json
 core/ai_settings.json
+core/locator_memory.json
 
 # Excel temp files
 ~$*.xlsx
