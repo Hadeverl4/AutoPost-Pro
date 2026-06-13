@@ -2,6 +2,7 @@ import os
 import sys
 import webbrowser
 import threading
+import subprocess
 from datetime import datetime
 import uvicorn
 from fastapi import FastAPI, Request, BackgroundTasks
@@ -20,7 +21,9 @@ from core.models import (
 )
 from core.excel_utils import list_upload_videos
 from core.ai_service import generate_content_sync
+from core.batch_control import BatchStoppedError, clear_stop, is_stop_requested, request_stop
 from core.batch_manager import run_batch_task_v2, smart_prepare_and_run_task
+from core.schedule_policy import build_violation_message, describe_policy_for_ui
 from core.telegram_notifier import (
     build_batch_notification,
     save_telegram_settings,
@@ -35,6 +38,13 @@ if sys.platform.startswith("win"):
         sys.stdout.reconfigure(encoding="utf-8")
     except Exception:
         pass
+
+APP_VERSION = "2.7"
+RUNTIME_STARTED_AT = datetime.now().isoformat(timespec="seconds")
+RUNTIME_PID = os.getpid()
+RUNTIME_PARENT_PID = os.getppid()
+RUNTIME_TOKEN = f"{datetime.now().strftime('%m%d-%H%M%S')}-pid{RUNTIME_PID}"
+LAUNCH_MODE = os.environ.get("AUTOPOST_LAUNCH_MODE", "").strip().lower()
 
 app = FastAPI(title="Video Batch Scheduler")
 
@@ -54,8 +64,10 @@ def set_batch_state(status: str, message: str):
         if status == "running":
             BATCH_STATE["started_at"] = now
             BATCH_STATE["finished_at"] = None
-        elif status in ["completed", "failed", "idle"]:
+        elif status in ["completed", "failed", "stopped", "idle"]:
             BATCH_STATE["finished_at"] = now
+        elif status == "stopping":
+            BATCH_STATE["finished_at"] = None
 
 def get_batch_state():
     with BATCH_STATE_LOCK:
@@ -65,19 +77,106 @@ def run_batch_with_state(task_func, *args):
     started_at = get_batch_state().get("started_at")
     try:
         task_func(*args)
+        if is_stop_requested():
+            set_batch_state("stopped", "Tiến trình đã được dừng theo yêu cầu.")
+            return
         set_batch_state("completed", "Chuỗi hẹn lịch đã hoàn tất.")
         send_telegram_message(build_batch_notification("completed", started_at))
+    except BatchStoppedError:
+        set_batch_state("stopped", "Tiến trình đã được dừng theo yêu cầu.")
     except Exception as e:
         import traceback
         traceback.print_exc()
         set_batch_state("failed", f"Chuỗi hẹn lịch bị lỗi: {e}")
         send_telegram_message(build_batch_notification("failed", started_at, str(e)))
+    finally:
+        clear_stop()
 
 # Mount static files (CSS, JS)
 app.mount("/static", StaticFiles(directory="web"), name="static")
 
 # Templates setup
 templates = Jinja2Templates(directory="web")
+
+
+def get_runtime_info():
+    return {
+        "app_version": APP_VERSION,
+        "runtime_started_at": RUNTIME_STARTED_AT,
+        "pid": RUNTIME_PID,
+        "parent_pid": RUNTIME_PARENT_PID,
+        "runtime_token": RUNTIME_TOKEN,
+        "launch_mode": LAUNCH_MODE or "direct",
+    }
+
+
+def close_console_window():
+    if not sys.platform.startswith("win"):
+        return False
+
+    try:
+        import ctypes
+
+        console_hwnd = ctypes.windll.kernel32.GetConsoleWindow()
+        if not console_hwnd:
+            return False
+
+        WM_CLOSE = 0x0010
+        ctypes.windll.user32.PostMessageW(console_hwnd, WM_CLOSE, 0, 0)
+        return True
+    except Exception as error:
+        print(f"[RUNTIME] Close console skipped: {error}")
+        return False
+
+
+def shutdown_launched_session_tree():
+    if not sys.platform.startswith("win"):
+        return False
+    if LAUNCH_MODE != "bat":
+        return False
+    if not RUNTIME_PARENT_PID or RUNTIME_PARENT_PID <= 0:
+        return False
+
+    try:
+        print(
+            f"[RUNTIME] Request kill launcher tree | parent_pid={RUNTIME_PARENT_PID} | "
+            f"current_pid={RUNTIME_PID}"
+        )
+        subprocess.Popen(
+            ["taskkill", "/PID", str(RUNTIME_PARENT_PID), "/T", "/F"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        return True
+    except Exception as error:
+        print(f"[RUNTIME] Kill launcher tree skipped: {error}")
+        return False
+
+
+def schedule_app_shutdown(reason: str = "manual-request", delay_seconds: float = 1.0):
+    def _shutdown():
+        print(f"[RUNTIME] Shutdown tool | reason={reason} | pid={RUNTIME_PID}")
+        if shutdown_launched_session_tree():
+            return
+        console_close_requested = close_console_window()
+        if console_close_requested:
+            return
+        os._exit(0)
+
+    timer = threading.Timer(delay_seconds, _shutdown)
+    timer.daemon = True
+    timer.start()
+
+
+@app.on_event("startup")
+async def log_runtime_startup():
+    info = get_runtime_info()
+    print(
+        f"[RUNTIME] AutoPost Pro v{info['app_version']} | "
+        f"PID={info['pid']} | started_at={info['runtime_started_at']} | "
+        f"token={info['runtime_token']}"
+    )
 
 @app.get("/", response_class=HTMLResponse)
 async def read_root(request: Request):
@@ -93,6 +192,11 @@ async def get_videos():
     # Convert Pydantic models to dict for JSON serialization if necessary
     return {"videos": [v.dict() for v in videos]}
 
+
+@app.get("/api/runtime-info")
+async def runtime_info():
+    return {"success": True, **get_runtime_info()}
+
 @app.post("/api/generate-content")
 async def generate_content(req: GenerateRequest):
     try:
@@ -101,14 +205,61 @@ async def generate_content(req: GenerateRequest):
             data = generate_content_sync(v, req.prompt)
             results.append(data.dict())
         return {"success": True, "results": results}
+    except BatchStoppedError as e:
+        clear_stop()
+        return JSONResponse(
+            status_code=499,
+            content={"success": False, "stopped": True, "error": str(e)},
+        )
     except Exception as e:
         import traceback
         traceback.print_exc()
         return JSONResponse(status_code=500, content={"success": False, "error": str(e)})
 
+
+@app.get("/api/schedule-policy")
+async def get_schedule_policy():
+    return {"success": True, "policy": describe_policy_for_ui()}
+
+
+def validate_batch_schedule_limits(batch):
+    errors = []
+    for item in batch:
+        try:
+            violation_message = build_violation_message(item.schedule_time, item.platforms)
+            if violation_message:
+                errors.append(f"{item.filename}: {violation_message}")
+        except Exception as e:
+            errors.append(f"{item.filename}: Invalid schedule time format ({e})")
+    return errors
+
 @app.post("/api/start-batch")
 async def start_batch(req: BatchRequest, bg_tasks: BackgroundTasks):
     try:
+        current_status = get_batch_state().get("status")
+        if current_status in ["running", "stopping"]:
+            return JSONResponse(
+                status_code=409,
+                content={"success": False, "error": "Đã có một tiến trình đang chạy hoặc đang dừng."},
+            )
+        if is_stop_requested():
+            clear_stop()
+            set_batch_state("stopped", "Tiến trình đã được dừng trước khi bắt đầu.")
+            return JSONResponse(
+                status_code=409,
+                content={"success": False, "stopped": True, "error": "Tiến trình đã được dừng trước khi bắt đầu."},
+            )
+        clear_stop()
+        invalid_schedule_errors = validate_batch_schedule_limits(req.batch)
+        if invalid_schedule_errors:
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "success": False,
+                    "error": "Có thời gian hẹn lịch vượt giới hạn của nền tảng.",
+                    "details": invalid_schedule_errors,
+                },
+            )
         os.environ["ACTIVE_BROWSER_PROFILE"] = req.profile or "browser_profile"
         set_batch_state("running", "Đang chạy chuỗi hẹn lịch.")
         bg_tasks.add_task(run_batch_with_state, run_batch_task_v2, req.batch, req.click_post, None, req.profile or "browser_profile", req.auto_shutdown)
@@ -120,6 +271,30 @@ async def start_batch(req: BatchRequest, bg_tasks: BackgroundTasks):
 @app.post("/api/start-smart-batch")
 async def start_smart_batch(req: SmartBatchRequest, bg_tasks: BackgroundTasks):
     try:
+        current_status = get_batch_state().get("status")
+        if current_status in ["running", "stopping"]:
+            return JSONResponse(
+                status_code=409,
+                content={"success": False, "error": "Đã có một tiến trình đang chạy hoặc đang dừng."},
+            )
+        if is_stop_requested():
+            clear_stop()
+            set_batch_state("stopped", "Tiến trình đã được dừng trước khi bắt đầu.")
+            return JSONResponse(
+                status_code=409,
+                content={"success": False, "stopped": True, "error": "Tiến trình đã được dừng trước khi bắt đầu."},
+            )
+        clear_stop()
+        invalid_schedule_errors = validate_batch_schedule_limits(req.batch)
+        if invalid_schedule_errors:
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "success": False,
+                    "error": "Có thời gian hẹn lịch vượt giới hạn của nền tảng.",
+                    "details": invalid_schedule_errors,
+                },
+            )
         os.environ["ACTIVE_BROWSER_PROFILE"] = req.profile or "browser_profile"
         set_batch_state("running", "Đang tự viết mô tả còn thiếu và chạy chuỗi hẹn lịch.")
         bg_tasks.add_task(run_batch_with_state, smart_prepare_and_run_task, req.batch, req.prompt, req.click_post, req.profile or "browser_profile", req.auto_shutdown)
@@ -131,6 +306,33 @@ async def start_smart_batch(req: SmartBatchRequest, bg_tasks: BackgroundTasks):
 @app.get("/api/batch-status")
 async def batch_status():
     return get_batch_state()
+
+
+@app.post("/api/stop-batch")
+async def stop_batch():
+    request_stop()
+    current_status = get_batch_state().get("status")
+    if current_status in ["running", "stopping"]:
+        set_batch_state("stopping", "Đang chờ queue hiện tại hoàn tất để dừng tiến trình.")
+        return {"success": True, "status": "stopping", "message": "Stop requested"}
+
+    set_batch_state("stopped", "Tiến trình đã được dừng.")
+    return {"success": True, "status": "stopped", "message": "Process stopped"}
+
+
+@app.post("/api/shutdown-app")
+async def shutdown_app():
+    current_status = get_batch_state().get("status")
+    if current_status in ["running", "stopping"]:
+        request_stop()
+        set_batch_state("stopping", "Đang dừng queue hiện tại trước khi tắt tool.")
+    schedule_app_shutdown("ui-shutdown", delay_seconds=1.0)
+    return {
+        "success": True,
+        "message": "Tool sẽ tự tắt trong giây lát.",
+        "status": current_status,
+        **get_runtime_info(),
+    }
 
 @app.get("/api/telegram-settings")
 async def get_telegram_settings():

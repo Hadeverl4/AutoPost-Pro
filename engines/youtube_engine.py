@@ -4,6 +4,7 @@ import time
 from engines.base_engine import BaseEngine
 from engines.text_formatter import extract_and_append_hashtags
 from engines.human_behavior import HumanBehavior
+from core.locator_healer import LocatorHealer, LocatorIntent
 
 if sys.platform.startswith('win'):
     try:
@@ -15,6 +16,12 @@ class YouTubeEngine(BaseEngine):
     def __init__(self, browser_context=None):
         super().__init__("YouTube", browser_context)
 
+    def locator_healer(self):
+        return LocatorHealer(self.page, "YouTube")
+
+    def click_with_healer(self, intent: LocatorIntent, clicker=None):
+        return self.locator_healer().click(intent, clicker=clicker)
+
     def find_visible_dialog(self):
         for dialog in self.page.locator("ytcp-dialog, tp-yt-paper-dialog, [role='dialog']").all():
             try:
@@ -23,6 +30,58 @@ class YouTubeEngine(BaseEngine):
             except Exception:
                 pass
         return None
+
+    def find_upload_details_root(self):
+        selectors = [
+            "ytcp-uploads-dialog",
+            "ytcp-video-metadata-editor",
+            "ytcp-uploads-file-picker",
+            "ytcp-dialog",
+        ]
+        for selector in selectors:
+            try:
+                locator = self.page.locator(selector).last
+                if locator.is_visible(timeout=1200):
+                    return locator
+            except Exception:
+                continue
+        return None
+
+    def get_metadata_textboxes(self, timeout=20):
+        print("🔎 [YouTube] Đang dò các ô nhập Title/Description trong form upload...")
+        start = time.time()
+        last_count = 0
+
+        while time.time() - start < timeout:
+            root = self.find_upload_details_root()
+            candidate_scope = root if root is not None else self.page
+            ranked_boxes = []
+
+            try:
+                locators = candidate_scope.locator("#textbox").all()
+            except Exception:
+                locators = []
+
+            for locator in locators:
+                try:
+                    if not locator.is_visible():
+                        continue
+                    box = locator.bounding_box()
+                    if not box or box["width"] < 40 or box["height"] < 20:
+                        continue
+                    ranked_boxes.append((box["y"], box["x"], locator))
+                except Exception:
+                    continue
+
+            last_count = len(ranked_boxes)
+            if len(ranked_boxes) >= 2:
+                ranked_boxes.sort(key=lambda item: (item[0], item[1]))
+                print(f"✅ [YouTube] Đã dò thấy {len(ranked_boxes)} ô #textbox đang hiển thị.")
+                return ranked_boxes[0][2], ranked_boxes[1][2]
+
+            time.sleep(0.8)
+
+        raise Exception(f"Không dò đủ ô Title/Description trong form upload YouTube. Số ô nhìn thấy cuối cùng: {last_count}")
 
     def click_dialog_button_by_text(self, dialog, keywords):
         try:
@@ -72,6 +131,125 @@ class YouTubeEngine(BaseEngine):
             return True
 
         raise Exception("Không bấm được nút Got it trên popup 'We're still checking'.")
+
+    def click_next_button(self):
+        intent = LocatorIntent(
+            action="next_step",
+            selectors=[
+                "#next-button",
+                "button:has-text('Next')",
+                "button:has-text('Tiếp')",
+                "div[role='button']:has-text('Next')",
+                "div[role='button']:has-text('Tiếp')",
+            ],
+            texts=["Next", "Tiếp", "Tiếp tục"],
+            roles=["button"],
+            aria_labels=["Next", "Tiếp", "Tiếp tục"],
+            region="footer-right",
+            context_terms=["Next", "Tiếp", "Continue", "Tiếp tục"],
+            negative_terms=["Back", "Quay lại", "Cancel", "Hủy"],
+            threshold=55,
+        )
+        print("🎯 [YouTube] Đang xác định nút Tiếp...")
+        if not self.click_with_healer(intent, clicker=lambda locator: HumanBehavior.click(self.page, locator)):
+            raise Exception("Không tìm thấy nút Tiếp tục khả dụng trên YouTube.")
+
+    def bring_visibility_section_into_view(self):
+        print("🔎 [YouTube] Đưa khu vực Visibility/Schedule vào vùng nhìn thấy...")
+        anchor_selectors = [
+            "#second-container-expand-button",
+            "p#visibility-title",
+            "tp-yt-paper-radio-button[name='PUBLIC']",
+            "tp-yt-paper-radio-button[name='PRIVATE']",
+            "#done-button",
+        ]
+
+        for selector in anchor_selectors:
+            try:
+                locator = self.page.locator(selector).first
+                if locator.count() > 0:
+                    locator.scroll_into_view_if_needed()
+                    time.sleep(0.8)
+                    return True
+            except Exception:
+                continue
+
+        try:
+            self.page.mouse.wheel(0, 1200)
+            time.sleep(0.8)
+        except Exception:
+            pass
+        return False
+
+    def open_schedule_visibility(self):
+        self.bring_visibility_section_into_view()
+
+        direct_selectors = [
+            "#second-container-expand-button",
+            "button[aria-label*='Schedule']",
+            "button[aria-label*='Lên lịch']",
+            "tp-yt-paper-radio-button[name='PUBLIC']",
+            "p#visibility-title:has-text('Schedule')",
+            "p#visibility-title:has-text('Lên lịch')",
+        ]
+
+        for selector in direct_selectors:
+            try:
+                locator = self.page.locator(selector).first
+                if locator.count() == 0:
+                    continue
+                locator.scroll_into_view_if_needed()
+                time.sleep(0.5)
+                if locator.is_visible(timeout=1500):
+                    print(f"👉 [YouTube] Mở chế độ hẹn lịch bằng selector trực tiếp: {selector}")
+                    HumanBehavior.click(self.page, locator)
+                    return
+            except Exception:
+                continue
+
+        intent = LocatorIntent(
+            action="open_schedule_visibility",
+            selectors=[
+                "p#visibility-title:has-text('Lên lịch')",
+                "p#visibility-title:has-text('Schedule')",
+                "#second-container-expand-button",
+                "button:has-text('Schedule')",
+                "button:has-text('Lên lịch')",
+                "tp-yt-paper-radio-button[name='PUBLIC']",
+            ],
+            texts=["Schedule", "Lên lịch"],
+            roles=["button"],
+            aria_labels=["Schedule", "Lên lịch"],
+            context_terms=["Schedule", "Lên lịch", "visibility"],
+            threshold=50,
+        )
+        print("🎯 [YouTube] Đang mở chế độ hẹn lịch...")
+        if not self.click_with_healer(intent, clicker=lambda locator: HumanBehavior.click(self.page, locator)):
+            raise Exception("Không xác định được khu vực mở chế độ hẹn lịch trên YouTube.")
+
+    def click_done_button(self):
+        intent = LocatorIntent(
+            action="final_submit",
+            selectors=[
+                "#done-button",
+                "button:has-text('Schedule')",
+                "button:has-text('Publish')",
+                "button:has-text('Đăng')",
+                "button:has-text('Lên lịch')",
+                "button:has-text('Confirm')",
+            ],
+            texts=["Schedule", "Publish", "Đăng", "Lên lịch", "Confirm"],
+            roles=["button"],
+            aria_labels=["Schedule", "Publish", "Đăng", "Lên lịch", "Confirm"],
+            region="footer-right",
+            context_terms=["Schedule", "Publish", "Đăng", "Lên lịch", "Confirm"],
+            negative_terms=["Back", "Quay lại", "Cancel", "Hủy", "Got it"],
+            dangerous=True,
+            threshold=60,
+        )
+        print("🎯 [YouTube] Đang xác định nút đăng/lên lịch cuối cùng...")
+        if not self.click_with_healer(intent, clicker=lambda locator: HumanBehavior.click(self.page, locator)):
+            raise Exception("Không tìm thấy nút xác nhận cuối cùng trên YouTube.")
 
     def wait_before_retry_submit(self, keywords, timeout=45):
         print(f"⏳ [YouTube] Chờ YouTube cập nhật trạng thái trước khi bấm lại Schedule (tối đa {timeout}s)...")
@@ -160,13 +338,16 @@ class YouTubeEngine(BaseEngine):
             self.page.locator("input[type='file']").set_input_files(video_path)
             time.sleep(5) 
 
+            print("📝 [YouTube] Đang điền Tiêu đề/Mô tả theo form upload hiện tại...")
+            title_box, desc_box = self.get_metadata_textboxes()
+
             print("📝 [YouTube] Đang điền Tiêu đề...")
-            title_box = self.page.locator("#textbox").nth(0)
+            title_box.scroll_into_view_if_needed()
             HumanBehavior.type(self.page, title_box, title, clear_first=True)
             time.sleep(1)
 
             print("📝 [YouTube] Đang điền Mô tả...")
-            desc_box = self.page.locator("#textbox").nth(1)
+            desc_box.scroll_into_view_if_needed()
             HumanBehavior.type(self.page, desc_box, description, clear_first=True)
             time.sleep(1)
             self.page.keyboard.press("Escape")
@@ -182,16 +363,15 @@ class YouTubeEngine(BaseEngine):
             time.sleep(2)
 
             print("👉 [YouTube] Bấm Tiếp tục (1/3) - Chi tiết -> Các phần tử...")
-            next_button = self.page.locator("#next-button")
-            HumanBehavior.click(self.page, next_button)
+            self.click_next_button()
             time.sleep(2)
 
             print("👉 [YouTube] Bấm Tiếp tục (2/3) - Các phần tử -> Kiểm tra...")
-            HumanBehavior.click(self.page, next_button)
+            self.click_next_button()
             time.sleep(2)
 
             print("👉 [YouTube] Bấm Tiếp tục (3/3) - Kiểm tra -> Chế độ hiển thị...")
-            HumanBehavior.click(self.page, next_button)
+            self.click_next_button()
             time.sleep(2)
 
             if schedule_time:
@@ -201,9 +381,7 @@ class YouTubeEngine(BaseEngine):
                     target_time = datetime.datetime.strptime(schedule_time, "%Y-%m-%d %H:%M")
                     time_str = target_time.strftime("%H:%M")
                     
-                    schedule_header = self.page.locator("p#visibility-title:has-text('Lên lịch'), p#visibility-title:has-text('Schedule'), #second-container-expand-button").first
-                    schedule_header.scroll_into_view_if_needed()
-                    HumanBehavior.click(self.page, schedule_header)
+                    self.open_schedule_visibility()
                     time.sleep(2)
                     
                     datepicker_trigger = self.page.locator("#datepicker-trigger")
@@ -359,8 +537,6 @@ class YouTubeEngine(BaseEngine):
                         print("✅ [YouTube] Đã hoàn tất xử lý/kiểm tra bản quyền video!")
                         break
                         
-                done_button = self.page.locator("#done-button")
-
                 still_checking_keywords = [
                     "still checking",
                     "we're still checking",
@@ -384,7 +560,7 @@ class YouTubeEngine(BaseEngine):
                 scheduled_confirmed = False
                 for submit_attempt in range(1, max_submit_attempts + 1):
                     print(f"🚀 [YouTube] Bấm nút LÊN LỊCH/ĐĂNG lần {submit_attempt}/{max_submit_attempts}...")
-                    HumanBehavior.click(self.page, done_button)
+                    self.click_done_button()
                     time.sleep(3)
 
                     if schedule_time and self.has_scheduled_confirmation():
