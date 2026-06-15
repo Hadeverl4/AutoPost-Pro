@@ -3,6 +3,7 @@ import sys
 import webbrowser
 import threading
 import subprocess
+import logging
 from datetime import datetime
 import uvicorn
 from fastapi import FastAPI, Request, BackgroundTasks
@@ -97,6 +98,16 @@ app.mount("/static", StaticFiles(directory="web"), name="static")
 
 # Templates setup
 templates = Jinja2Templates(directory="web")
+
+
+class SuppressHealthAccessFilter(logging.Filter):
+    def filter(self, record):
+        message = record.getMessage()
+        suppressed_paths = [
+            'GET /api/batch-status',
+            'GET /api/runtime-info',
+        ]
+        return not any(path in message for path in suppressed_paths)
 
 
 def get_runtime_info():
@@ -481,5 +492,6 @@ def open_browser():
 
 if __name__ == "__main__":
     print("🚀 Khởi chạy Web Server tại http://127.0.0.1:8000")
+    logging.getLogger("uvicorn.access").addFilter(SuppressHealthAccessFilter())
     threading.Thread(target=open_browser, daemon=True).start()
     uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=False)

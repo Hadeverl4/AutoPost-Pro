@@ -17,6 +17,7 @@
     --secondary-hover: #ff8b73;
     --success: #39ba78;
     --success-hover: #49cc89;
+    --warning: #f0b84b;
     --danger: #ef5c69;
     --focus: rgba(38, 198, 184, 0.32);
     --shadow: 0 24px 80px rgba(0, 0, 0, 0.38);
@@ -37,6 +38,7 @@
     --secondary-hover: #c94834;
     --success: #168a52;
     --success-hover: #107344;
+    --warning: #c98f11;
     --focus: rgba(7, 142, 132, 0.2);
     --shadow: 0 24px 70px rgba(46, 61, 67, 0.18);
 }
@@ -392,6 +394,20 @@ body.settings-open {
     gap: 8px;
 }
 
+.field-hint {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    line-height: 1.35;
+}
+
+.field-hint#schedule-policy-summary {
+    white-space: pre-line;
+}
+
+.field-hint.is-warning {
+    color: var(--danger);
+}
+
 label {
     color: var(--text-muted);
     font-size: 0.8rem;
@@ -410,6 +426,13 @@ select {
     background: var(--input-bg);
     color: var(--text-main);
     transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
+}
+
+input.is-invalid,
+textarea.is-invalid,
+select.is-invalid {
+    border-color: var(--danger);
+    box-shadow: 0 0 0 1px rgba(239, 92, 105, 0.16);
 }
 
 .select-shell {
@@ -1030,6 +1053,15 @@ input[type="range"]:active::-webkit-slider-thumb {
     background: var(--success-hover);
 }
 
+.btn.danger {
+    background: var(--danger);
+    color: white;
+}
+
+.btn.danger:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--danger) 86%, white);
+}
+
 .pulse {
     animation: pulse 2.4s infinite;
 }
@@ -1125,6 +1157,54 @@ input[type="range"]:active::-webkit-slider-thumb {
 .video-card:hover {
     border-color: color-mix(in srgb, var(--primary) 52%, var(--glass-border));
     transform: translateY(-1px);
+}
+
+.video-card.schedule-invalid {
+    border-color: var(--danger);
+    box-shadow: 0 0 0 1px rgba(239, 92, 105, 0.22), var(--shadow);
+}
+
+.video-card.schedule-valid {
+    border-color: var(--success);
+    box-shadow: 0 0 0 1px rgba(57, 186, 120, 0.18), var(--shadow);
+}
+
+.video-card.schedule-invalid .card-header {
+    background: color-mix(in srgb, var(--danger) 12%, var(--glass-strong));
+}
+
+.video-card.schedule-valid .card-header {
+    background: color-mix(in srgb, var(--success) 11%, var(--glass-strong));
+}
+
+.schedule-warning {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: -4px 0 14px;
+    padding: 9px 12px;
+    border: 1px solid color-mix(in srgb, var(--danger) 50%, var(--glass-border));
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--danger) 12%, transparent);
+    color: var(--danger);
+    font-size: 0.78rem;
+    line-height: 1.45;
+}
+
+.schedule-warning[hidden] {
+    display: none !important;
+}
+
+.schedule-warning-icon {
+    flex: 0 0 auto;
+    margin-top: 1px;
+    font-size: 0.92rem;
+    font-weight: 900;
+}
+
+.schedule-warning-text {
+    min-width: 0;
+    overflow-wrap: anywhere;
 }
 
 .card-header {

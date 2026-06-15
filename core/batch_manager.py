@@ -8,6 +8,8 @@ from core.config import SCREENSHOTS_DIR
 from core.models import BatchItem, VideoData
 from core.excel_utils import load_video_scripts
 from core.ai_service import generate_content_sync
+from core.batch_control import BatchStoppedError, is_stop_requested
+from core.schedule_policy import build_violation_message
 from core.terminal_logger import format_duration, log_line, log_section, timer_elapsed, timer_start
 from engines.youtube_engine import upload_to_youtube
 from engines.tiktok_engine import upload_to_tiktok
@@ -58,6 +60,11 @@ def _save_batch_report(results: List[Dict]):
         json.dump(results, f, ensure_ascii=False, indent=2)
     log_line("INFO", "Report", f"Đã lưu báo cáo: {os.path.abspath(report_path)}")
 
+
+def _raise_if_stopped():
+    if is_stop_requested():
+        raise BatchStoppedError("Tiến trình đã được dừng theo yêu cầu.")
+
 def run_batch_task_v2(batch: List[BatchItem], click_post: bool = True, pipeline_start_time: float = None, profile: str = "browser_profile", auto_shutdown: bool = False):
     os.environ["ACTIVE_BROWSER_PROFILE"] = profile
     if pipeline_start_time is None:
@@ -66,6 +73,11 @@ def run_batch_task_v2(batch: List[BatchItem], click_post: bool = True, pipeline_
     log_line("INFO", "Batch", f"Số video: {len(batch)}")
     log_line("INFO", "Batch", f"Chế độ bấm nút cuối: {'BẬT - đăng/lên lịch thật' if click_post else 'TẮT - chỉ chạy thử'}")
     log_line("INFO", "Profile", profile)
+
+    for item in batch:
+        violation_message = build_violation_message(item.schedule_time, item.platforms)
+        if violation_message:
+            raise ValueError(f"{item.filename}: {violation_message}")
 
     from playwright.sync_api import sync_playwright
     results = []
@@ -97,6 +109,7 @@ def run_batch_task_v2(batch: List[BatchItem], click_post: bool = True, pipeline_
             )
 
             for idx, item in enumerate(batch):
+                _raise_if_stopped()
                 video_timer = timer_start()
                 vid_path = f"uploads/{item.filename}"
                 log_section(f"VIDEO {idx + 1}/{len(batch)}")
@@ -107,6 +120,7 @@ def run_batch_task_v2(batch: List[BatchItem], click_post: bool = True, pipeline_
                     log_line("INFO", "Meta targets", ", ".join(item.meta_targets))
 
                 if "youtube" in item.platforms:
+                    _raise_if_stopped()
                     _run_platform_step(
                         results, item.filename, "YouTube",
                         lambda item=item, vid_path=vid_path, browser_context=browser_context: upload_to_youtube(
@@ -120,6 +134,7 @@ def run_batch_task_v2(batch: List[BatchItem], click_post: bool = True, pipeline_
                     )
 
                 if "tiktok" in item.platforms:
+                    _raise_if_stopped()
                     _run_platform_step(
                         results, item.filename, "TikTok",
                         lambda item=item, vid_path=vid_path, browser_context=browser_context: upload_to_tiktok(
@@ -132,6 +147,7 @@ def run_batch_task_v2(batch: List[BatchItem], click_post: bool = True, pipeline_
                     )
 
                 if "meta" in item.platforms:
+                    _raise_if_stopped()
                     _run_platform_step(
                         results, item.filename, "Meta Reels",
                         lambda item=item, vid_path=vid_path, browser_context=browser_context: upload_to_meta_reels(
@@ -147,6 +163,7 @@ def run_batch_task_v2(batch: List[BatchItem], click_post: bool = True, pipeline_
                     )
 
                 if "x" in item.platforms:
+                    _raise_if_stopped()
                     _run_platform_step(
                         results, item.filename, "X",
                         lambda item=item, vid_path=vid_path, browser_context=browser_context: upload_to_x(
@@ -159,6 +176,7 @@ def run_batch_task_v2(batch: List[BatchItem], click_post: bool = True, pipeline_
                     )
 
                 if "threads" in item.platforms:
+                    _raise_if_stopped()
                     _run_platform_step(
                         results, item.filename, "Threads",
                         lambda item=item, vid_path=vid_path, browser_context=browser_context: upload_to_threads(
@@ -206,7 +224,14 @@ def smart_prepare_and_run_task(batch: List[BatchItem], prompt: str, click_post: 
     os.environ["ACTIVE_BROWSER_PROFILE"] = profile
     pipeline_start_time = time.time()
     log_section("BẮT ĐẦU TIẾN TRÌNH SMART BATCH")
+
+    for item in batch:
+        violation_message = build_violation_message(item.schedule_time, item.platforms)
+        if violation_message:
+            raise ValueError(f"{item.filename}: {violation_message}")
+
     for idx, item in enumerate(batch):
+        _raise_if_stopped()
         if not any([
             item.content.youtube.title, item.content.youtube.description,
             item.content.tiktok.description, item.content.facebook.description,
@@ -216,6 +241,7 @@ def smart_prepare_and_run_task(batch: List[BatchItem], prompt: str, click_post: 
             ai_timer = timer_start()
             log_line("START", "AI", f"[{idx + 1}/{len(batch)}] Tạo nội dung cho: {item.filename}")
             try:
+                _raise_if_stopped()
                 # Đọc kịch bản nếu có
                 scripts = load_video_scripts()
                 script_content = scripts.get(item.filename, "")
@@ -223,6 +249,9 @@ def smart_prepare_and_run_task(batch: List[BatchItem], prompt: str, click_post: 
                 gen_data = generate_content_sync(v_data, prompt)
                 item.content = gen_data
                 log_line("DONE", "AI", f"Đã tạo nội dung cho: {item.filename}", timer_elapsed(ai_timer))
+            except BatchStoppedError:
+                log_line("STOP", "AI", f"Đã dừng trong lúc tạo nội dung cho: {item.filename}", timer_elapsed(ai_timer))
+                raise
             except Exception as e:
                 log_line("ERROR", "AI", f"Lỗi khi tạo nội dung cho {item.filename}: {e}", timer_elapsed(ai_timer))
         else:

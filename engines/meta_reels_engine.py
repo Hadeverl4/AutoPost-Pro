@@ -390,7 +390,93 @@ class MetaReelsEngine(BaseEngine):
         HumanBehavior.type(self.page, box, text, clear_first=True)
         print(f"Filled {platform_name} caption: '{text[:50]}...'")
 
+    def bring_custom_caption_toggle_into_view(self):
+        print("🔎 [Meta] Đưa toggle tùy chỉnh caption vào vùng nhìn thấy...")
+        anchor_selectors = [
+            "input[role='switch'][aria-label*='Tùy chỉnh']",
+            "input[role='switch'][aria-label*='Customize']",
+            "[role='switch'][aria-label*='Tùy chỉnh']",
+            "[role='switch'][aria-label*='Customize']",
+            "text='Tùy chỉnh bài viết cho Facebook và Instagram'",
+            "text='Customize posts for Facebook and Instagram'",
+            "text='Facebook và Instagram'",
+            "text='Facebook and Instagram'",
+        ]
+
+        for selector in anchor_selectors:
+            try:
+                locator = self.page.locator(selector).first
+                if locator.count() == 0:
+                    continue
+                locator.scroll_into_view_if_needed(timeout=2000)
+                time.sleep(0.6)
+                return True
+            except Exception:
+                continue
+
+        try:
+            self.page.mouse.wheel(0, 900)
+            time.sleep(0.8)
+        except Exception:
+            pass
+        return False
+
     def enable_custom_platform_captions(self):
+        self.bring_custom_caption_toggle_into_view()
+
+        direct_selectors = [
+            "input[role='switch'][aria-label*='Tùy chỉnh']",
+            "input[role='switch'][aria-label*='Customize']",
+            "[role='switch'][aria-label*='Tùy chỉnh']",
+            "[role='switch'][aria-label*='Customize']",
+        ]
+
+        for selector in direct_selectors:
+            try:
+                toggle = self.page.locator(selector).first
+                if not toggle.is_visible(timeout=1500):
+                    continue
+                toggle.scroll_into_view_if_needed(timeout=2000)
+                aria_checked = toggle.get_attribute("aria-checked")
+                if aria_checked != "true":
+                    print(f"👉 [Meta] Bật toggle tùy chỉnh bằng selector trực tiếp: {selector}")
+                    HumanBehavior.click(self.page, toggle, force=True)
+                    time.sleep(2)
+                print("✅ [Meta] Đã bật toggle tách caption Facebook/Instagram.")
+                return True
+            except Exception:
+                continue
+
+        intent = LocatorIntent(
+            action="customize-captions-toggle",
+            selectors=[
+                "input[role='switch'][aria-label*='Tùy chỉnh']",
+                "input[role='switch'][aria-label*='Customize']",
+                "[role='switch'][aria-label*='Tùy chỉnh']",
+                "[role='switch'][aria-label*='Customize']",
+                "[role='switch']",
+            ],
+            texts=[
+                "Tùy chỉnh bài viết cho Facebook và Instagram",
+                "Customize posts for Facebook and Instagram",
+                "Facebook và Instagram",
+                "Facebook and Instagram",
+                "Tùy chỉnh",
+                "Customize",
+            ],
+            roles=["switch", "button"],
+            aria_labels=[
+                "Tùy chỉnh bài viết cho Facebook và Instagram",
+                "Customize posts for Facebook and Instagram",
+                "Tùy chỉnh",
+                "Customize",
+            ],
+            region="content",
+            context_terms=["facebook", "instagram", "tùy chỉnh", "customize", "caption"],
+            negative_terms=["đăng", "publish", "chia sẻ", "share"],
+            threshold=52,
+        )
+
         switches = self.page.locator("[role='switch']").all()
         for switch in switches:
             try:
@@ -406,10 +492,18 @@ class MetaReelsEngine(BaseEngine):
                     if aria_checked != "true":
                         HumanBehavior.click(self.page, switch)
                         time.sleep(2)
-                    print("Enabled separate Facebook/Instagram captions.")
+                    print("✅ [Meta] Đã bật toggle tách caption bằng context scan.")
                     return True
             except Exception:
                 continue
+
+        if self.locator_healer().click(
+            intent,
+            clicker=lambda locator: HumanBehavior.click(self.page, locator, force=True),
+        ):
+            time.sleep(2)
+            print("✅ [Meta] Đã bật toggle tách caption bằng self-healing.")
+            return True
         return False
 
     def click_platform_caption_tab(self, platform_name):
@@ -520,14 +614,8 @@ class MetaReelsEngine(BaseEngine):
             if use_separate_captions:
                 print("🔀 Đang bật toggle 'Tùy chỉnh bài viết cho Facebook và Instagram'...")
                 try:
-                    toggle = self.page.locator("input[role='switch'][aria-label*='Tùy chỉnh'], input[role='switch'][aria-label*='Customize']").first
-                    toggle.wait_for(state="attached", timeout=10000)
-                    aria_checked = toggle.get_attribute("aria-checked")
-                    
-                    if aria_checked == "false":
-                        HumanBehavior.click(self.page, toggle, force=True)
-                        print("✅ Đã bật toggle tùy chỉnh bài viết!")
-                        time.sleep(random.uniform(1.5, 2.5))
+                    if not self.enable_custom_platform_captions():
+                        raise Exception("Không xác định được toggle tách caption Facebook/Instagram.")
                 except Exception as toggle_err:
                     print(f"⚠️ Không tìm thấy toggle tùy chỉnh: {toggle_err}")
                     use_separate_captions = False
