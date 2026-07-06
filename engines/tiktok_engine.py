@@ -7,6 +7,7 @@ import re
 from engines.base_engine import BaseEngine
 from engines.text_formatter import extract_and_append_hashtags
 from engines.human_behavior import HumanBehavior
+from core.locator_healer import LocatorHealer, LocatorIntent
 
 if sys.platform.startswith('win'):
     try:
@@ -17,6 +18,158 @@ if sys.platform.startswith('win'):
 class TikTokEngine(BaseEngine):
     def __init__(self, browser_context=None):
         super().__init__("TikTok", browser_context)
+
+    def locator_healer(self, target=None):
+        return LocatorHealer(target or self.page, "TikTok")
+
+    def click_with_healer(self, intent: LocatorIntent, clicker=None, target=None):
+        return self.locator_healer(target).click(intent, clicker=clicker)
+
+    def _target_clock_parts(self, target_time):
+        hour_24 = target_time.hour
+        hour_12 = hour_24 % 12 or 12
+        ampm = "AM" if hour_24 < 12 else "PM"
+        return hour_24, hour_12, ampm
+
+    def click_schedule_mode(self, root):
+        direct_selectors = [
+            "input[name='postSchedule'][value='schedule']",
+            "label:has-text('Lên lịch')",
+            "label:has-text('Schedule')",
+            "button:has-text('Lên lịch')",
+            "button:has-text('Schedule')",
+        ]
+        for selector in direct_selectors:
+            try:
+                locator = root.locator(selector).first
+                if locator.is_visible(timeout=1500):
+                    print(f"👉 [TikTok] Chọn chế độ Schedule bằng selector trực tiếp: {selector}")
+                    HumanBehavior.click(self.page, locator, force=True)
+                    return True
+            except Exception:
+                continue
+
+        intent = LocatorIntent(
+            action="schedule_mode",
+            selectors=[
+                "label:has-text('Lên lịch')",
+                "label:has-text('Schedule')",
+                "button:has-text('Lên lịch')",
+                "button:has-text('Schedule')",
+                "div[role='radio']",
+                "label",
+                "button",
+            ],
+            texts=["Lên lịch", "Schedule", "Schedule video"],
+            roles=["radio", "button"],
+            aria_labels=["Lên lịch", "Schedule", "Schedule video"],
+            context_terms=["schedule", "lên lịch", "post schedule"],
+            negative_terms=["post now", "đăng ngay", "draft", "bản nháp"],
+            threshold=50,
+        )
+        print("🎯 [TikTok] Đang xác định chế độ hẹn lịch...")
+        return self.click_with_healer(
+            intent,
+            clicker=lambda locator: HumanBehavior.click(self.page, locator, force=True),
+            target=root,
+        )
+
+    def click_publish_button(self, root, is_schedule=False):
+        if is_schedule:
+            intent = LocatorIntent(
+                action="publish_schedule",
+                selectors=[
+                    "[data-e2e='post_video_button']",
+                    "button:has-text('Lên lịch')",
+                    "button:has-text('Schedule')",
+                    "div[role='button']:has-text('Lên lịch')",
+                    "div[role='button']:has-text('Schedule')",
+                ],
+                texts=["Lên lịch", "Schedule"],
+                roles=["button"],
+                aria_labels=["Lên lịch", "Schedule"],
+                region="footer-right",
+                context_terms=["schedule", "lên lịch", "post"],
+                negative_terms=["draft", "bản nháp", "cancel", "hủy"],
+                dangerous=True,
+                threshold=55,
+            )
+        else:
+            intent = LocatorIntent(
+                action="publish_post",
+                selectors=[
+                    "[data-e2e='post_video_button']",
+                    "button:has-text('Đăng')",
+                    "button:has-text('Post')",
+                    "div[role='button']:has-text('Đăng')",
+                    "div[role='button']:has-text('Post')",
+                ],
+                texts=["Đăng", "Post"],
+                roles=["button"],
+                aria_labels=["Đăng", "Post"],
+                region="footer-right",
+                context_terms=["post", "đăng"],
+                negative_terms=["schedule", "lên lịch", "draft", "bản nháp"],
+                dangerous=True,
+                threshold=55,
+            )
+
+        print("🎯 [TikTok] Đang xác định nút đăng/lên lịch cuối cùng...")
+        return self.click_with_healer(
+            intent,
+            clicker=lambda locator: HumanBehavior.click(self.page, locator, force=True),
+            target=root,
+        )
+
+    def _click_timepicker_value(self, root, selector_candidates, value_text, fallback_texts=None):
+        fallback_texts = fallback_texts or []
+        for selector in selector_candidates:
+            try:
+                candidate = root.locator(selector).filter(has_text=value_text).first
+                if candidate.is_visible(timeout=1500):
+                    candidate.scroll_into_view_if_needed()
+                    HumanBehavior.click(self.page, candidate, force=True)
+                    return True
+            except Exception:
+                pass
+
+        for text in [value_text, *fallback_texts]:
+            try:
+                candidate = root.locator(f"span:text-is('{text}')").first
+                if candidate.is_visible(timeout=1500):
+                    candidate.scroll_into_view_if_needed()
+                    HumanBehavior.click(self.page, candidate, force=True)
+                    return True
+            except Exception:
+                pass
+        return False
+
+    def _set_tiktok_ampm(self, root, target_is_am):
+        try:
+            for inp in root.locator("input").all():
+                value = (inp.get_attribute("value") or "").strip().upper()
+                if value in ["AM", "PM", "SA", "CH"]:
+                    current_is_am = value in ["AM", "SA"]
+                    if current_is_am == target_is_am:
+                        print(f"✅ [TikTok] AM/PM đã đúng sẵn: {value}")
+                        return True
+
+                    print(f"👉 [TikTok] Đang đổi AM/PM từ {value} sang {'AM' if target_is_am else 'PM'}...")
+                    HumanBehavior.click(self.page, inp, force=True)
+                    time.sleep(random.uniform(0.2, 0.5))
+
+                    for key in ["ArrowUp", "a", "p", "s", "c"]:
+                        self.page.keyboard.press(key)
+                        time.sleep(random.uniform(0.15, 0.3))
+                        new_value = (inp.get_attribute("value") or "").strip().upper()
+                        if (new_value in ["AM", "SA"]) == target_is_am:
+                            print(f"✅ [TikTok] AM/PM sau khi đổi: {new_value}")
+                            return True
+                    print(f"⚠️ [TikTok] Không xác nhận được AM/PM sau khi đổi, giá trị hiện tại: {inp.get_attribute('value')}")
+                    return False
+        except Exception as e:
+            print(f"⚠️ [TikTok] Lỗi khi xử lý AM/PM: {e}")
+        return False
 
     def dismiss_popups(self, root):
         print("🔍 Đang kiểm tra và dọn dẹp các popup hướng dẫn/giới thiệu nếu có...")
@@ -74,11 +227,10 @@ class TikTokEngine(BaseEngine):
             
             if upload_frame:
                 print(f"🎯 Phát hiện form upload nằm trong iframe: {upload_frame.url}")
-                clean_url = upload_frame.url.split("?")[0].replace("https://", "").replace("http://", "")
-                root = self.page.frame_locator(f"iframe[src*='{clean_url}']")
+                root = upload_frame
             elif len(self.page.frames) > 1:
-                print("🔗 Không tìm thấy url upload trong danh sách frame phụ, thử chọn iframe đầu tiên...")
-                root = self.page.frame_locator("iframe").first
+                print("🔗 Không tìm thấy url upload trong danh sách frame phụ, thử chọn frame phụ đầu tiên...")
+                root = self.page.frames[1]
             else:
                 print("ℹ️ Không phát hiện iframe nào, sử dụng page chính...")
                 root = self.page
@@ -110,17 +262,11 @@ class TikTokEngine(BaseEngine):
                 try:
                     import datetime as dt
                     target_time = dt.datetime.strptime(schedule_time.replace("T", " "), "%Y-%m-%d %H:%M")
+                    hour_24, hour_12, ampm = self._target_clock_parts(target_time)
                     
                     print("⏰ Chọn chế độ Lên lịch...")
-                    schedule_radio = root.locator("input[name='postSchedule'][value='schedule']").first
-                    if schedule_radio.is_visible():
-                        HumanBehavior.click(self.page, schedule_radio, force=True)
-                    else:
-                        for term in ["Lên lịch", "Schedule", "Schedule video"]:
-                            lbl = root.locator(f"label:has-text('{term}')").first
-                            if lbl.is_visible():
-                                HumanBehavior.click(self.page, lbl, force=True)
-                                break
+                    if not self.click_schedule_mode(root):
+                        raise Exception("Không xác định được chế độ Lên lịch/Schedule của TikTok.")
                     time.sleep(random.uniform(1.5, 2.5))
                     
                     date_input = None
@@ -196,13 +342,13 @@ class TikTokEngine(BaseEngine):
                         HumanBehavior.click(self.page, time_input, force=True)
                         time.sleep(random.uniform(1.5, 2.5))
                         
-                        target_hour = target_time.hour
                         rounded_minute = round(target_time.minute / 5) * 5
                         if rounded_minute >= 60:
                             rounded_minute = 55
                             
-                        hour_str = f"{target_hour:02d}"
+                        hour_str = f"{hour_12:02d}"
                         minute_str = f"{rounded_minute:02d}"
+                        print(f"🕒 [TikTok] Mục tiêu giờ/phút theo 12h: {hour_str}:{minute_str} {ampm} (từ giờ 24h {hour_24:02d})")
                         
                         hour_element = root.locator(f"span.tiktok-timepicker-left:text-is('{hour_str}'), div.tiktok-timepicker-left:text-is('{hour_str}')").first
                         if hour_element.is_visible():
@@ -219,6 +365,10 @@ class TikTokEngine(BaseEngine):
                         else:
                             HumanBehavior.click(self.page, root.locator(f"span:text-is('{minute_str}')").last, force=True)
                         time.sleep(random.uniform(1.2, 1.8))
+
+                        self._set_tiktok_ampm(root, target_time.hour < 12)
+                        time.sleep(random.uniform(0.5, 1.0))
+                        print(f"✅ [TikTok] Đã chọn giờ mục tiêu: {hour_str}:{minute_str} {ampm}")
                         
                     click_x = random.randint(5, 50)
                     click_y = random.randint(5, 50)
@@ -231,15 +381,10 @@ class TikTokEngine(BaseEngine):
                     print(f"❌ Lỗi thiết lập hẹn giờ: {sched_err}")
                     traceback.print_exc()
             
-            post_button = root.locator("[data-e2e='post_video_button']").first
-            if not post_button.is_visible():
-                post_button = root.locator("button:has-text('Đăng'), button:has-text('Post'), button:has-text('Lên lịch'), button:has-text('Schedule')").first
-                
-            post_button.scroll_into_view_if_needed()
-            
             if click_post:
                 print("🚀 Đang bấm nút ĐĂNG / LÊN LỊCH...")
-                HumanBehavior.click(self.page, post_button)
+                if not self.click_publish_button(root, is_schedule=bool(schedule_time)):
+                    raise Exception("Không tìm thấy nút Đăng/Lên lịch khả dụng trên TikTok.")
                 warning_detected = False
                 print("⏳ Đang theo dõi tiến trình đăng bài và các cảnh báo/popup (tối đa 8 giây)...")
                 for _ in range(16):
@@ -328,7 +473,8 @@ class TikTokEngine(BaseEngine):
                         
                     time.sleep(2.5)
                     print("🚀 Đang bấm nút ĐĂNG / LÊN LỊCH lần 2 để bỏ qua cảnh báo...")
-                    HumanBehavior.click(self.page, post_button)
+                    if not self.click_publish_button(root, is_schedule=bool(schedule_time)):
+                        raise Exception("Không thể bấm lại nút Đăng/Lên lịch sau cảnh báo của TikTok.")
                     time.sleep(10)
                 else:
                     print("⏳ Không phát hiện cảnh báo vi phạm. Đang chờ hệ thống xử lý hoàn tất đăng bài (10 giây)...")

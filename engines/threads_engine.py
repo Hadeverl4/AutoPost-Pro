@@ -5,8 +5,9 @@ import datetime
 import re
 import random
 from engines.base_engine import BaseEngine
-from engines.text_formatter import extract_and_append_hashtags
+from engines.text_formatter import extract_and_append_hashtags, split_caption_and_hashtags
 from engines.human_behavior import HumanBehavior
+from core.locator_healer import LocatorHealer, LocatorIntent
 
 if sys.platform.startswith("win"):
     try:
@@ -17,6 +18,12 @@ if sys.platform.startswith("win"):
 class ThreadsEngine(BaseEngine):
     def __init__(self, browser_context=None):
         super().__init__("Threads", browser_context)
+
+    def locator_healer(self):
+        return LocatorHealer(self.page, "Threads")
+
+    def click_with_healer(self, intent: LocatorIntent, clicker=None):
+        return self.locator_healer().click(intent, clicker=clicker)
 
     def dismiss_threads_popups(self):
         print("🔍 [Threads] Đang kiểm tra và đóng popup nếu có...")
@@ -56,37 +63,29 @@ class ThreadsEngine(BaseEngine):
             return dialog_text_box
 
         # Thử bấm vào khung "What's new?" / "Bạn đang nghĩ gì?" ở đầu bảng tin trước (nút khoanh đỏ)
-        whats_new_btn = self.page.locator(
-            'div[role="button"]:has-text("What\'s new?"), '
-            'div[role="button"]:has-text("Bạn đang nghĩ gì?"), '
-            'span:has-text("What\'s new?"), '
-            'span:has-text("Bạn đang nghĩ gì?")'
-        ).first
-
-        if whats_new_btn.is_visible(timeout=3000):
-            print("👉 [Threads] Đang bấm vào khu vực 'What's new?' đầu bảng tin...")
-            HumanBehavior.click(self.page, whats_new_btn)
-            time.sleep(random.uniform(1.5, 2.5))
-        else:
-            # Fallback nếu không có khung ở đầu bảng tin, dùng các selector khác (như sidebar)
-            new_thread_selectors = [
+        compose_intent = LocatorIntent(
+            action="open_compose",
+            selectors=[
+                'div[role="button"]:has-text("What\'s new?")',
+                "div[role='button']:has-text('Bạn đang nghĩ gì?')",
+                'span:has-text("What\'s new?")',
+                "span:has-text('Bạn đang nghĩ gì?')",
                 "div[role='button']:has-text('New thread')",
                 "button:has-text('New thread')",
                 "svg[aria-label='New thread']",
                 "svg[aria-label='Create']",
                 "svg[aria-label='Tạo']",
                 "a[href*='/intent/post']",
-            ]
-            for selector in new_thread_selectors:
-                try:
-                    btn = self.page.locator(selector).first
-                    if btn.is_visible(timeout=2000):
-                        print(f"👉 [Threads] Đang bấm nút tạo bài: {selector}")
-                        HumanBehavior.click(self.page, btn)
-                        time.sleep(random.uniform(1.5, 2.5))
-                        break
-                except Exception:
-                    continue
+            ],
+            texts=["What's new?", "Bạn đang nghĩ gì?", "New thread", "Create", "Tạo"],
+            roles=["button"],
+            aria_labels=["New thread", "Create", "Tạo"],
+            context_terms=["What's new?", "Bạn đang nghĩ gì?", "New thread", "Create"],
+            threshold=50,
+        )
+        if not self.click_with_healer(compose_intent, clicker=lambda locator: HumanBehavior.click(self.page, locator)):
+            raise Exception("Không tìm thấy nút mở khung tạo bài viết của Threads.")
+        time.sleep(random.uniform(1.5, 2.5))
 
         text_box = self.page.locator("div[role='dialog'] div[role='textbox'][contenteditable='true'], div[role='dialog'] textarea").first
         try:
@@ -154,26 +153,19 @@ class ThreadsEngine(BaseEngine):
                 self.page.keyboard.press("Backspace")
         time.sleep(random.uniform(0.4, 0.8))
 
-        import re
-        hashtags = re.findall(r'#\S+', thread_text)
-        
-        description = thread_text
-        for tag in hashtags:
-            description = description.replace(tag, "")
-        
-        # Dọn dẹp khoảng trắng nhưng giữ lại văn bản mô tả sạch
-        description = re.sub(r'\s+', ' ', description).strip()
+        description, hashtags = split_caption_and_hashtags(thread_text)
         
         if description:
-            print(f"✍️ [Threads] Đang ghi mô tả: '{description}'")
+            print("✍️ [Threads] Đang ghi mô tả và giữ nguyên bố cục xuống dòng...")
             self.page.keyboard.insert_text(description)
             time.sleep(random.uniform(0.8, 1.2))
             
         if hashtags:
             first_tag = hashtags[0]
             if description:
-                self.page.keyboard.press("Space")
-                time.sleep(random.uniform(0.2, 0.4))
+                self.page.keyboard.press("Enter")
+                self.page.keyboard.press("Enter")
+                time.sleep(random.uniform(0.4, 0.7))
                 
             print(f"🏷️ [Threads] Đang gõ hashtag chủ đề/cộng đồng: '{first_tag}'")
             for char in first_tag:
@@ -205,34 +197,44 @@ class ThreadsEngine(BaseEngine):
         if not dialog.first.is_visible():
             dialog = self.page 
 
-        btn = None
-        for text in ["Schedule...", "Lên lịch...", "Schedule", "Lên lịch", "Post", "Đăng"]:
-            loc = dialog.locator(f"div[role='button']:text-is('{text}'), button:text-is('{text}')").last
-            try:
-                if loc.is_visible(timeout=500):
-                    btn = loc
-                    print(f"🎯 [Threads] Khớp nút đăng bằng text-is('{text}')")
-                    break
-            except Exception:
-                pass
+        if is_scheduled:
+            intent = LocatorIntent(
+                action="schedule_post",
+                selectors=[
+                    "div[role='button']:has-text('Schedule')",
+                    "button:has-text('Schedule')",
+                    "div[role='button']:has-text('Lên lịch')",
+                    "button:has-text('Lên lịch')",
+                ],
+                texts=["Schedule", "Lên lịch", "Schedule...", "Lên lịch..."],
+                roles=["button"],
+                aria_labels=["Schedule", "Lên lịch"],
+                context_terms=["Schedule", "Lên lịch", "Publishing", "lên lịch"],
+                negative_terms=["Post", "Đăng", "Next", "Tiếp"],
+                dangerous=True,
+                threshold=55,
+            )
+        else:
+            intent = LocatorIntent(
+                action="publish_post",
+                selectors=[
+                    "div[role='button']:has-text('Post')",
+                    "button:has-text('Post')",
+                    "div[role='button']:has-text('Đăng')",
+                    "button:has-text('Đăng')",
+                ],
+                texts=["Post", "Đăng"],
+                roles=["button"],
+                aria_labels=["Post", "Đăng"],
+                context_terms=["Post", "Đăng", "Share", "Chia sẻ"],
+                negative_terms=["Schedule", "Lên lịch", "Draft", "Bản nháp"],
+                dangerous=True,
+                threshold=55,
+            )
 
-        if not btn:
-            for pattern in [r"^(Schedule|Lên lịch)\.\.\.$", r"^(Schedule|Lên lịch)$", r"^(Post|Đăng)$"]:
-                loc = dialog.locator("div[role='button'], button").filter(has_text=re.compile(pattern)).last
-                try:
-                    if loc.is_visible(timeout=500):
-                        btn = loc
-                        print(f"🎯 [Threads] Khớp nút đăng bằng regex filter: '{pattern}'")
-                        break
-                except Exception:
-                    pass
-
-        if btn and btn.is_enabled():
-            print(f"🚀 [Threads] Tiến hành click vào nút đăng bài...")
-            HumanBehavior.click(self.page, btn)
-            return
-
-        raise Exception("Không tìm thấy nút Post/Đăng/Lên lịch khả dụng trên Threads.")
+        print("🎯 [Threads] Đang xác định nút đăng/lên lịch...")
+        if not self.click_with_healer(intent, clicker=lambda locator: HumanBehavior.click(self.page, locator)):
+            raise Exception("Không tìm thấy nút Post/Đăng/Lên lịch khả dụng trên Threads.")
 
     def upload(self, video_filename: str, thread_text: str, schedule_time=None, click_post=False):
         thread_text = extract_and_append_hashtags(thread_text)
@@ -278,16 +280,23 @@ class ThreadsEngine(BaseEngine):
                         
                         menu_container = self.page.locator("div[role='menu']").last
                         menu_container.wait_for(state="visible", timeout=5000)
-                        schedule_opt = menu_container.locator(
-                            "div[role='menuitem']:has-text('Schedule'), "
-                            "div[role='button']:has-text('Schedule'), "
-                            "span:has-text('Schedule'), "
-                            "div[role='menuitem']:has-text('Lên lịch'), "
-                            "div[role='button']:has-text('Lên lịch'), "
-                            "span:has-text('Lên lịch')"
-                        ).first
-                        schedule_opt.wait_for(state="visible", timeout=5000)
-                        HumanBehavior.click(self.page, schedule_opt, force=True)
+                        schedule_intent = LocatorIntent(
+                            action="open_schedule",
+                            selectors=[
+                                "div[role='menuitem']:has-text('Schedule')",
+                                "div[role='button']:has-text('Schedule')",
+                                "div[role='menuitem']:has-text('Lên lịch')",
+                                "div[role='button']:has-text('Lên lịch')",
+                            ],
+                            texts=["Schedule", "Lên lịch"],
+                            roles=["menuitem", "button"],
+                            aria_labels=["Schedule", "Lên lịch"],
+                            context_terms=["Schedule", "Lên lịch", "More options", "Khác"],
+                            negative_terms=["Post", "Đăng"],
+                            threshold=50,
+                        )
+                        if not self.click_with_healer(schedule_intent, clicker=lambda locator: HumanBehavior.click(self.page, locator, force=True)):
+                            raise Exception("Không xác định được mục Lên lịch trong menu Threads.")
                         time.sleep(random.uniform(1.5, 2.5))
                                 
                         try:
@@ -477,9 +486,24 @@ class ThreadsEngine(BaseEngine):
                             print(f"⚠️ [Threads] Lỗi khi đổi AM/PM: {ex}")
                             
                         time.sleep(random.uniform(0.8, 1.5))
-                        done_btn = picker_container.locator("div[role='button']:has-text('Done'), div[role='button']:has-text('Xong'), button:has-text('Done'), button:has-text('Xong')").first
-                        done_btn.wait_for(state="visible", timeout=5000)
-                        HumanBehavior.click(self.page, done_btn)
+                        done_intent = LocatorIntent(
+                            action="schedule_done",
+                            selectors=[
+                                "div[role='button']:has-text('Done')",
+                                "div[role='button']:has-text('Xong')",
+                                "button:has-text('Done')",
+                                "button:has-text('Xong')",
+                            ],
+                            texts=["Done", "Xong"],
+                            roles=["button"],
+                            aria_labels=["Done", "Xong"],
+                            context_terms=["Done", "Xong", "Confirm"],
+                            negative_terms=["Cancel", "Hủy"],
+                            dangerous=True,
+                            threshold=55,
+                        )
+                        if not self.click_with_healer(done_intent, clicker=lambda locator: HumanBehavior.click(self.page, locator)):
+                            raise Exception("Không xác định được nút Done/Xong khi chọn lịch Threads.")
                         time.sleep(random.uniform(1.5, 2.5))
                         print(f"✅ [Threads] Đã cấu hình lên lịch thành công cho: {target_time.strftime('%Y-%m-%d %H:%M')}")
                 except Exception as ex:

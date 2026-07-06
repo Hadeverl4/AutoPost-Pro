@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AutoPost Pro - Batch Scheduler</title>
     <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/style.css?v=3.1.4">
+    <link rel="stylesheet" href="/static/style.css?v=3.1.5">
 </head>
 <body>
     <div class="scene-background" aria-hidden="true">
@@ -19,12 +19,16 @@
                 <div>
                     <h1>AutoPost Pro <span class="badge">v3.0 UI</span></h1>
                     <p>Video publishing workspace</p>
+                    <p id="runtime-stamp" style="margin: 6px 0 0; font-size: 0.78rem; color: var(--text-muted);">Runtime: đang kết nối backend...</p>
                 </div>
             </div>
             <div class="header-actions">
                 <span class="author-tag">by <span class="signature">Fonq</span></span>
                 <button id="theme-toggle" class="icon-button" type="button" title="Chuyển giao diện sáng/tối" aria-label="Chuyển giao diện sáng/tối">
                     <span id="theme-icon">☀</span>
+                </button>
+                <button id="shutdown-toggle" class="icon-button" type="button" title="Tắt tool" aria-label="Tắt tool">
+                    <span aria-hidden="true">⏻</span>
                 </button>
                 <button id="settings-toggle" class="icon-button" type="button" title="Mở cài đặt" aria-label="Mở cài đặt">
                     <span aria-hidden="true">⚙</span>
@@ -87,6 +91,7 @@
                 <div class="form-group">
                     <label>Ngày giờ bắt đầu đăng (Start Time):</label>
                     <input type="datetime-local" id="start-time">
+                    <small id="schedule-policy-summary" class="field-hint">Giới hạn sẽ được kiểm tra riêng theo từng nền tảng bạn chọn.</small>
                 </div>
                 <div class="form-group">
                     <label>Khoảng cách giữa các bài (Days interval):</label>
@@ -118,7 +123,8 @@ Kịch bản video:
             </div>
             
             <div class="action-buttons">
-                <button id="btn-ai-gen" class="btn secondary">🤖 Tạo Nội dung bằng AI</button>
+                <button id="btn-stop-ai-gen" class="btn danger" disabled>⏹ Dừng AI</button>
+                <button id="btn-ai-gen" class="btn secondary">🤖 Tạo mô tả bằng AI</button>
             </div>
         </section>
 
@@ -139,6 +145,7 @@ Kịch bản video:
                     <label style="display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 0.95rem; cursor: pointer; color: var(--text-muted); user-select: none;">
                         <input type="checkbox" id="auto-shutdown-checkbox" style="width: 18px; height: 18px; cursor: pointer; margin: 0;"> 🔌 Tắt máy khi xong
                     </label>
+                    <button id="btn-stop-batch" class="btn danger" disabled>⏹ Dừng tiến trình</button>
                     <button id="btn-start-batch" class="btn success pulse">Tiến hành Bắt đầu Lên Lịch Toàn Bộ</button>
                 </div>
             </div>
@@ -222,6 +229,6 @@ Kịch bản video:
         </div>
     </div>
 
-    <script src="/static/script.js?v=3.1.4"></script>
+    <script src="/static/script.js?v=3.1.5"></script>
 </body>
 </html>

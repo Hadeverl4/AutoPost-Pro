@@ -22,8 +22,123 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     const settingsToggle = document.getElementById('settings-toggle');
+    const shutdownToggle = document.getElementById('shutdown-toggle');
     const settingsOverlay = document.getElementById('settings-overlay');
     const settingsClose = document.getElementById('settings-close');
+    const runtimeStamp = document.getElementById('runtime-stamp');
+    async function loadRuntimeInfo(options = {}) {
+        if (!runtimeStamp) return;
+        const { silentPending = false } = options;
+        if (!silentPending) {
+            runtimeStamp.textContent = 'Runtime: đang kết nối backend...';
+        }
+
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 2500);
+        try {
+            const res = await fetch(`/api/runtime-info?_=${Date.now()}`, {
+                signal: controller.signal,
+                cache: 'no-store',
+            });
+            clearTimeout(timeoutId);
+            const data = await res.json();
+            if (!data.success) throw new Error('Runtime info unavailable');
+            runtimeStamp.textContent =
+                `Runtime OK: v${data.app_version} | PID ${data.pid} | ${data.runtime_started_at} | ${data.runtime_token}`;
+            console.info('[AutoPost Runtime]', data);
+        } catch (error) {
+            clearTimeout(timeoutId);
+            console.error('Không tải được runtime info:', error);
+            const reason = error?.name === 'AbortError'
+                ? 'backend phản hồi quá chậm'
+                : 'không kết nối được backend';
+            runtimeStamp.textContent =
+                `Runtime lỗi: ${reason}. Hãy reload trang hoặc restart tool để nạp phiên mới.`;
+        }
+    }
+
+    loadRuntimeInfo();
+
+    function attemptCloseToolWindow() {
+        if (runtimeStamp) {
+            runtimeStamp.textContent = 'Runtime: backend đã tắt, đang đóng giao diện...';
+        }
+
+        setTimeout(() => {
+            try {
+                window.open('', '_self');
+                window.close();
+            } catch (error) {
+                console.warn('window.close bị chặn:', error);
+            }
+        }, 150);
+
+        setTimeout(() => {
+            try {
+                document.body.innerHTML = `
+                    <div style="min-height:100vh;display:grid;place-items:center;background:#05070b;color:#d7dde7;font-family:Inter,system-ui,sans-serif;padding:24px;">
+                        <div style="max-width:520px;text-align:center;line-height:1.6;">
+                            <h1 style="margin:0 0 12px;font-size:1.4rem;">AutoPost Pro đã tắt</h1>
+                            <p style="margin:0;color:#98a2b3;">Phiên giao diện này đã được đóng khỏi backend. Bạn có thể đóng tab này hoặc mở lại tool khi cần.</p>
+                        </div>
+                    </div>
+                `;
+            } catch (error) {
+                console.warn('Không thay được giao diện sau khi tắt tool:', error);
+            }
+        }, 1200);
+
+        setTimeout(() => {
+            try {
+                window.location.replace('about:blank');
+            } catch (error) {
+                console.warn('Không chuyển được sang about:blank:', error);
+            }
+        }, 1800);
+    }
+
+    shutdownToggle?.addEventListener('click', async () => {
+        let statusLabel = 'idle';
+        try {
+            const statusRes = await fetch('/api/batch-status');
+            const statusData = await statusRes.json();
+            statusLabel = statusData.status || 'idle';
+        } catch (error) {
+            console.warn('Không đọc được batch status trước khi tắt tool:', error);
+        }
+
+        const message = [
+            'Phiên AutoPost Pro hiện tại sẽ được tắt hoàn toàn.',
+            'Backend local sẽ dừng, giao diện này sẽ mất kết nối cho đến khi bạn mở tool lại.',
+            statusLabel === 'running' || statusLabel === 'stopping'
+                ? 'Có tiến trình đang chạy, hệ thống sẽ gửi tín hiệu dừng rồi tắt tool.'
+                : 'Hiện không có batch đang chạy.',
+            '',
+            'Xác nhận tắt tool?'
+        ].join('\n');
+
+        const confirmed = await showCustomConfirm('Tắt AutoPost Pro', message);
+        if (!confirmed) return;
+
+        shutdownToggle.disabled = true;
+        shutdownToggle.style.opacity = '0.65';
+        if (runtimeStamp) {
+            runtimeStamp.textContent = 'Runtime: đang tắt tool theo yêu cầu...';
+        }
+
+        try {
+            const res = await fetch('/api/shutdown-app', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' }
+            });
+            const data = await res.json();
+            console.info('[AutoPost Shutdown]', data);
+            attemptCloseToolWindow();
+        } catch (error) {
+            console.warn('Kết nối bị ngắt trong lúc tắt tool, nhiều khả năng backend đã đóng:', error);
+            attemptCloseToolWindow();
+        }
+    });
 
     function openSettings() {
         settingsOverlay.hidden = false;
@@ -542,13 +657,185 @@ document.addEventListener('DOMContentLoaded', () => {
     const metaTargetOptions = document.getElementById('meta-target-options');
     const profilePlatformSummary = document.getElementById('profile-platform-summary');
     const btnSaveProfilePlatforms = document.getElementById('btn-save-profile-platforms');
+    const schedulePolicySummary = document.getElementById('schedule-policy-summary');
     let activeProfilePlatformSettings = {
         platforms: ['youtube', 'tiktok', 'meta', 'x', 'threads'],
         meta_targets: ['facebook', 'instagram']
     };
+    const DEFAULT_SCHEDULE_POLICY = {
+        youtube: { kind: 'months_end', value: 24, label: 'End of month, 24 months from now' },
+        tiktok: { kind: 'days', value: 30, label: '30 days from now' },
+        meta: { kind: 'days', value: 28, label: '28 days from now' },
+        x: { kind: 'months', value: 18, label: '18 months from now' },
+        threads: { kind: 'days', value: 75, label: '75 days from now' }
+    };
+    let schedulePolicy = { ...DEFAULT_SCHEDULE_POLICY };
 
     function selectedValues(container) {
         return Array.from(container.querySelectorAll('input[type="checkbox"]:checked')).map(input => input.value);
+    }
+
+    function pad2(value) {
+        return String(value).padStart(2, '0');
+    }
+
+    function addMonths(baseDate, months) {
+        const date = new Date(baseDate.getTime());
+        const targetMonth = date.getMonth() + months;
+        date.setMonth(targetMonth, 1);
+        const daysInTargetMonth = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+        date.setDate(Math.min(baseDate.getDate(), daysInTargetMonth));
+        return date;
+    }
+
+    function endOfMonth(baseDate) {
+        return new Date(
+            baseDate.getFullYear(),
+            baseDate.getMonth() + 1,
+            0,
+            23,
+            59,
+            0,
+            0
+        );
+    }
+
+    function formatDateTimeForDisplay(date) {
+        return `${pad2(date.getDate())}/${pad2(date.getMonth() + 1)}/${date.getFullYear()} ${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
+    }
+
+    function getPlatformLabel(platform) {
+        if (platform === 'youtube') return 'YouTube';
+        if (platform === 'tiktok') return 'TikTok';
+        if (platform === 'meta') return 'Meta';
+        if (platform === 'x') return 'X';
+        if (platform === 'threads') return 'Threads';
+        return platform;
+    }
+
+    function getPlatformDeadline(platform, now = new Date()) {
+        const policy = schedulePolicy[platform];
+        if (!policy) return null;
+        if (policy.kind === 'until' && policy.until) {
+            return new Date(policy.until);
+        }
+        if (policy.kind === 'days' && Number.isFinite(Number(policy.value))) {
+            const deadline = new Date(now.getTime());
+            deadline.setDate(deadline.getDate() + Number(policy.value));
+            return deadline;
+        }
+        if (policy.kind === 'months' && Number.isFinite(Number(policy.value))) {
+            return addMonths(now, Number(policy.value));
+        }
+        if (policy.kind === 'months_end' && Number.isFinite(Number(policy.value))) {
+            return endOfMonth(addMonths(now, Number(policy.value)));
+        }
+        return null;
+    }
+
+    function refreshSchedulePolicySummary() {
+        if (!schedulePolicySummary) return;
+        const parts = Object.keys(schedulePolicy)
+            .map(platform => {
+                const deadline = getPlatformDeadline(platform);
+                if (!deadline) return null;
+                return `${getPlatformLabel(platform)}: ${formatDateTimeForDisplay(deadline)}`;
+            })
+            .filter(Boolean);
+        schedulePolicySummary.textContent = `Giới hạn hẹn lịch hiện hành:\n${parts.join('\n')}`;
+    }
+
+    function parseScheduleValue(value) {
+        if (!value) return null;
+        const normalized = value.replace('T', ' ');
+        const [datePart, timePart = '00:00'] = normalized.split(' ');
+        const [year, month, day] = datePart.split('-').map(Number);
+        const [hour, minute] = timePart.split(':').map(Number);
+        const parsed = new Date(year, month - 1, day, hour, minute, 0, 0);
+        return Number.isNaN(parsed.getTime()) ? null : parsed;
+    }
+
+    function getScheduleViolations(scheduleValue, platforms) {
+        const targetDate = parseScheduleValue(scheduleValue);
+        if (!targetDate) {
+            return [{ platform: 'system', label: 'Hệ thống', deadline: '', message: 'Ngày giờ hẹn lịch không hợp lệ.' }];
+        }
+
+        const now = new Date();
+        const violations = [];
+        platforms.forEach(platform => {
+            const deadline = getPlatformDeadline(platform, now);
+            if (deadline && targetDate > deadline) {
+                violations.push({
+                    platform,
+                    label: getPlatformLabel(platform),
+                    deadline,
+                    message: `Vượt giới hạn của ${getPlatformLabel(platform)} (tối đa ${formatDateTimeForDisplay(deadline)}).`
+                });
+            }
+        });
+        return violations;
+    }
+
+    function clearScheduleCardState(card) {
+        card.classList.remove('schedule-invalid');
+        card.classList.remove('schedule-valid');
+        const input = card.querySelector('.time-input');
+        if (input) input.classList.remove('is-invalid');
+        const warning = card.querySelector('.schedule-warning');
+        if (warning) warning.hidden = true;
+    }
+
+    function markScheduleCardInvalid(card, message = '') {
+        card.classList.remove('schedule-valid');
+        card.classList.add('schedule-invalid');
+        setCardBorderState(card, "var(--danger)");
+        const input = card.querySelector('.time-input');
+        if (input) input.classList.add('is-invalid');
+        const warning = card.querySelector('.schedule-warning');
+        if (warning) {
+            warning.hidden = false;
+            const text = warning.querySelector('.schedule-warning-text');
+            if (text) text.textContent = message || 'Lịch hẹn đang vượt giới hạn của nền tảng đã chọn.';
+        }
+    }
+
+    function markScheduleCardValid(card) {
+        card.classList.remove('schedule-invalid');
+        card.classList.add('schedule-valid');
+        setCardBorderState(card, "var(--success)");
+        const input = card.querySelector('.time-input');
+        if (input) input.classList.remove('is-invalid');
+        const warning = card.querySelector('.schedule-warning');
+        if (warning) warning.hidden = true;
+    }
+
+    function refreshScheduleCardState(card) {
+        if (!card) return;
+        clearScheduleCardState(card);
+
+        const timeVal = card.querySelector('.time-input')?.value;
+        const platforms = getCheckedPlatformsForAuto(card);
+        if (!timeVal || platforms.length === 0) {
+            setCardBorderState(card, '');
+            return;
+        }
+
+        const violations = getScheduleViolations(timeVal, platforms);
+        if (violations.length > 0) {
+            const firstViolation = violations[0];
+            const warningText = firstViolation
+                ? `${firstViolation.label}: ${firstViolation.message}`
+                : 'Lịch hẹn đang vượt giới hạn của nền tảng đã chọn.';
+            markScheduleCardInvalid(card, warningText);
+        } else {
+            markScheduleCardValid(card);
+        }
+    }
+
+    function setCardBorderState(card, color) {
+        if (!card) return;
+        card.style.borderColor = color;
     }
 
     function updateMetaTargetVisibility() {
@@ -596,6 +883,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     .join('/');
                 metaLabel.textContent = `Meta (${targets || 'chưa chọn'})`;
             }
+            refreshScheduleCardState(card);
         });
     }
 
@@ -606,6 +894,21 @@ document.addEventListener('DOMContentLoaded', () => {
             applyProfileSettingsToControls(await res.json());
         } catch (e) {
             console.error('Lỗi tải cấu hình nền tảng theo profile:', e);
+        }
+    }
+
+    async function loadSchedulePolicy() {
+        try {
+            const res = await fetch('/api/schedule-policy');
+            if (!res.ok) throw new Error('Không tải được giới hạn hẹn lịch.');
+            const data = await res.json();
+            if (data.success && data.policy) {
+                schedulePolicy = { ...DEFAULT_SCHEDULE_POLICY, ...data.policy };
+            }
+        } catch (e) {
+            console.warn('Không tải được schedule policy từ server, dùng cấu hình dự phòng.', e);
+        } finally {
+            refreshSchedulePolicySummary();
         }
     }
 
@@ -762,6 +1065,7 @@ Kịch bản video:
 
     loadPromptForProfile();
     loadProfilePlatformSettings();
+    loadSchedulePolicy();
 
     const telegramEnabled = document.getElementById('telegram-enabled');
     const telegramBotToken = document.getElementById('telegram-bot-token');
@@ -909,10 +1213,20 @@ Kịch bản video:
     // Elements
     const btnScan = document.getElementById('btn-scan');
     const btnAiGen = document.getElementById('btn-ai-gen');
+    const btnStopAiGen = document.getElementById('btn-stop-ai-gen');
+    const btnStopBatch = document.getElementById('btn-stop-batch');
+    const btnStartBatch = document.getElementById('btn-start-batch');
     const videoList = document.getElementById('video-list');
     const videoCount = document.getElementById('video-count');
+    const stopAiGenIdleHtml = btnStopAiGen ? btnStopAiGen.innerHTML : '';
+    const stopAiGenStoppingHtml = '<span class="spinner"></span> Đang dừng...';
+    const stopBatchIdleHtml = btnStopBatch ? btnStopBatch.innerHTML : '';
+    const stopBatchStoppingHtml = '<span class="spinner"></span> Đang dừng...';
+    const startBatchIdleHtml = btnStartBatch ? btnStartBatch.innerHTML : '';
 
     let videos = [];
+    let stopRequested = false;
+    let currentProcessMode = 'idle';
 
     function setScanButtonState(label, disabled = false, spinning = false) {
         const icon = btnScan.querySelector('.scan-button-icon');
@@ -924,6 +1238,67 @@ Kịch bản video:
         }
         btnScan.disabled = disabled;
     }
+
+    function updateStopButtons() {
+        if (btnStopAiGen) {
+            btnStopAiGen.disabled = currentProcessMode !== 'ai';
+        }
+        if (btnStopBatch) {
+            btnStopBatch.disabled = currentProcessMode !== 'batch';
+        }
+    }
+
+    function setProcessMode(mode) {
+        currentProcessMode = mode;
+        updateStopButtons();
+    }
+
+    function requestLocalStop() {
+        stopRequested = true;
+        if (currentProcessMode === 'idle') {
+            currentProcessMode = 'ai';
+        }
+        updateStopButtons();
+    }
+
+    async function requestRemoteStopIfNeeded() {
+        try {
+            const response = await fetch('/api/stop-batch', { method: 'POST' });
+            return await response.json();
+        } catch (e) {
+            console.warn('Không dừng được batch từ server:', e);
+            return null;
+        }
+    }
+
+    function resetStopState() {
+        stopRequested = false;
+        currentProcessMode = 'idle';
+        updateStopButtons();
+    }
+
+    function resetStopAiGenLabel() {
+        if (btnStopAiGen) {
+            btnStopAiGen.innerHTML = stopAiGenIdleHtml;
+        }
+    }
+
+    function resetStopBatchLabel() {
+        if (btnStopBatch) {
+            btnStopBatch.innerHTML = stopBatchIdleHtml;
+        }
+    }
+
+    function resetBatchUi() {
+        if (btnStartBatch) {
+            btnStartBatch.disabled = false;
+            btnStartBatch.innerHTML = startBatchIdleHtml;
+        }
+        resetStopBatchLabel();
+        resetStopState();
+    }
+
+    resetStopState();
 
     btnScan.addEventListener('click', async () => {
         try {
@@ -989,8 +1364,11 @@ Kịch bản video:
     }
 
     btnAiGen.addEventListener('click', async () => {
+        stopRequested = false;
+        setProcessMode('ai');
         if (videos.length === 0) {
             await showCustomAlert("Thông báo", "Vui lòng quét video trước!");
+            resetStopState();
             return;
         }
         
@@ -1009,6 +1387,7 @@ Kịch bản video:
         
         if (activeCount === 0) {
             await showCustomAlert("Thông báo", "Vui lòng chọn ít nhất 1 video để tạo nội dung!");
+            resetStopState();
             return;
         }
 
@@ -1024,6 +1403,7 @@ Kịch bản video:
         const promptTemplate = document.getElementById('ai-prompt').value;
         const btnText = btnAiGen.innerHTML;
         btnAiGen.disabled = true;
+        if (btnStopAiGen) btnStopAiGen.disabled = false;
 
         let successCount = 0;
         let processedCount = 0;
@@ -1031,6 +1411,7 @@ Kịch bản video:
         const maxConsecutiveFailures = 5;
 
         for (let i = 0; i < videos.length; i++) {
+            if (stopRequested) break;
             const card = document.getElementById(`video-card-${i}`);
             const isChecked = card ? card.querySelector('.video-select-checkbox').checked : true;
             if (!isChecked) continue;
@@ -1038,7 +1419,7 @@ Kịch bản video:
             // Auto-skip filled cards if requested
             if (skipExisting && isCardGenerated(card)) {
                 console.log(`Bỏ qua video đã có sẵn nội dung: ${videos[i].filename}`);
-                if (card) card.style.borderColor = "var(--success)";
+                setCardBorderState(card, "var(--success)");
                 successCount++;
                 continue;
             }
@@ -1049,6 +1430,7 @@ Kịch bản video:
             if (processedCount > 1) {
                 btnAiGen.textContent = `⏳ Giãn cách chống nghẽn API (${processedCount - 1}/${activeCount})...`;
                 await new Promise(resolve => setTimeout(resolve, 5000));
+                if (stopRequested) break;
             }
 
             let attempt = 0;
@@ -1056,9 +1438,10 @@ Kịch bản video:
             let success = false;
 
             while (attempt < maxAttempts && !success) {
+                if (stopRequested) break;
                 attempt++;
                 btnAiGen.textContent = `⏳ Đang gọi AI (${processedCount}/${activeCount}) - Thử lần ${attempt}...`;
-                if (card) card.style.borderColor = "var(--primary)";
+                setCardBorderState(card, "var(--warning)");
 
                 try {
                     const controller = new AbortController();
@@ -1073,6 +1456,10 @@ Kịch bản video:
                     clearTimeout(timeoutId);
                     
                     const data = await res.json();
+                    if (res.status === 499 || data.stopped) {
+                        stopRequested = true;
+                        break;
+                    }
                     
                     if (data.success && data.results.length > 0) {
                         const resData = data.results[0];
@@ -1084,8 +1471,8 @@ Kịch bản video:
                             card.querySelector('.ig-desc').value = resData.instagram?.description || '';
                             card.querySelector('.x-desc').value = resData.x?.description || '';
                             card.querySelector('.th-desc').value = resData.threads?.description || '';
-                            card.style.borderColor = "var(--success)";
                         }
+                        setCardBorderState(card, "var(--success)");
                         successCount++;
                         success = true;
                         consecutiveFailures = 0; // Reset consecutive failures count
@@ -1097,14 +1484,17 @@ Kịch bản video:
                     if (attempt < maxAttempts) {
                         btnAiGen.textContent = `⏳ Treo/Lỗi API. Tự động thử lại sau 10 giây...`;
                         await new Promise(resolve => setTimeout(resolve, 10000));
+                        if (stopRequested) break;
                     } else {
                         // All attempts for this video failed
-                        if (card) card.style.borderColor = "red";
+                        setCardBorderState(card, "red");
                         consecutiveFailures++;
 
                         if (consecutiveFailures >= maxConsecutiveFailures) {
                             btnAiGen.innerHTML = btnText;
                             btnAiGen.disabled = false;
+                            resetStopAiGenLabel();
+                            resetStopState();
                             await showCustomAlert("Lỗi Nghiêm Trọng", `Đã xảy ra lỗi liên tiếp ${maxConsecutiveFailures} video.\n\nTiến trình bị tạm dừng để kiểm tra mạng/API key.`);
                             return;
                         }
@@ -1112,17 +1502,54 @@ Kịch bản video:
                         // Cooling period to let API recover, then proceed to next video automatically (unattended recovery)
                         btnAiGen.textContent = `⚠️ Lỗi video. Tự động chuyển video tiếp theo sau 30 giây...`;
                         await new Promise(resolve => setTimeout(resolve, 30000));
+                        if (stopRequested) break;
                     }
                 }
             }
+
+            if (stopRequested) break;
+        }
+
+        if (stopRequested) {
+            btnAiGen.innerHTML = btnText;
+            btnAiGen.disabled = false;
+            resetStopAiGenLabel();
+            resetStopState();
+            await showCustomAlert("Đã dừng", "Tiến trình tạo nội dung bằng AI đã được dừng.");
+            return;
         }
 
         btnAiGen.textContent = `✅ Hoàn tất AI (${successCount}/${activeCount})`;
         setTimeout(() => {
             btnAiGen.innerHTML = btnText;
             btnAiGen.disabled = false;
+            resetStopAiGenLabel();
+            resetStopState();
         }, 3000);
     });
+
+    if (btnStopAiGen) {
+        btnStopAiGen.addEventListener('click', async () => {
+            requestLocalStop();
+            btnStopAiGen.innerHTML = stopAiGenStoppingHtml;
+            await requestRemoteStopIfNeeded();
+            btnStopAiGen.disabled = true;
+        });
+    }
+
+    if (btnStopBatch) {
+        btnStopBatch.addEventListener('click', async () => {
+            requestLocalStop();
+            setProcessMode('batch');
+            btnStopBatch.innerHTML = stopBatchStoppingHtml;
+            const stopData = await requestRemoteStopIfNeeded();
+            if (stopData?.status === 'stopped') {
+                resetBatchUi();
+                return;
+            }
+            btnStopBatch.disabled = true;
+        });
+    }
 
     function renderVideos() {
         videoList.innerHTML = '';
@@ -1139,6 +1566,10 @@ Kịch bản video:
                     <div class="schedule-time">
                         <input type="datetime-local" class="time-input" data-index="${index}">
                     </div>
+                </div>
+                <div class="schedule-warning" hidden>
+                    <span class="schedule-warning-icon">⚠</span>
+                    <span class="schedule-warning-text"></span>
                 </div>
                 <div class="card-body">
                     <div class="form-group">
@@ -1181,9 +1612,15 @@ Kịch bản video:
                 </div>
             `;
             videoList.appendChild(card);
-            enhanceDateTimeInput(card.querySelector('.time-input'));
+            const timeInput = card.querySelector('.time-input');
+            enhanceDateTimeInput(timeInput);
+            timeInput.addEventListener('change', () => refreshScheduleCardState(card));
+            card.querySelectorAll('.platforms-group input[type="checkbox"]').forEach(checkbox => {
+                checkbox.addEventListener('change', () => refreshScheduleCardState(card));
+            });
         });
         applyProfileSettingsToVideoCards();
+        document.querySelectorAll('.video-card').forEach(refreshScheduleCardState);
     }
 
     function applySchedule() {
@@ -1253,6 +1690,9 @@ Kịch bản video:
             body: JSON.stringify({ videos: [video], prompt: promptTemplate })
         });
         const data = await res.json();
+        if (res.status === 499 || data.stopped) {
+            throw new Error('STOPPED');
+        }
         if (!data.success || !data.results || data.results.length === 0) {
             throw new Error(data.error || 'AI không trả về nội dung hợp lệ.');
         }
@@ -1261,9 +1701,10 @@ Kịch bản video:
 
     async function waitForBatchReset(btnStart, oldText) {
         btnStart.disabled = true;
+        const pollIntervalMs = 3000;
 
         while (true) {
-            await new Promise(resolve => setTimeout(resolve, 5000));
+            await new Promise(resolve => setTimeout(resolve, pollIntervalMs));
 
             try {
                 const statusRes = await fetch('/api/batch-status');
@@ -1272,16 +1713,27 @@ Kịch bản video:
 
                 if (status === 'running') {
                     btnStart.innerHTML = '<span class="spinner"></span> Đang chạy chuỗi hẹn lịch...';
+                    setProcessMode('batch');
+                    continue;
+                }
+
+                if (status === 'stopping') {
+                    btnStart.innerHTML = '<span class="spinner"></span> Đang dừng, chờ queue hiện tại hoàn tất...';
+                    setProcessMode('batch');
                     continue;
                 }
 
                 btnStart.disabled = false;
                 btnStart.innerHTML = oldText;
+                resetStopBatchLabel();
+                resetStopState();
 
                 if (status === 'completed') {
                     await showCustomAlert("Hoàn tất", "Chuỗi hẹn lịch đã hoàn tất. Hệ thống đã trở về trạng thái ban đầu.");
                 } else if (status === 'failed') {
                     await showCustomAlert("Có lỗi", statusData.message || "Chuỗi hẹn lịch bị lỗi. Nút đã được reset để bạn có thể chạy lại.");
+                } else if (status === 'stopped') {
+                    await showCustomAlert("Đã dừng", statusData.message || "Chuỗi hẹn lịch đã được dừng.");
                 }
                 return;
             } catch (e) {
@@ -1294,9 +1746,12 @@ Kịch bản video:
     document.getElementById('btn-start-batch').addEventListener('click', async (event) => {
         event.preventDefault();
         event.stopImmediatePropagation();
+        stopRequested = false;
+        setProcessMode('batch');
 
         if (videos.length === 0) {
             await showCustomAlert("Thông báo", "Vui lòng quét video trước!");
+            resetStopState();
             return;
         }
 
@@ -1308,12 +1763,42 @@ Kịch bản video:
         }
         if (activeCount === 0) {
             await showCustomAlert("Thông báo", "Vui lòng chọn ít nhất 1 video để tiến hành lên lịch!");
+            resetStopState();
             return;
         }
 
         const profileSelect = document.getElementById('profile-select');
         const selectedProfile = profileSelect.value;
         const selectedProfileText = profileSelect.options[profileSelect.selectedIndex].text;
+
+        const scheduleErrors = [];
+        for (let i = 0; i < videos.length; i++) {
+            const card = document.getElementById(`video-card-${i}`);
+            const isChecked = card ? card.querySelector('.video-select-checkbox').checked : true;
+            if (!isChecked || !card) continue;
+
+            refreshScheduleCardState(card);
+            if (!card.classList.contains('schedule-invalid')) continue;
+
+            const timeVal = card.querySelector('.time-input').value;
+            const platforms = getCheckedPlatformsForAuto(card);
+            const violations = getScheduleViolations(timeVal, platforms);
+            if (violations.length > 0) {
+                const detailLines = violations
+                    .map(item => `- ${item.label}: ${item.message}`)
+                    .join('\n');
+                scheduleErrors.push(`Video "${videos[i].filename}"\n${detailLines}`);
+            }
+        }
+
+        if (scheduleErrors.length > 0) {
+            await showCustomAlert(
+                'Lỗi thời gian hẹn lịch',
+                `Có video đang vượt giới hạn của nền tảng đã chọn:\n\n${scheduleErrors.join('\n\n')}`
+            );
+            resetStopState();
+            return;
+        }
 
         const warning = [
             `Nút này sẽ bắt đầu quy trình tự động trên Profile: [${selectedProfileText}]`,
@@ -1326,7 +1811,10 @@ Kịch bản video:
         ].join("\n");
         
         const confirmed = await showCustomConfirm("Xác nhận chạy tự động", warning);
-        if (!confirmed) return;
+        if (!confirmed) {
+            resetStopState();
+            return;
+        }
 
         const btnStart = document.getElementById('btn-start-batch');
         const oldText = btnStart.innerHTML;
@@ -1354,6 +1842,7 @@ Kịch bản video:
                     await showCustomAlert("Lỗi thời gian", `Lỗi ở video "${videos[i].filename}":\nThời gian hẹn lịch phải sau ít nhất 1 tiếng kể từ hiện tại.`);
                     btnStart.disabled = false;
                     btnStart.innerHTML = oldText;
+                    resetStopState();
                     return;
                 }
 
@@ -1406,19 +1895,26 @@ Kịch bản video:
             });
             const data = await res.json();
             if (data.success) {
-                await showCustomAlert("Khởi chạy thành công", "Tiến trình đã khởi chạy trên Terminal. Server sẽ tự viết mô tả còn thiếu rồi tự chạy batch.");
                 btnStart.innerHTML = '<span class="spinner"></span> Đang chạy chuỗi hẹn lịch...';
                 await waitForBatchReset(btnStart, oldText);
+            } else if (data.stopped) {
+                resetBatchUi();
+                await showCustomAlert("Đã dừng", data.error || "Tiến trình đã được dừng trước khi bắt đầu.");
             } else {
-                await showCustomAlert("Lỗi", "Lỗi: " + data.error);
+                const details = Array.isArray(data.details) && data.details.length
+                    ? `\n\n${data.details.join('\n\n')}`
+                    : '';
+                await showCustomAlert("Lỗi", "Lỗi: " + (data.error || 'Không thể khởi chạy batch') + details);
                 btnStart.disabled = false;
                 btnStart.innerHTML = oldText;
+                resetStopState();
             }
         } catch (e) {
             console.error(e);
             await showCustomAlert("Lỗi Hệ Thống", "Lỗi trong quá trình tự động viết mô tả hoặc gửi batch: " + e.message);
             btnStart.disabled = false;
             btnStart.innerHTML = oldText;
+            resetStopState();
         }
     }, true);
 

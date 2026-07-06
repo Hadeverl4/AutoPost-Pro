@@ -6,6 +6,26 @@ from google.genai import types
 from core.ai_settings import load_ai_settings
 from core.models import VideoData, SocialContent
 from core.terminal_logger import log_line, timer_elapsed, timer_start
+from core.batch_control import BatchStoppedError, is_stop_requested
+
+
+def _raise_if_stopped():
+    if is_stop_requested():
+        raise BatchStoppedError("Tiến trình đã được dừng theo yêu cầu.")
+
+
+def _wait_for_future_or_stop(future, timeout_seconds: float):
+    start = time.time()
+    while True:
+        _raise_if_stopped()
+        elapsed = time.time() - start
+        remaining = timeout_seconds - elapsed
+        if remaining <= 0:
+            raise concurrent.futures.TimeoutError()
+        try:
+            return future.result(timeout=min(0.5, remaining))
+        except concurrent.futures.TimeoutError:
+            continue
 
 def generate_content_sync(video: VideoData, prompt_template: str) -> SocialContent:
     ai_settings = load_ai_settings()
@@ -35,7 +55,7 @@ def generate_content_sync(video: VideoData, prompt_template: str) -> SocialConte
             )
         )
         try:
-            response = future.result(timeout=40.0)
+            response = _wait_for_future_or_stop(future, 40.0)
             text = response.text.strip()
             if text.startswith("```json"):
                 text = text[7:]
@@ -47,6 +67,10 @@ def generate_content_sync(video: VideoData, prompt_template: str) -> SocialConte
             result = SocialContent(**json.loads(text.strip()))
             log_line("DONE", "AI", f"Tạo nội dung thành công ở lần thử {attempt + 1}: {video.filename}", timer_elapsed(total_timer))
             return result
+        except BatchStoppedError:
+            future.cancel()
+            log_line("STOP", "AI", f"Đã dừng trong lúc chờ Gemini: {video.filename}", timer_elapsed(attempt_timer))
+            raise
         except concurrent.futures.TimeoutError:
             future.cancel()
             error_message = "Gemini timeout sau 40 giây"
@@ -55,7 +79,10 @@ def generate_content_sync(video: VideoData, prompt_template: str) -> SocialConte
                 log_line("ERROR", "AI", f"Tạo nội dung thất bại sau {max_retries} lần thử: {video.filename}", timer_elapsed(total_timer))
                 raise Exception(f"API AI (Gemini) bị treo sau {max_retries} lần thử timeout!")
             log_line("WAIT", "AI", f"Nghỉ {int(backoff_delay)} giây trước khi thử lại.")
-            time.sleep(backoff_delay)
+            sleep_started = time.time()
+            while time.time() - sleep_started < backoff_delay:
+                _raise_if_stopped()
+                time.sleep(0.5)
             backoff_delay *= 2.0
         except Exception as e:
             log_line("WARN", "AI", f"Lần thử {attempt + 1} thất bại: {e}", timer_elapsed(attempt_timer))
@@ -63,7 +90,10 @@ def generate_content_sync(video: VideoData, prompt_template: str) -> SocialConte
                 log_line("ERROR", "AI", f"Tạo nội dung thất bại sau {max_retries} lần thử: {video.filename}", timer_elapsed(total_timer))
                 raise Exception(f"API AI (Gemini) bị treo hoặc lỗi liên tục sau {max_retries} lần thử! Chi tiết: {e}")
             log_line("WAIT", "AI", f"Nghỉ {int(backoff_delay)} giây trước khi thử lại.")
-            time.sleep(backoff_delay)
+            sleep_started = time.time()
+            while time.time() - sleep_started < backoff_delay:
+                _raise_if_stopped()
+                time.sleep(0.5)
             backoff_delay *= 2.0
         finally:
             executor.shutdown(wait=False, cancel_futures=True)
