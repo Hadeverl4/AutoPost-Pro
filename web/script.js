@@ -663,11 +663,11 @@ document.addEventListener('DOMContentLoaded', () => {
         meta_targets: ['facebook', 'instagram']
     };
     const DEFAULT_SCHEDULE_POLICY = {
-        youtube: { kind: 'until', until: '2028-06-30T23:59:00', label: '30/06/2028' },
-        tiktok: { kind: 'until', until: '2026-07-11T00:00:00', label: '11/07/2026 00:00' },
+        youtube: { kind: 'months_end', value: 24, label: 'End of month, 24 months from now' },
+        tiktok: { kind: 'days', value: 30, label: '30 days from now' },
         meta: { kind: 'days', value: 28, label: '28 days from now' },
         x: { kind: 'months', value: 18, label: '18 months from now' },
-        threads: { kind: 'until', until: '2026-08-25T23:59:00', label: '25/08/2026' }
+        threads: { kind: 'days', value: 75, label: '75 days from now' }
     };
     let schedulePolicy = { ...DEFAULT_SCHEDULE_POLICY };
 
@@ -686,6 +686,18 @@ document.addEventListener('DOMContentLoaded', () => {
         const daysInTargetMonth = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
         date.setDate(Math.min(baseDate.getDate(), daysInTargetMonth));
         return date;
+    }
+
+    function endOfMonth(baseDate) {
+        return new Date(
+            baseDate.getFullYear(),
+            baseDate.getMonth() + 1,
+            0,
+            23,
+            59,
+            0,
+            0
+        );
     }
 
     function formatDateTimeForDisplay(date) {
@@ -714,6 +726,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         if (policy.kind === 'months' && Number.isFinite(Number(policy.value))) {
             return addMonths(now, Number(policy.value));
+        }
+        if (policy.kind === 'months_end' && Number.isFinite(Number(policy.value))) {
+            return endOfMonth(addMonths(now, Number(policy.value)));
         }
         return null;
     }

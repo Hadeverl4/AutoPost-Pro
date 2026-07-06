@@ -5,14 +5,14 @@ from typing import Dict, Iterable, List, Optional
 
 SCHEDULE_POLICY = {
     "youtube": {
-        "kind": "until",
-        "until": "2028-06-30T23:59:00",
-        "label": "30/06/2028",
+        "kind": "months_end",
+        "value": 24,
+        "label": "End of month, 24 months from now",
     },
     "tiktok": {
-        "kind": "until",
-        "until": "2026-07-11T00:00:00",
-        "label": "11/07/2026 00:00",
+        "kind": "days",
+        "value": 30,
+        "label": "30 days from now",
     },
     "meta": {
         "kind": "days",
@@ -25,9 +25,9 @@ SCHEDULE_POLICY = {
         "label": "18 months from now",
     },
     "threads": {
-        "kind": "until",
-        "until": "2026-08-25T23:59:00",
-        "label": "25/08/2026",
+        "kind": "days",
+        "value": 75,
+        "label": "75 days from now",
     },
 }
 
@@ -49,6 +49,11 @@ def add_months(base: datetime, months: int) -> datetime:
     return base.replace(year=year, month=month, day=day)
 
 
+def end_of_month(base: datetime) -> datetime:
+    last_day = calendar.monthrange(base.year, base.month)[1]
+    return base.replace(day=last_day, hour=23, minute=59, second=0, microsecond=0)
+
+
 def parse_schedule_time(schedule_time: str) -> datetime:
     return datetime.strptime(schedule_time.replace("T", " "), "%Y-%m-%d %H:%M")
 
@@ -66,6 +71,8 @@ def get_platform_deadline(platform: str, now: Optional[datetime] = None) -> Opti
         return now + timedelta(days=int(policy["value"]))
     if kind == "months":
         return add_months(now, int(policy["value"]))
+    if kind == "months_end":
+        return end_of_month(add_months(now, int(policy["value"])))
     return None
 
 
