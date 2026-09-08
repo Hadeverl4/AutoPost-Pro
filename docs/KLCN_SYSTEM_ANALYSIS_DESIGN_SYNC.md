@@ -1,0 +1,544 @@
+# AutoPost Pro KLCN166 - System Analysis & Design Sync
+
+> Baseline dong bo: branch `klcn-refactor` sau commit `7d35bda`.
+>
+> Tai lieu nay duoc tao tu code hien co trong repository va cac quyet dinh kien truc da duoc freeze cho KLCN. File Word master `AutoPost_Pro_System_Analysis_Design_Spec_v1.2_GVHD.docx` hien khong nam trong workspace, vi vay tai lieu nay la ban dong bo ky thuat de sau do merge vao ban Word chinh thuc, khong thay the ban Word da duoc GVHD phe duyet.
+
+## 1. De tai va muc tieu he thong
+
+**CNTT-KLCN166 - Ung dung AI tao sinh ho tro viet mo ta san pham va noi dung marketing tu dong.**
+
+Muc tieu ky thuat cua AutoPost Pro la chuyen prototype tu mo hinh thao tac truc tiep tren Excel + browser automation thanh mot he thong co du lieu nghiep vu, phan quyen, theo doi AI, lap lich, queue/worker va publishing state ro rang.
+
+Excel chi con la **nguon import**, khong con la runtime database.
+
+## 2. Van de cua prototype cu
+
+Prototype hien tai co uu diem la da co luong AI va Playwright da nen tang, nhung ton tai cac diem yeu kien truc:
+
+1. Du lieu nghiep vu chu yeu den tu file Excel, khong co persistence domain ro rang.
+2. Khong co User/Auth/RBAC nen moi thao tac cua dashboard deu co quyen nhu nhau.
+3. Noi dung AI, version noi dung, schedule va ket qua publishing chua co lifecycle persistent day du.
+4. Publishing engine gan chat voi browser automation; chua co Gateway/Adapter abstraction.
+5. Retry/crash recovery/idempotency chua duoc quan ly boi persistent task state.
+6. Kho danh gia latency, failure rate, token usage va cost AI mot cach co he thong.
+7. Browser profile/session cu co the mat hieu luc khi thay doi Windows/browser environment.
+
+## 3. Kien truc muc tieu
+
+```mermaid
+flowchart LR
+    UI[Dashboard / Desktop UI] --> API[FastAPI Application]
+    API --> AUTH[Auth + RBAC]
+    API --> DOMAIN[Product / Media / Content Services]
+    API --> AI[AI Service]
+    API --> SCHED[Scheduler]
+    API --> DB[(PostgreSQL)]
+    AI --> DB
+    SCHED --> DB
+    SCHED --> QUEUE[Redis / Celery Queue]
+    QUEUE --> WORKER[Worker]
+    WORKER --> GATEWAY[Publishing Gateway]
+    GATEWAY --> OFFICIAL[Official API Adapter]
+    GATEWAY --> ASSISTED[Assisted Adapter]
+    GATEWAY --> BROWSER[Browser Automation Adapter]
+    OFFICIAL --> PLATFORM[Social Platforms]
+    ASSISTED --> PLATFORM
+    BROWSER --> PLATFORM
+    WORKER --> DB
+```
+
+### 3.1 Thanh phan va trach nhiem
+
+- **FastAPI Application**: API boundary, validation, dependency injection, RBAC enforcement.
+- **PostgreSQL**: runtime source of truth cho users, products, content, AI requests, schedules, tasks va results.
+- **Auth/RBAC**: signed session cookie, Argon2 password hash, role/permission enforcement.
+- **Product/Media/Content domain**: mo hinh hoa du lieu dau vao va lifecycle noi dung.
+- **AI Service**: tao noi dung tu Product/Media, ghi AIRequest va GeneratedContent.
+- **Scheduler**: chuyen content da approved thanh task can xu ly vao thoi diem phu hop.
+- **Redis/Celery**: queue tach API request khoi long-running publishing work.
+- **Worker**: nhan PublishTask, retry, crash recovery, cap nhat attempt/result.
+- **Publishing Gateway**: interface chung de lua chon mode phu hop theo platform/account.
+- **Adapters**: Official API / Assisted / Browser Automation.
+
+## 4. Pham vi da trien khai
+
+### 4.1 PostgreSQL persistence foundation - DA CO BASELINE
+
+Initial Alembic revision:
+
+`a488ab672eba_initial_klcn_schema.py`
+
+Schema baseline gom 16 bang:
+
+- RBAC: `users`, `roles`, `permissions`, `role_permissions`
+- Product/Content: `products`, `media_assets`, `content_items`, `content_versions`
+- AI tracking: `ai_requests`, `generated_contents`
+- Publishing: `platform_accounts`, `schedules`, `publish_tasks`, `publish_attempts`, `publish_results`
+- Audit: `activity_logs`
+
+### 4.2 Auth/RBAC - DA CO BASELINE
+
+Authentication:
+
+- signed session cookie
+- Argon2 password hash
+- login/logout
+- change password
+- bootstrap admin
+- user enable/disable
+- role assignment
+
+Roles:
+
+| Role | Quyen chinh |
+|---|---|
+| `ADMIN` | Tat ca permission |
+| `EDITOR` | Doc/sua/duyet content, AI generation, doc publish/report |
+| `PUBLISHER` | Doc content, doc/chay publishing, quan ly platform account |
+| `VIEWER` | Chi doc content, publishing status va report |
+
+Permission baseline:
+
+- `content.read`
+- `content.write`
+- `content.approve`
+- `ai.generate`
+- `publish.read`
+- `publish.execute`
+- `platform.manage`
+- `settings.manage`
+- `users.manage`
+- `reports.read`
+
+### 4.3 Compatibility mode - DA CO
+
+Khi PostgreSQL chua duoc provision va `AUTH_ENFORCE=false`, prototype cu van khoi dong ma khong bi block boi database connection.
+
+Runtime cung da co single-instance guard cho localhost port 8000:
+
+- Neu AutoPost Pro da chay: mo lai dashboard hien co.
+- Neu port 8000 bi app khac chiem: bao loi ro rang.
+- Browser chi mo khi server thuc su ready.
+
+## 5. Mo hinh du lieu nghiep vu
+
+```mermaid
+erDiagram
+    ROLE ||--o{ USER : assigned
+    USER ||--o{ PRODUCT : creates
+    PRODUCT ||--o{ MEDIA_ASSET : owns
+    PRODUCT ||--o{ CONTENT_ITEM : generates
+    CONTENT_ITEM ||--o{ CONTENT_VERSION : versions
+    CONTENT_ITEM ||--o{ AI_REQUEST : requests
+    AI_REQUEST ||--o{ GENERATED_CONTENT : returns
+    CONTENT_ITEM ||--o{ SCHEDULE : scheduled
+    USER ||--o{ PLATFORM_ACCOUNT : owns
+    CONTENT_ITEM ||--o{ PUBLISH_TASK : publishes
+    PLATFORM_ACCOUNT ||--o{ PUBLISH_TASK : target
+    SCHEDULE ||--o{ PUBLISH_TASK : creates
+    PUBLISH_TASK ||--o{ PUBLISH_ATTEMPT : attempts
+    PUBLISH_TASK ||--o| PUBLISH_RESULT : result
+```
+
+### 5.1 Product
+
+`Product` la aggregate goc cho san pham/doi tuong marketing:
+
+- `id`
+- `sku` unique neu co
+- `name`
+- `description`
+- `source_data` JSON de giu du lieu import chua duoc map het
+- `created_by_user_id`
+
+### 5.2 MediaAsset
+
+Media tach khoi Product de co the quan ly nhieu image/video/file:
+
+- `product_id`
+- `kind`
+- `file_path`
+- `source_url`
+- `mime_type`
+- `sha256`
+- `asset_metadata`
+
+`sha256` dung cho dedup/identity o lop file; unique policy se duoc quyet dinh khi trien khai import service.
+
+### 5.3 ContentItem
+
+`ContentItem` la logical content entity cua Product:
+
+- `title`
+- `source_text`
+- `status`
+- `approved_by_user_id`
+- `approved_at`
+
+No lien ket voi AI requests, versions, schedules va publish tasks.
+
+### 5.4 ContentVersion
+
+Khong ghi de noi dung cu. Moi lan sua/generate tao version:
+
+- `(content_item_id, version_number)` unique
+- `body` JSON
+- `prompt_snapshot`
+- `model_name`
+- `is_current`
+- `created_by_user_id`
+
+Muc tieu: audit, rollback, so sanh AI/manual edit va ho tro hoi dong danh gia tinh truy vet.
+
+## 6. Content state machine
+
+Code baseline hien khai bao cac state:
+
+```text
+DRAFT
+  -> GENERATED
+  -> VALIDATED
+  -> NEEDS_REVIEW
+  -> APPROVED
+  -> SCHEDULED
+  -> PUBLISHED
+```
+
+```mermaid
+stateDiagram-v2
+    [*] --> DRAFT
+    DRAFT --> GENERATED: AI generation
+    GENERATED --> VALIDATED: schema/business validation pass
+    GENERATED --> NEEDS_REVIEW: validation uncertain/manual review
+    VALIDATED --> NEEDS_REVIEW: policy requires human review
+    VALIDATED --> APPROVED: approved path
+    NEEDS_REVIEW --> APPROVED: editor approves
+    APPROVED --> SCHEDULED: create schedule
+    SCHEDULED --> PUBLISHED: publish result verified
+```
+
+**Luu y:** Code hien tai moi co enum/state field; transition service va invariant enforcement chua duoc trien khai day du. Day la phan se lam trong Product/Content milestone.
+
+## 7. PublishTask state machine
+
+Code baseline hien co:
+
+```text
+PENDING
+PROCESSING
+RETRYING
+PUBLISHED
+FAILED
+AUTH_REQUIRED
+USER_ACTION_REQUIRED
+```
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING
+    PENDING --> PROCESSING: worker lock
+    PROCESSING --> PUBLISHED: verified success
+    PROCESSING --> RETRYING: transient failure
+    RETRYING --> PROCESSING: retry due
+    PROCESSING --> AUTH_REQUIRED: credential/session invalid
+    PROCESSING --> USER_ACTION_REQUIRED: CAPTCHA/2FA/manual action
+    PROCESSING --> FAILED: terminal failure/max attempts
+```
+
+`AUTH_REQUIRED` va `USER_ACTION_REQUIRED` la intentional terminal/wait states cho cac truong hop can nguoi dung. He thong khong bypass CAPTCHA/2FA.
+
+### Idempotency/crash recovery foundation
+
+`publish_tasks` da co:
+
+- unique `idempotency_key`
+- `attempt_count`
+- `max_attempts`
+- `next_attempt_at`
+- `locked_at`
+- `locked_by`
+- `last_error`
+
+Nhung worker locking/retry policy chua duoc trien khai; hien day la persistence foundation.
+
+## 8. Luong nghiep vu chinh
+
+### 8.1 Import va tao noi dung
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant UI
+    participant API
+    participant Import as Excel Import Service
+    participant DB as PostgreSQL
+    participant AI
+
+    User->>UI: Import Excel
+    UI->>API: upload/import request
+    API->>Import: validate + normalize rows
+    Import->>DB: upsert Product / MediaAsset
+    User->>UI: Generate content
+    UI->>API: generate(Product)
+    API->>DB: create AIRequest
+    API->>AI: structured generation
+    AI-->>API: generated payload
+    API->>DB: GeneratedContent + ContentVersion
+    API->>DB: ContentItem status update
+    API-->>UI: generated content
+```
+
+### 8.2 Review, schedule va publish
+
+```mermaid
+sequenceDiagram
+    actor Editor
+    participant UI
+    participant API
+    participant DB as PostgreSQL
+    participant Scheduler
+    participant Queue
+    participant Worker
+    participant Gateway
+
+    Editor->>UI: Review / Approve
+    UI->>API: approve content
+    API->>DB: APPROVED + audit
+    Editor->>UI: Schedule
+    UI->>API: create schedule
+    API->>DB: Schedule + SCHEDULED
+    Scheduler->>DB: find due schedules
+    Scheduler->>DB: create idempotent PublishTask
+    Scheduler->>Queue: enqueue task id
+    Queue->>Worker: deliver task
+    Worker->>DB: lock PROCESSING
+    Worker->>Gateway: publish
+    Gateway-->>Worker: result
+    Worker->>DB: PublishAttempt + PublishResult
+```
+
+## 9. Excel trong kien truc moi
+
+Excel **khong** con la source of truth runtime.
+
+Luong dung:
+
+```text
+Excel
+  -> validate
+  -> normalize
+  -> deduplicate/upsert
+  -> Product + MediaAsset in PostgreSQL
+```
+
+Sau import, tat ca AI/content/schedule/publishing se doc tu PostgreSQL.
+
+Excel van co gia tri trong de tai vi:
+
+- phu hop input hien tai cua nguoi dung
+- minh hoa migration tu legacy workflow sang persistent domain model
+- co the do import success rate, invalid row rate, duplicate rate
+
+## 10. AI pipeline muc tieu
+
+Prototype hien tai da co Gemini generation nhung chua duoc refactor hoan toan vao persistent domain.
+
+Pipeline muc tieu:
+
+```text
+Product + MediaAsset
+  -> prompt builder
+  -> AIRequest
+  -> Gemini/API call
+  -> GeneratedContent
+  -> validation
+  -> ContentVersion
+  -> ContentItem status
+```
+
+Tracking du kien:
+
+- model
+- prompt hash/text snapshot
+- started/completed time
+- latency
+- attempt count
+- input/output tokens
+- estimated cost
+- error
+
+## 11. Publishing strategy
+
+He thong khong xem Browser Automation la cach duy nhat.
+
+`PublishingMode` baseline:
+
+1. `OFFICIAL_API`
+2. `ASSISTED`
+3. `BROWSER_AUTOMATION`
+
+Gateway se chon adapter theo capability cua platform/account.
+
+### Ly do
+
+- Official API: on dinh, compliance tot nhat khi co san.
+- Assisted: cho phep user tham gia buoc ma API/automation khong an toan.
+- Browser Automation: tan dung engine Playwright hien co cho platform khong co API phu hop.
+
+Cac Playwright engine hien co se duoc **wrap thanh Adapter**, khong rewrite neu khong co ly do ky thuat.
+
+## 12. Security va phan quyen
+
+### Da co
+
+- Argon2 password hash
+- signed session cookie
+- active user check
+- role/permission enforcement
+- admin khong duoc tu disable tai khoan dang login
+- admin khong duoc tu go role ADMIN cua chinh minh
+
+### Can tiep tuc
+
+- audit ActivityLog cho mutation quan trong
+- CSRF strategy neu mo app qua browser/public deployment
+- secure cookie bat buoc khi HTTPS
+- credential/session reference encryption/secret storage
+- rate limit/login hardening neu trien khai network-accessible
+
+## 13. Use case baseline
+
+### ADMIN
+
+- Dang nhap/dang xuat
+- Doi mat khau
+- Quan ly user/role
+- Quan ly Product/Media/Content
+- Cau hinh AI/platform
+- Approve/schedule/publish
+- Xem report/audit
+
+### EDITOR
+
+- Xem Product/Content
+- Tao/sua noi dung
+- Goi AI generation
+- Review/approve
+- Xem publishing/report
+
+### PUBLISHER
+
+- Xem content da san sang
+- Quan ly platform account
+- Tao/chay publishing workflow
+- Theo doi publishing status/report
+
+### VIEWER
+
+- Xem content
+- Xem publishing status
+- Xem report
+
+## 14. Ke hoach trien khai tiep theo
+
+Thu tu freeze:
+
+1. ~~Git checkpoint~~
+2. ~~PostgreSQL/Alembic foundation~~
+3. ~~Auth/RBAC baseline~~
+4. **Product / MediaAsset / ContentItem / ContentVersion CRUD + invariants**
+5. **Excel Import -> PostgreSQL**
+6. AI service refactor tren persistent domain
+7. AI usage tracking
+8. PublishTask service + transition/idempotency
+9. Redis/Celery worker + retry/crash recovery
+10. Publishing Gateway
+11. Wrap Playwright engines thanh Adapter
+12. Dashboard/report
+13. E2E + evaluation
+14. Desktop packaging sau khi core KLCN on dinh
+
+## 15. Milestone tiep theo - Product/Media/Content
+
+### Problem
+
+Prototype doc du lieu truc tiep tu Excel/file va AI request payload, nen khong co domain object de trace lifecycle.
+
+### Weakness cu
+
+- Khong version noi dung co he thong.
+- Khong co owner/audit identity.
+- Khong co state invariant ro rang.
+- AI output kho lien ket voi product goc.
+
+### Thiet ke moi
+
+- Product la entity goc.
+- MediaAsset la child/reference asset.
+- ContentItem la logical content object.
+- ContentVersion la immutable-ish revision history.
+- Mutation API duoc bao ve boi `content.write`.
+- Approval duoc bao ve boi `content.approve`.
+- Delete se uu tien soft lifecycle/guard neu da co downstream publishing dependency; policy cu the se duoc chot trong implementation.
+
+### Ly do chon
+
+Tach logical content khoi version giup:
+
+- audit AI/manual edit
+- rollback
+- human-in-the-loop review
+- experiment/evaluation
+- publishing reproducibility
+
+### Trade-off
+
+- Schema phuc tap hon mot bang content duy nhat.
+- Can transaction de giu `is_current` va `version_number` nhat quan.
+- Can service layer thay vi CRUD truc tiep vao ORM.
+
+## 16. Cau hoi hoi dong co the hoi
+
+### Tai sao khong dung Excel lam database?
+
+Vi Excel phu hop input/import nhung khong dam bao concurrency, relationship, transaction, audit, retry state va query/metrics can cho he thong KLCN.
+
+### Tai sao can ContentVersion?
+
+De truy vet moi lan AI generate/manual edit, rollback, danh gia output AI va dam bao content duoc publish co the xac dinh lai nguon/version.
+
+### Tai sao can queue/worker thay vi FastAPI BackgroundTasks?
+
+Publishing la long-running, co failure/retry va can survive process restart. Persistent queue/worker phu hop hon request-local background execution.
+
+### Tai sao van dung Playwright?
+
+Playwright prototype da co gia tri va mot so platform khong co official API phu hop. Kien truc moi khong loai bo Playwright ma giam coupling bang Publishing Gateway/Adapter.
+
+### Neu gap CAPTCHA/2FA thi sao?
+
+Khong bypass. Task chuyen sang `USER_ACTION_REQUIRED` hoac `AUTH_REQUIRED`, de nguoi dung can thiep va tiep tuc workflow an toan.
+
+### Idempotency giai quyet van de gi?
+
+Khi worker retry hoac crash/restart, cung mot logical publish operation khong duoc tao bai dang trung. `idempotency_key` la identity persistent de chan duplicate task/operation.
+
+### Tai sao chon RBAC 4 role?
+
+Vi no tach ro quan tri, bien tap noi dung, van hanh publishing va chi doc; du de minh hoa least privilege ma khong lam mo hinh qua phuc tap cho pham vi KLCN.
+
+## 17. Tinh trang artifact can bo sung vao ban de cuong/bao cao Word
+
+Khi file Word master duoc dua vao workspace, can dong bo cac muc sau tu tai lieu nay:
+
+1. Architecture diagram.
+2. ERD 16 bang.
+3. Use-case by role.
+4. Content state machine.
+5. PublishTask state machine.
+6. Sequence: Import -> AI -> Review -> Schedule -> Publish.
+7. Security/RBAC design.
+8. Retry/idempotency explanation.
+9. Publishing Gateway + 3 modes.
+10. Implementation status va roadmap.
