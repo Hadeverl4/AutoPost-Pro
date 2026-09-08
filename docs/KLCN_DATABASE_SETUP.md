@@ -10,6 +10,12 @@ Khong commit credential vao Git. Tao `.env` tu `.env.example` va thay user/passw
 
 ```env
 DATABASE_URL=postgresql+psycopg://autopost:CHANGE_ME@127.0.0.1:5432/autopost_pro
+AUTH_ENFORCE=true
+AUTH_SESSION_SECRET=CHANGE_TO_A_LONG_RANDOM_SECRET
+AUTH_COOKIE_SECURE=false
+AUTOPOST_BOOTSTRAP_ADMIN_EMAIL=admin@example.com
+AUTOPOST_BOOTSTRAP_ADMIN_PASSWORD=CHANGE_ME_TO_A_STRONG_PASSWORD
+AUTOPOST_BOOTSTRAP_ADMIN_NAME=Administrator
 GEMINI_API_KEY=
 ```
 
@@ -64,3 +70,31 @@ Schema gom 16 bang:
 - Audit: `activity_logs`
 
 `publish_tasks.idempotency_key` la unique key de tao nen tang chong publish trung khi retry/crash recovery duoc trien khai o milestone tiep theo.
+
+## 7. Auth / RBAC baseline
+
+Auth dung signed session cookie va Argon2 password hash. Khong luu plaintext password vao database.
+
+RBAC seed 4 role:
+
+- `ADMIN`: toan bo quyen.
+- `EDITOR`: doc/sua/duyet content, AI generation, xem publish/report.
+- `PUBLISHER`: doc content, xem/chay publishing, quan ly platform account.
+- `VIEWER`: chi doc content, publish status va report.
+
+Permission codes baseline:
+
+- `content.read`, `content.write`, `content.approve`
+- `ai.generate`
+- `publish.read`, `publish.execute`
+- `platform.manage`
+- `settings.manage`
+- `users.manage`
+- `reports.read`
+
+Lan startup dau tien, neu `AUTOPOST_BOOTSTRAP_ADMIN_EMAIL` va
+`AUTOPOST_BOOTSTRAP_ADMIN_PASSWORD` duoc khai bao, he thong se seed RBAC va tao admin neu email do chua ton tai.
+Khong commit `.env` hoac password bootstrap vao Git.
+
+Trong giai doan may dev chua co PostgreSQL, dat `AUTH_ENFORCE=false` de giu prototype cu chay binh thuong.
+Khi PostgreSQL da duoc provision va migration `upgrade head` thanh cong, chuyen sang `AUTH_ENFORCE=true`.

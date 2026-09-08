@@ -6,10 +6,24 @@ import subprocess
 import logging
 from datetime import datetime
 import uvicorn
-from fastapi import FastAPI, Request, BackgroundTasks
+from fastapi import FastAPI, Request, BackgroundTasks, Depends
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from starlette.middleware.sessions import SessionMiddleware
+from core.auth.bootstrap import initialize_auth
+from core.auth.dependencies import require_permissions_if_enforced
+from core.auth.middleware import AuthEnforcementMiddleware
+from core.auth.permissions import (
+    AI_GENERATE,
+    CONTENT_READ,
+    PLATFORM_MANAGE,
+    PUBLISH_EXECUTE,
+    PUBLISH_READ,
+    SETTINGS_MANAGE,
+)
+from core.auth.router import router as auth_router
+from core.config import Config
 from core.models import (
     GenerateRequest,
     BatchRequest,
@@ -47,7 +61,17 @@ RUNTIME_PARENT_PID = os.getppid()
 RUNTIME_TOKEN = f"{datetime.now().strftime('%m%d-%H%M%S')}-pid{RUNTIME_PID}"
 LAUNCH_MODE = os.environ.get("AUTOPOST_LAUNCH_MODE", "").strip().lower()
 
-app = FastAPI(title="Video Batch Scheduler")
+app = FastAPI(title="AutoPost Pro")
+app.add_middleware(AuthEnforcementMiddleware)
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=Config.AUTH_SESSION_SECRET,
+    session_cookie="autopost_session",
+    max_age=8 * 60 * 60,
+    same_site="strict",
+    https_only=Config.AUTH_COOKIE_SECURE,
+)
+app.include_router(auth_router)
 
 BATCH_STATE = {
     "status": "idle",
@@ -202,16 +226,36 @@ async def log_runtime_startup():
         f"PID={info['pid']} | started_at={info['runtime_started_at']} | "
         f"token={info['runtime_token']}"
     )
+    auth_status = initialize_auth()
+    if auth_status["database_ready"]:
+        print(
+            "[AUTH] RBAC ready | users={} | enforce={}".format(
+                auth_status["user_count"], Config.AUTH_ENFORCE
+            )
+        )
+    if auth_status.get("warning"):
+        print("[AUTH] WARNING: {}".format(auth_status["warning"]))
 
 @app.get("/", response_class=HTMLResponse)
 async def read_root(request: Request):
     return templates.TemplateResponse("index.html", {"request": request})
 
+
+@app.get("/login", response_class=HTMLResponse)
+async def login_page(request: Request):
+    return templates.TemplateResponse(
+        "login.html",
+        {"request": request, "auth_enforced": Config.AUTH_ENFORCE},
+    )
+
 @app.get("/favicon.ico", include_in_schema=False)
 async def favicon():
     return HTMLResponse(status_code=204)
 
-@app.get("/api/videos")
+@app.get(
+    "/api/videos",
+    dependencies=[Depends(require_permissions_if_enforced(CONTENT_READ))],
+)
 async def get_videos():
     videos = list_upload_videos()
     # Convert Pydantic models to dict for JSON serialization if necessary
@@ -222,7 +266,10 @@ async def get_videos():
 async def runtime_info():
     return {"success": True, **get_runtime_info()}
 
-@app.post("/api/generate-content")
+@app.post(
+    "/api/generate-content",
+    dependencies=[Depends(require_permissions_if_enforced(AI_GENERATE))],
+)
 async def generate_content(req: GenerateRequest):
     try:
         results = []
@@ -242,7 +289,10 @@ async def generate_content(req: GenerateRequest):
         return JSONResponse(status_code=500, content={"success": False, "error": str(e)})
 
 
-@app.get("/api/schedule-policy")
+@app.get(
+    "/api/schedule-policy",
+    dependencies=[Depends(require_permissions_if_enforced(PUBLISH_READ))],
+)
 async def get_schedule_policy():
     return {"success": True, "policy": describe_policy_for_ui()}
 
@@ -258,7 +308,10 @@ def validate_batch_schedule_limits(batch):
             errors.append(f"{item.filename}: Invalid schedule time format ({e})")
     return errors
 
-@app.post("/api/start-batch")
+@app.post(
+    "/api/start-batch",
+    dependencies=[Depends(require_permissions_if_enforced(PUBLISH_EXECUTE))],
+)
 async def start_batch(req: BatchRequest, bg_tasks: BackgroundTasks):
     try:
         current_status = get_batch_state().get("status")
@@ -293,7 +346,10 @@ async def start_batch(req: BatchRequest, bg_tasks: BackgroundTasks):
         set_batch_state("failed", f"Không thể khởi chạy batch: {e}")
         return JSONResponse(status_code=500, content={"success": False, "error": str(e)})
 
-@app.post("/api/start-smart-batch")
+@app.post(
+    "/api/start-smart-batch",
+    dependencies=[Depends(require_permissions_if_enforced(AI_GENERATE, PUBLISH_EXECUTE))],
+)
 async def start_smart_batch(req: SmartBatchRequest, bg_tasks: BackgroundTasks):
     try:
         current_status = get_batch_state().get("status")
@@ -328,12 +384,18 @@ async def start_smart_batch(req: SmartBatchRequest, bg_tasks: BackgroundTasks):
         set_batch_state("failed", f"Không thể khởi chạy smart batch: {e}")
         return JSONResponse(status_code=500, content={"success": False, "error": str(e)})
 
-@app.get("/api/batch-status")
+@app.get(
+    "/api/batch-status",
+    dependencies=[Depends(require_permissions_if_enforced(PUBLISH_READ))],
+)
 async def batch_status():
     return get_batch_state()
 
 
-@app.post("/api/stop-batch")
+@app.post(
+    "/api/stop-batch",
+    dependencies=[Depends(require_permissions_if_enforced(PUBLISH_EXECUTE))],
+)
 async def stop_batch():
     request_stop()
     current_status = get_batch_state().get("status")
@@ -345,7 +407,10 @@ async def stop_batch():
     return {"success": True, "status": "stopped", "message": "Process stopped"}
 
 
-@app.post("/api/shutdown-app")
+@app.post(
+    "/api/shutdown-app",
+    dependencies=[Depends(require_permissions_if_enforced(SETTINGS_MANAGE))],
+)
 async def shutdown_app():
     current_status = get_batch_state().get("status")
     if current_status in ["running", "stopping"]:
@@ -359,11 +424,17 @@ async def shutdown_app():
         **get_runtime_info(),
     }
 
-@app.get("/api/telegram-settings")
+@app.get(
+    "/api/telegram-settings",
+    dependencies=[Depends(require_permissions_if_enforced(SETTINGS_MANAGE))],
+)
 async def get_telegram_settings():
     return telegram_public_status()
 
-@app.post("/api/telegram-settings")
+@app.post(
+    "/api/telegram-settings",
+    dependencies=[Depends(require_permissions_if_enforced(SETTINGS_MANAGE))],
+)
 async def update_telegram_settings(req: TelegramSettingsRequest):
     try:
         settings = save_telegram_settings(req.enabled, req.bot_token, req.chat_id)
@@ -376,7 +447,10 @@ async def update_telegram_settings(req: TelegramSettingsRequest):
     except Exception as e:
         return JSONResponse(status_code=500, content={"success": False, "error": str(e)})
 
-@app.post("/api/test-telegram")
+@app.post(
+    "/api/test-telegram",
+    dependencies=[Depends(require_permissions_if_enforced(SETTINGS_MANAGE))],
+)
 async def test_telegram():
     success, message = send_telegram_message(
         "AutoPost Pro v2.7\n\nKết nối Telegram thành công. Điện thoại của bạn đã sẵn sàng nhận thông báo.",
@@ -386,11 +460,17 @@ async def test_telegram():
         return {"success": True, "message": message}
     return JSONResponse(status_code=400, content={"success": False, "error": message})
 
-@app.get("/api/ai-settings")
+@app.get(
+    "/api/ai-settings",
+    dependencies=[Depends(require_permissions_if_enforced(SETTINGS_MANAGE))],
+)
 async def get_ai_settings():
     return ai_public_status()
 
-@app.post("/api/ai-settings")
+@app.post(
+    "/api/ai-settings",
+    dependencies=[Depends(require_permissions_if_enforced(SETTINGS_MANAGE))],
+)
 async def update_ai_settings(req: AISettingsRequest):
     try:
         settings = save_ai_settings(req.api_key, req.model)
@@ -402,7 +482,10 @@ async def update_ai_settings(req: AISettingsRequest):
     except Exception as e:
         return JSONResponse(status_code=500, content={"success": False, "error": str(e)})
 
-@app.post("/api/setup-profile")
+@app.post(
+    "/api/setup-profile",
+    dependencies=[Depends(require_permissions_if_enforced(PLATFORM_MANAGE))],
+)
 def setup_profile(req: SetupProfileRequest):
     try:
         os.environ["ACTIVE_BROWSER_PROFILE"] = req.profile
@@ -413,7 +496,10 @@ def setup_profile(req: SetupProfileRequest):
         traceback.print_exc()
         return JSONResponse(status_code=500, content={"success": False, "error": str(e)})
 
-@app.get("/api/profile-names")
+@app.get(
+    "/api/profile-names",
+    dependencies=[Depends(require_permissions_if_enforced(PUBLISH_READ))],
+)
 def get_profile_names():
     import json
     file_path = os.path.join("core", "profile_names.json")
@@ -448,12 +534,18 @@ def load_profile_platform_settings():
             pass
     return {}
 
-@app.get("/api/profile-platform-settings/{profile}")
+@app.get(
+    "/api/profile-platform-settings/{profile}",
+    dependencies=[Depends(require_permissions_if_enforced(PUBLISH_READ))],
+)
 def get_profile_platform_settings(profile: str):
     settings = load_profile_platform_settings()
     return settings.get(profile, default_profile_platform_settings(profile))
 
-@app.post("/api/profile-platform-settings")
+@app.post(
+    "/api/profile-platform-settings",
+    dependencies=[Depends(require_permissions_if_enforced(PLATFORM_MANAGE))],
+)
 def save_profile_platform_settings(req: ProfilePlatformSettingsRequest):
     import json
     allowed_platforms = {"youtube", "tiktok", "meta", "x", "threads"}
@@ -480,7 +572,10 @@ def save_profile_platform_settings(req: ProfilePlatformSettingsRequest):
     except Exception as e:
         return JSONResponse(status_code=500, content={"success": False, "error": str(e)})
 
-@app.post("/api/rename-profile")
+@app.post(
+    "/api/rename-profile",
+    dependencies=[Depends(require_permissions_if_enforced(PLATFORM_MANAGE))],
+)
 def rename_profile(req: RenameProfileRequest):
     import json
     file_path = os.path.join("core", "profile_names.json")

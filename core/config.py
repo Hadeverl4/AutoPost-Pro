@@ -21,9 +21,24 @@ os.makedirs(SCREENSHOTS_DIR, exist_ok=True)
 # Add to path so modules can import from engines
 sys.path.append(PROJECT_ROOT)
 
+
+def env_flag(name: str, default: bool = False) -> bool:
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
+
 class Config:
     GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
     DATABASE_URL = os.environ.get(
         "DATABASE_URL",
         "postgresql+psycopg://autopost:autopost@127.0.0.1:5432/autopost_pro",
     )
+    AUTH_ENFORCE = env_flag("AUTH_ENFORCE", False)
+    AUTH_SESSION_SECRET = os.environ.get(
+        "AUTH_SESSION_SECRET", "autopost-development-session-secret-change-me"
+    )
+    AUTH_COOKIE_SECURE = env_flag("AUTH_COOKIE_SECURE", False)
+    BOOTSTRAP_ADMIN_EMAIL = os.environ.get("AUTOPOST_BOOTSTRAP_ADMIN_EMAIL", "")
+    BOOTSTRAP_ADMIN_PASSWORD = os.environ.get("AUTOPOST_BOOTSTRAP_ADMIN_PASSWORD", "")
+    BOOTSTRAP_ADMIN_NAME = os.environ.get("AUTOPOST_BOOTSTRAP_ADMIN_NAME", "Administrator")
