@@ -5,6 +5,7 @@ __pycache__/
 *.pyd
 
 # Environments and packaging
+.env
 .venv/
 venv/
 ENV/

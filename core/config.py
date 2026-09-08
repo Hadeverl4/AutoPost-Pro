@@ -1,8 +1,11 @@
 import os
 import sys
 
+from dotenv import load_dotenv
+
 # Ensure paths
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+load_dotenv(os.path.join(PROJECT_ROOT, ".env"))
 UPLOADS_DIR = os.path.join(PROJECT_ROOT, "uploads")
 WEB_DIR = os.path.join(PROJECT_ROOT, "web")
 LOGS_DIR = os.path.join(PROJECT_ROOT, "logs")
@@ -20,3 +23,7 @@ sys.path.append(PROJECT_ROOT)
 
 class Config:
     GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
+    DATABASE_URL = os.environ.get(
+        "DATABASE_URL",
+        "postgresql+psycopg://autopost:autopost@127.0.0.1:5432/autopost_pro",
+    )
