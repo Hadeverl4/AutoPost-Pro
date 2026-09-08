@@ -30,6 +30,12 @@ def env_flag(name: str, default: bool = False) -> bool:
 
 class Config:
     GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
+    AI_INPUT_COST_USD_PER_1M_TOKENS = os.environ.get(
+        "AI_INPUT_COST_USD_PER_1M_TOKENS", ""
+    ).strip()
+    AI_OUTPUT_COST_USD_PER_1M_TOKENS = os.environ.get(
+        "AI_OUTPUT_COST_USD_PER_1M_TOKENS", ""
+    ).strip()
     DATABASE_URL = os.environ.get(
         "DATABASE_URL",
         "postgresql+psycopg://autopost:autopost@127.0.0.1:5432/autopost_pro",

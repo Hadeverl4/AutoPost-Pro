@@ -17,6 +17,9 @@ AUTOPOST_BOOTSTRAP_ADMIN_EMAIL=admin@example.com
 AUTOPOST_BOOTSTRAP_ADMIN_PASSWORD=CHANGE_ME_TO_A_STRONG_PASSWORD
 AUTOPOST_BOOTSTRAP_ADMIN_NAME=Administrator
 GEMINI_API_KEY=
+GEMINI_MODEL=gemma-4-31b-it
+AI_INPUT_COST_USD_PER_1M_TOKENS=
+AI_OUTPUT_COST_USD_PER_1M_TOKENS=
 ```
 
 `.env` da nam trong `.gitignore`.
@@ -98,3 +101,9 @@ Khong commit `.env` hoac password bootstrap vao Git.
 
 Trong giai doan may dev chua co PostgreSQL, dat `AUTH_ENFORCE=false` de giu prototype cu chay binh thuong.
 Khi PostgreSQL da duoc provision va migration `upgrade head` thanh cong, chuyen sang `AUTH_ENFORCE=true`.
+
+## 8. Persistent AI / cost tracking
+
+KLCN AI flow ghi `AIRequest` vao database truoc khi goi Gemini, sau do luu latency, retry count, token usage va ket qua validated. Thanh cong se tao `GeneratedContent` + `ContentVersion` va dua ContentItem ve `NEEDS_REVIEW`.
+
+`AI_INPUT_COST_USD_PER_1M_TOKENS` va `AI_OUTPUT_COST_USD_PER_1M_TOKENS` la optional configuration. Dien don gia cua model thuc te tai thoi diem lam experiment. Khong hard-code provider pricing vao source code. Neu bo trong hoac Gemini response khong co token usage thi `ai_requests.estimated_cost` se de `NULL` thay vi tao so lieu gia.

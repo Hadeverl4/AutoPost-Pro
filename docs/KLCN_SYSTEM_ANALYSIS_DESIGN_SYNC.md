@@ -449,9 +449,9 @@ Thu tu freeze:
 3. ~~Auth/RBAC baseline~~
 4. ~~Product / MediaAsset / ContentItem / ContentVersion CRUD + invariants baseline~~
 5. ~~Excel Import -> PostgreSQL baseline~~
-6. **AI service refactor tren persistent domain**
-7. AI usage tracking
-8. PublishTask service + transition/idempotency
+6. ~~AI service refactor tren persistent domain baseline~~
+7. ~~AI usage tracking baseline~~
+8. **PublishTask service + transition/idempotency**
 9. Redis/Celery worker + retry/crash recovery
 10. Publishing Gateway
 11. Wrap Playwright engines thanh Adapter
@@ -558,7 +558,114 @@ Khong co business SKU, product code, product description hoac metadata san pham 
 
 `import_key` dang nam trong JSON provenance thay vi cot unique rieng. Dieu nay phu hop baseline desktop/single-writer hien tai, nhung neu sau nay import concurrent/network multi-user thi nen nang cap thanh source identity co unique constraint o database.
 
-## 17. Cau hoi hoi dong co the hoi
+## 17. Milestone da trien khai baseline - Persistent AI Pipeline
+
+### Flow moi
+
+`Product/ContentItem -> AIRequest -> Gemini -> GeneratedContent -> ContentVersion -> NEEDS_REVIEW`
+
+Hai entry point:
+
+- `POST /api/products/{product_id}/ai-generate`: tao ContentItem draft lam target, sau do generate version dau tien.
+- `POST /api/contents/{content_item_id}/ai-generate`: regenerate content co san va tao version tiep theo.
+
+Lich su AI theo content:
+
+- `GET /api/contents/{content_item_id}/ai-requests`
+
+### Persist truoc khi goi API
+
+`AIRequest` duoc ghi DB voi `PROCESSING` truoc khi goi Gemini. Muc dich:
+
+- process crash trong luc cho API van con dau vet request;
+- co the do latency/retry/failure tren cung identity;
+- khong phu thuoc RAM de biet AI operation nao da bat dau.
+
+Neu AI fail/timeout:
+
+- AIRequest -> `FAILED`;
+- luu `attempt_count`, `latency_ms`, `error_message`;
+- khong tao ContentVersion gia.
+
+Neu user stop:
+
+- AIRequest -> `STOPPED`.
+
+Neu AI thanh cong nhung ghi DB downstream that bai:
+
+- AIRequest -> `PERSISTENCE_FAILED` neu co the cap nhat request;
+- khong coi operation la publishable success.
+
+### Structured validation va human-in-the-loop
+
+Gemini van phai tra `SocialContent` theo Pydantic schema gom YouTube/TikTok/Facebook/Instagram/X/Threads.
+
+Sau khi parse/validate thanh cong:
+
+- tao `GeneratedContent.validation_status=VALIDATED`;
+- tao ContentVersion moi;
+- version cu `is_current=false`;
+- version moi `is_current=true`;
+- ContentItem -> `NEEDS_REVIEW`;
+- approval cu bi xoa neu regenerate content da APPROVED.
+
+`GENERATED` va `VALIDATED` la cac buoc trong AI operation; persistent ContentItem ket thuc synchronous pipeline o `NEEDS_REVIEW`, con validation evidence duoc luu tai `GeneratedContent`.
+
+### Prompt provenance
+
+AIRequest luu:
+
+- `model_name`;
+- full rendered `prompt_text`;
+- SHA-256 `prompt_hash`;
+- thoi diem start/complete.
+
+Prompt template moi ho tro:
+
+- `{video_script}`
+- `{product_name}`
+- `{product_description}`
+- `{sku}`
+- `{video_filename}`
+
+Voi Product import tu workbook legacy, `{video_script}` lay tu `source_data.script` neu ContentItem chua co `source_text` rieng.
+
+### Usage/experiment metrics
+
+AIRequest baseline luu:
+
+- attempt count;
+- latency ms;
+- input tokens;
+- output tokens;
+- estimated cost.
+
+Token count duoc doc tu Gemini response usage metadata neu SDK/provider tra ve.
+
+Chi phi khong hard-code theo mot bang gia provider co the thay doi. Hai bien moi truong:
+
+- `AI_INPUT_COST_USD_PER_1M_TOKENS`
+- `AI_OUTPUT_COST_USD_PER_1M_TOKENS`
+
+Neu khong cau hinh don gia hoac provider khong tra token usage thi `estimated_cost` de NULL, khong tao so lieu gia.
+
+### RBAC
+
+Generate/regenerate yeu cau dong thoi:
+
+- `ai.generate`
+- `content.write`
+
+Xem history AI chi can `content.read`.
+
+### Invariant
+
+- `SCHEDULED`/`PUBLISHED` content khong duoc regenerate.
+- AI success luon tao mot ContentVersion moi; khong overwrite version cu.
+- AI output chi vao review workflow sau structured validation.
+- Legacy `/api/generate-content` duoc giu lai de compatibility, nhung KLCN persistent flow dung route moi.
+
+## 18. Cau hoi hoi dong co the hoi
 
 ### Tai sao khong dung Excel lam database?
 
@@ -596,7 +703,19 @@ Vi SKU la business identifier. Workbook nguon khong cung cap SKU, nen sinh gia t
 
 De du lieu khong bi khoa vao `C:\\Users\\...` cua mot lan cai Windows cu; runtime co the resolve path dua tren project/data root hien tai.
 
-## 18. Tinh trang artifact can bo sung vao ban de cuong/bao cao Word
+### Tai sao AIRequest phai persist truoc khi goi Gemini?
+
+De request van truy vet duoc neu API timeout, process crash hoac user stop. Neu chi tao record sau khi AI thanh cong thi cac request that bai/treo se khong co du lieu de danh gia do on dinh.
+
+### Tai sao khong hard-code chi phi Gemini trong source code?
+
+Bang gia la external configuration co the thay doi theo model/thoi diem. He thong luu token usage thuc te va nhan don gia qua environment de tinh estimated cost, tranh bao cao chi phi dua tren gia stale.
+
+### Tai sao AI output khong publish ngay?
+
+De dam bao human-in-the-loop. Structured validation chi xac nhan dung schema, khong dam bao noi dung marketing dung ngu canh/chat luong. Vi vay ket qua vao `NEEDS_REVIEW`, can approval truoc scheduling/publishing.
+
+## 19. Tinh trang artifact can bo sung vao ban de cuong/bao cao Word
 
 Khi file Word master duoc dua vao workspace, can dong bo cac muc sau tu tai lieu nay:
 

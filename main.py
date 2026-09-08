@@ -28,6 +28,7 @@ from core.auth.permissions import (
     SETTINGS_MANAGE,
 )
 from core.auth.router import router as auth_router
+from core.ai_pipeline.router import router as ai_pipeline_router
 from core.content.router import router as content_router
 from core.data_import.router import router as data_import_router
 from core.config import Config
@@ -79,6 +80,7 @@ app.add_middleware(
     https_only=Config.AUTH_COOKIE_SECURE,
 )
 app.include_router(auth_router)
+app.include_router(ai_pipeline_router)
 app.include_router(content_router)
 app.include_router(data_import_router)
 
