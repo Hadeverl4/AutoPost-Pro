@@ -401,7 +401,7 @@ Cac Playwright engine hien co se duoc **wrap thanh Adapter**, khong rewrite neu 
 
 ### Can tiep tuc
 
-- audit ActivityLog cho mutation quan trong
+- ActivityLog da co baseline cho Product/Media/Content mutation; can mo rong tiep sang AI/publishing/settings
 - CSRF strategy neu mo app qua browser/public deployment
 - secure cookie bat buoc khi HTTPS
 - credential/session reference encryption/secret storage
@@ -447,7 +447,7 @@ Thu tu freeze:
 1. ~~Git checkpoint~~
 2. ~~PostgreSQL/Alembic foundation~~
 3. ~~Auth/RBAC baseline~~
-4. **Product / MediaAsset / ContentItem / ContentVersion CRUD + invariants**
+4. ~~Product / MediaAsset / ContentItem / ContentVersion CRUD + invariants baseline~~
 5. **Excel Import -> PostgreSQL**
 6. AI service refactor tren persistent domain
 7. AI usage tracking
@@ -459,7 +459,7 @@ Thu tu freeze:
 13. E2E + evaluation
 14. Desktop packaging sau khi core KLCN on dinh
 
-## 15. Milestone tiep theo - Product/Media/Content
+## 15. Milestone da trien khai baseline - Product/Media/Content
 
 ### Problem
 
@@ -480,7 +480,22 @@ Prototype doc du lieu truc tiep tu Excel/file va AI request payload, nen khong c
 - ContentVersion la immutable-ish revision history.
 - Mutation API duoc bao ve boi `content.write`.
 - Approval duoc bao ve boi `content.approve`.
-- Delete se uu tien soft lifecycle/guard neu da co downstream publishing dependency; policy cu the se duoc chot trong implementation.
+- Product delete bi chan neu da co ContentItem; neu chua co content thi MediaAsset con duoc xoa cung Product de tranh orphan.
+
+### Implementation baseline hien tai
+
+- Product list/detail/create/update/delete.
+- SKU normalize va duplicate guard.
+- MediaAsset add/delete, yeu cau `file_path` hoac `source_url`.
+- Media SHA-256 duplicate guard trong pham vi mot Product.
+- ContentItem tao kem ContentVersion so 1.
+- Moi ContentVersion moi lam version cu `is_current=false` va version moi `is_current=true`.
+- Approved content neu bi sua metadata/them version se quay ve `NEEDS_REVIEW` va xoa approval metadata.
+- `SCHEDULED`/`PUBLISHED` content bi khoa edit-in-place.
+- Approval yeu cau chinh xac mot current version.
+- Mutation ghi ActivityLog.
+- `content.read`, `content.write`, `content.approve` duoc enforce o API khi Auth bat.
+- SQLAlchemy detail query dung `populate_existing` de tranh stale relationship khi `expire_on_commit=False`.
 
 ### Ly do chon
 

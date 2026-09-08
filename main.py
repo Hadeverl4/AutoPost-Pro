@@ -28,6 +28,7 @@ from core.auth.permissions import (
     SETTINGS_MANAGE,
 )
 from core.auth.router import router as auth_router
+from core.content.router import router as content_router
 from core.config import Config
 from core.models import (
     GenerateRequest,
@@ -77,6 +78,7 @@ app.add_middleware(
     https_only=Config.AUTH_COOKIE_SECURE,
 )
 app.include_router(auth_router)
+app.include_router(content_router)
 
 BATCH_STATE = {
     "status": "idle",
