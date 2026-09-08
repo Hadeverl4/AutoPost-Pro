@@ -20,6 +20,17 @@ def initialize_auth() -> Dict[str, object]:
         "warning": None,
     }
 
+    # Compatibility mode: the legacy prototype must remain usable before
+    # PostgreSQL is provisioned. When auth enforcement is disabled and there
+    # is no bootstrap admin request, do not touch the database during FastAPI
+    # startup. Otherwise an unavailable PostgreSQL instance can block Uvicorn
+    # before it ever binds port 8000, leaving the browser on ERR_CONNECTION_REFUSED.
+    bootstrap_requested = bool(
+        Config.BOOTSTRAP_ADMIN_EMAIL and Config.BOOTSTRAP_ADMIN_PASSWORD
+    )
+    if not Config.AUTH_ENFORCE and not bootstrap_requested:
+        return result
+
     if Config.AUTH_ENFORCE and Config.AUTH_SESSION_SECRET == DEFAULT_SESSION_SECRET:
         result["warning"] = (
             "AUTH_ENFORCE is enabled with the development session secret. "

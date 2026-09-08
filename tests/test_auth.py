@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -8,6 +9,7 @@ from sqlalchemy.pool import StaticPool
 from starlette.middleware.sessions import SessionMiddleware
 
 from core.auth.permissions import ALL_PERMISSIONS
+from core.auth.bootstrap import initialize_auth
 from core.auth.router import router as auth_router
 from core.auth.security import hash_password, verify_password
 from core.auth.service import (
@@ -70,6 +72,19 @@ class AuthServiceTests(unittest.TestCase):
         self.assertIsNotNone(principal)
         self.assertEqual(principal.role_name, "ADMIN")
         self.assertEqual(principal.permissions, ALL_PERMISSIONS)
+
+    def test_initialize_auth_skips_database_in_compatibility_mode(self):
+        with patch("core.auth.bootstrap.Config.AUTH_ENFORCE", False), patch(
+            "core.auth.bootstrap.Config.BOOTSTRAP_ADMIN_EMAIL", ""
+        ), patch("core.auth.bootstrap.Config.BOOTSTRAP_ADMIN_PASSWORD", ""), patch(
+            "core.auth.bootstrap.session_scope",
+            side_effect=AssertionError("database must not be touched"),
+        ):
+            result = initialize_auth()
+
+        self.assertFalse(result["database_ready"])
+        self.assertFalse(result["rbac_seeded"])
+        self.assertIsNone(result["warning"])
 
 
 class AuthApiTests(unittest.TestCase):
