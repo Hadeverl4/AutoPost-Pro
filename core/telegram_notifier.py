@@ -4,6 +4,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime
+from typing import Dict, Optional
 
 from core.config import SCREENSHOTS_DIR
 from core.terminal_logger import log_line
@@ -24,13 +25,15 @@ def load_telegram_settings():
     try:
         with open(SETTINGS_PATH, "r", encoding="utf-8") as file:
             saved = json.load(file)
-        settings.update({
-            "enabled": True,
-            "bot_token": str(saved.get("bot_token", "")).strip(),
-            "chat_id": str(saved.get("chat_id", "")).strip(),
-        })
+        settings.update(
+            {
+                "enabled": True,
+                "bot_token": str(saved.get("bot_token", "")).strip(),
+                "chat_id": str(saved.get("chat_id", "")).strip(),
+            }
+        )
     except Exception as error:
-        log_line("WARN", "Telegram", f"Không thể đọc cấu hình: {error}")
+        log_line("WARN", "Telegram", f"Khong the doc cau hinh: {error}")
     return settings
 
 
@@ -59,37 +62,75 @@ def telegram_public_status():
 def send_telegram_message(message: str, force: bool = False):
     settings = load_telegram_settings()
     if not force and not settings["enabled"]:
-        return False, "Thông báo Telegram đang tắt."
+        return False, "Thong bao Telegram dang tat."
     if not settings["bot_token"] or not settings["chat_id"]:
-        return False, "Chưa cấu hình Bot Token hoặc Chat ID."
+        return False, "Chua cau hinh Bot Token hoac Chat ID."
 
     url = f"https://api.telegram.org/bot{settings['bot_token']}/sendMessage"
-    body = urllib.parse.urlencode({
-        "chat_id": settings["chat_id"],
-        "text": message,
-    }).encode("utf-8")
+    body = urllib.parse.urlencode(
+        {
+            "chat_id": settings["chat_id"],
+            "text": message,
+        }
+    ).encode("utf-8")
 
     try:
         request = urllib.request.Request(url, data=body, method="POST")
         with urllib.request.urlopen(request, timeout=15) as response:
             payload = json.loads(response.read().decode("utf-8"))
         if not payload.get("ok"):
-            return False, payload.get("description", "Telegram từ chối tin nhắn.")
-        log_line("DONE", "Telegram", "Đã gửi thông báo tới điện thoại.")
-        return True, "Đã gửi thông báo Telegram."
+            return False, payload.get("description", "Telegram tu choi tin nhan.")
+        log_line("DONE", "Telegram", "Da gui thong bao toi dien thoai.")
+        return True, "Da gui thong bao Telegram."
     except urllib.error.HTTPError as error:
         try:
             detail = json.loads(error.read().decode("utf-8")).get("description", str(error))
         except Exception:
             detail = str(error)
-        log_line("WARN", "Telegram", f"Gửi thông báo thất bại: {detail}")
+        log_line("WARN", "Telegram", f"Gui thong bao that bai: {detail}")
         return False, detail
     except Exception as error:
-        log_line("WARN", "Telegram", f"Gửi thông báo thất bại: {error}")
+        log_line("WARN", "Telegram", f"Gui thong bao that bai: {error}")
         return False, str(error)
 
 
-def build_batch_notification(status: str, started_at: str = None, error_message: str = ""):
+def _format_duration(started_at: Optional[str]) -> str:
+    duration_text = "Khong xac dinh"
+    if started_at:
+        try:
+            started = datetime.fromisoformat(started_at)
+            elapsed = max(0, int((datetime.now() - started).total_seconds()))
+            hours = elapsed // 3600
+            minutes = (elapsed % 3600) // 60
+            seconds = elapsed % 60
+            duration_text = (
+                f"{hours} gio {minutes} phut {seconds} giay"
+                if hours
+                else f"{minutes} phut {seconds} giay"
+            )
+        except Exception:
+            pass
+    return duration_text
+
+
+def _format_last_video_block(last_video_info: Optional[Dict[str, str]]) -> str:
+    if not last_video_info or not last_video_info.get("filename"):
+        return ""
+
+    return (
+        "\n\nVideo cuoi trong danh sach hen lich:\n"
+        f"- Ten video: {last_video_info.get('filename', 'Khong xac dinh')}\n"
+        f"- Gio dang: {last_video_info.get('schedule_time', 'Khong xac dinh')}\n"
+        f"- Nen tang: {last_video_info.get('platforms', 'Khong xac dinh')}"
+    )
+
+
+def build_batch_notification(
+    status: str,
+    started_at: str = None,
+    error_message: str = "",
+    last_video_info: Optional[Dict[str, str]] = None,
+):
     report_path = os.path.join(SCREENSHOTS_DIR, "batch_report.json")
     results = []
     try:
@@ -102,44 +143,34 @@ def build_batch_notification(status: str, started_at: str = None, error_message:
     success_count = sum(1 for item in results if item.get("status") == "success")
     error_count = sum(1 for item in results if item.get("status") == "error")
     video_count = len({item.get("video") for item in results if item.get("video")})
-
-    duration_text = "Không xác định"
-    if started_at:
-        try:
-            started = datetime.fromisoformat(started_at)
-            elapsed = max(0, int((datetime.now() - started).total_seconds()))
-            hours = elapsed // 3600
-            minutes = (elapsed % 3600) // 60
-            seconds = elapsed % 60
-            duration_text = f"{hours} giờ {minutes} phút {seconds} giây" if hours else f"{minutes} phút {seconds} giây"
-        except Exception:
-            pass
+    duration_text = _format_duration(started_at)
 
     if status == "completed":
         if error_count:
-            title = "Mình đã chạy xong chuỗi hẹn lịch rồi nhé."
+            title = "Minh da chay xong chuoi hen lich roi nhe."
             detail = (
-                f"Đã xử lý {video_count} video với {success_count} bước thành công "
-                f"và {error_count} bước gặp lỗi.\n"
-                "Bạn mở AutoPost Pro kiểm tra lại những nền tảng bị lỗi giúp mình nhé."
+                f"Da xu ly {video_count} video voi {success_count} buoc thanh cong "
+                f"va {error_count} buoc gap loi.\n"
+                "Ban mo AutoPost Pro kiem tra lai nhung nen tang bi loi giup minh nhe."
             )
         else:
-            title = "Xong rồi nhé, toàn bộ chuỗi hẹn lịch đã hoàn tất."
+            title = "Xong roi nhe, toan bo chuoi hen lich da hoan tat."
             detail = (
-                f"Mình đã xử lý {video_count} video với {success_count} bước thành công. "
-                "Không ghi nhận lỗi nào."
+                f"Minh da xu ly {video_count} video voi {success_count} buoc thanh cong. "
+                "Khong ghi nhan loi nao."
             )
     else:
-        title = "Chuỗi hẹn lịch vừa gặp sự cố."
+        title = "Chuoi hen lich vua gap su co."
         detail = (
-            "Mình chưa thể hoàn thành toàn bộ tiến trình. "
-            "Bạn mở AutoPost Pro kiểm tra giúp mình nhé.\n"
-            f"Chi tiết: {error_message or 'Chưa xác định được nguyên nhân'}"
+            "Minh chua the hoan thanh toan bo tien trinh. "
+            "Ban mo AutoPost Pro kiem tra giup minh nhe.\n"
+            f"Chi tiet: {error_message or 'Chua xac dinh duoc nguyen nhan'}"
         )
 
     return (
         f"{title}\n\n"
-        f"{detail}\n"
-        f"\nThời gian thực hiện: {duration_text}\n"
-        f"Cập nhật lúc: {datetime.now().strftime('%H:%M, ngày %d/%m/%Y')}"
+        f"{detail}"
+        f"{_format_last_video_block(last_video_info)}\n"
+        f"\nThoi gian thuc hien: {duration_text}\n"
+        f"Cap nhat luc: {datetime.now().strftime('%H:%M, ngay %d/%m/%Y')}"
     )

@@ -74,22 +74,36 @@ def get_batch_state():
     with BATCH_STATE_LOCK:
         return dict(BATCH_STATE)
 
+def get_last_scheduled_video_info(batch):
+    if not batch:
+        return None
+
+    last_item = batch[-1]
+    platforms = getattr(last_item, "platforms", []) or []
+    return {
+        "filename": getattr(last_item, "filename", ""),
+        "schedule_time": getattr(last_item, "schedule_time", ""),
+        "platforms": ", ".join(platforms),
+    }
+
 def run_batch_with_state(task_func, *args):
     started_at = get_batch_state().get("started_at")
+    batch = args[0] if args else []
+    last_video_info = get_last_scheduled_video_info(batch)
     try:
         task_func(*args)
         if is_stop_requested():
             set_batch_state("stopped", "Tiến trình đã được dừng theo yêu cầu.")
             return
         set_batch_state("completed", "Chuỗi hẹn lịch đã hoàn tất.")
-        send_telegram_message(build_batch_notification("completed", started_at))
+        send_telegram_message(build_batch_notification("completed", started_at, last_video_info=last_video_info))
     except BatchStoppedError:
         set_batch_state("stopped", "Tiến trình đã được dừng theo yêu cầu.")
     except Exception as e:
         import traceback
         traceback.print_exc()
         set_batch_state("failed", f"Chuỗi hẹn lịch bị lỗi: {e}")
-        send_telegram_message(build_batch_notification("failed", started_at, str(e)))
+        send_telegram_message(build_batch_notification("failed", started_at, str(e), last_video_info=last_video_info))
     finally:
         clear_stop()
 
