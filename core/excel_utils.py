@@ -1,22 +1,63 @@
 import os
-import pandas as pd
+from dataclasses import dataclass
 from typing import Dict, List
+
+import pandas as pd
+
 from core.config import EXCEL_PATH, UPLOADS_DIR
 from core.models import VideoData
+
+
+@dataclass(frozen=True)
+class LegacyExcelVideoRow:
+    row_number: int
+    filename: str
+    script: str
+
+
+REQUIRED_LEGACY_COLUMNS = ("File Video", "Kịch bản")
+
+
+def _cell_text(value) -> str:
+    if pd.isna(value):
+        return ""
+    return str(value).strip()
+
+
+def read_legacy_video_rows(excel_path: str = EXCEL_PATH) -> List[LegacyExcelVideoRow]:
+    """Read the current legacy workbook without inventing missing business fields.
+
+    Excel row numbers are preserved for validation/audit messages. The workbook
+    currently contains only `File Video` and `Kịch bản`; Product mapping is
+    handled by the import service instead of being hidden in this parser.
+    """
+    if not os.path.exists(excel_path):
+        raise FileNotFoundError("Excel file not found: {}".format(excel_path))
+
+    df = pd.read_excel(excel_path)
+    missing = [column for column in REQUIRED_LEGACY_COLUMNS if column not in df.columns]
+    if missing:
+        raise ValueError(
+            "Excel is missing required column(s): {}".format(", ".join(missing))
+        )
+
+    rows: List[LegacyExcelVideoRow] = []
+    for index, row in df.iterrows():
+        rows.append(
+            LegacyExcelVideoRow(
+                row_number=int(index) + 2,
+                filename=_cell_text(row["File Video"]),
+                script=_cell_text(row["Kịch bản"]),
+            )
+        )
+    return rows
 
 def load_video_scripts() -> Dict[str, str]:
     script_map = {}
     try:
-        df = pd.read_excel(EXCEL_PATH)
-        if "File Video" not in df.columns or "Kịch bản" not in df.columns:
-            print("⚠️ File Excel thiếu cột 'File Video' hoặc 'Kịch bản'.")
-            return script_map
-
-        for _, row in df.iterrows():
-            filename = str(row["File Video"]).strip()
-            script = str(row["Kịch bản"]).strip()
-            if filename and filename.lower() != "nan":
-                script_map[filename] = "" if script.lower() == "nan" else script
+        for row in read_legacy_video_rows(EXCEL_PATH):
+            if row.filename:
+                script_map[row.filename] = row.script
     except Exception as e:
         print(f"⚠️ Không thể đọc {EXCEL_PATH}: {e}")
     return script_map

@@ -448,8 +448,8 @@ Thu tu freeze:
 2. ~~PostgreSQL/Alembic foundation~~
 3. ~~Auth/RBAC baseline~~
 4. ~~Product / MediaAsset / ContentItem / ContentVersion CRUD + invariants baseline~~
-5. **Excel Import -> PostgreSQL**
-6. AI service refactor tren persistent domain
+5. ~~Excel Import -> PostgreSQL baseline~~
+6. **AI service refactor tren persistent domain**
 7. AI usage tracking
 8. PublishTask service + transition/idempotency
 9. Redis/Celery worker + retry/crash recovery
@@ -513,7 +513,52 @@ Tach logical content khoi version giup:
 - Can transaction de giu `is_current` va `version_number` nhat quan.
 - Can service layer thay vi CRUD truc tiep vao ORM.
 
-## 16. Cau hoi hoi dong co the hoi
+## 16. Milestone da trien khai baseline - Excel Import
+
+### Schema nguon thuc te
+
+Workbook legacy hien tai `danh_sach_video.xlsx` chi co 2 cot:
+
+- `File Video`
+- `Kich ban`
+
+Khong co business SKU, product code, product description hoac metadata san pham rieng. Vi vay importer khong tu suy dien/sinh SKU de tranh lam sai semantics du lieu nguon.
+
+### Mapping legacy -> persistent domain
+
+- `Product.name`: lay tu ten file video bo phan mo rong.
+- `Product.sku`: giu `NULL` vi Excel khong cung cap SKU.
+- `Product.source_data.file_video`: gia tri goc cua `File Video`.
+- `Product.source_data.script`: gia tri goc cua `Kich ban`.
+- `Product.source_data.import_kind/import_key`: provenance key phuc vu upsert idempotent.
+- `MediaAsset`: tao `kind=video` neu file tuong ung ton tai trong `uploads`.
+- `MediaAsset.file_path`: luu duong dan tuong doi `uploads/...` de khong khoa vao mot Windows install path cu.
+
+### Validation va idempotency
+
+- Thieu `File Video` -> skip row + issue `MISSING_FILE_VIDEO`.
+- Trung `File Video` trong cung workbook -> dong sau bi skip + `DUPLICATE_FILE_VIDEO`.
+- File media khong ton tai -> van import Product, report `MEDIA_FILE_MISSING`, khong tao MediaAsset gia.
+- Co `dry_run` de preview create/update/missing truoc khi ghi DB.
+- Import batch commit mot lan; exception bat ngo rollback ca batch.
+- Re-import cung workbook khong tao duplicate Product/MediaAsset.
+- Workbook SHA-256 chi dung cho audit batch, khong chen vao tung Product de tranh false-update toan bo khi chi mot dong Excel thay doi.
+- Query existing import records filter theo JSON `import_kind`, khong scan toan bo domain object trong Python.
+
+### Ket qua integration voi du lieu hien tai
+
+- Excel rows: 10.
+- Valid rows: 10.
+- Matching media trong `uploads`: 10/10.
+- Lan import dau tren DB test: 10 Product + 10 MediaAsset.
+- Lan import thu hai: 10 Product unchanged + 10 MediaAsset unchanged.
+- Khong phat sinh duplicate.
+
+### Trade-off hien tai
+
+`import_key` dang nam trong JSON provenance thay vi cot unique rieng. Dieu nay phu hop baseline desktop/single-writer hien tai, nhung neu sau nay import concurrent/network multi-user thi nen nang cap thanh source identity co unique constraint o database.
+
+## 17. Cau hoi hoi dong co the hoi
 
 ### Tai sao khong dung Excel lam database?
 
@@ -543,7 +588,15 @@ Khi worker retry hoac crash/restart, cung mot logical publish operation khong du
 
 Vi no tach ro quan tri, bien tap noi dung, van hanh publishing va chi doc; du de minh hoa least privilege ma khong lam mo hinh qua phuc tap cho pham vi KLCN.
 
-## 17. Tinh trang artifact can bo sung vao ban de cuong/bao cao Word
+### Tai sao importer khong tu tao SKU tu ten file?
+
+Vi SKU la business identifier. Workbook nguon khong cung cap SKU, nen sinh gia tri gia tu filename se lam sai semantics va co the gay conflict khi sau nay nhap du lieu san pham that. Importer chi tao provenance key ky thuat rieng cho idempotency.
+
+### Tai sao luu media path dang tuong doi?
+
+De du lieu khong bi khoa vao `C:\\Users\\...` cua mot lan cai Windows cu; runtime co the resolve path dua tren project/data root hien tai.
+
+## 18. Tinh trang artifact can bo sung vao ban de cuong/bao cao Word
 
 Khi file Word master duoc dua vao workspace, can dong bo cac muc sau tu tai lieu nay:
 
