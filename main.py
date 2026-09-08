@@ -4,6 +4,11 @@ import webbrowser
 import threading
 import subprocess
 import logging
+import json
+import socket
+import time
+import urllib.error
+import urllib.request
 from datetime import datetime
 import uvicorn
 from fastapi import FastAPI, Request, BackgroundTasks, Depends
@@ -594,13 +599,70 @@ def rename_profile(req: RenameProfileRequest):
     except Exception as e:
         return JSONResponse(status_code=500, content={"success": False, "error": str(e)})
 
-def open_browser():
-    import time
-    time.sleep(1.5)
-    webbrowser.open("http://127.0.0.1:8000")
+LOCAL_SERVER_URL = "http://127.0.0.1:8000"
+RUNTIME_INFO_URL = f"{LOCAL_SERVER_URL}/api/runtime-info"
+
+
+def probe_existing_autopost(timeout_seconds: float = 0.5):
+    """Return runtime info only when port 8000 belongs to AutoPost Pro."""
+    try:
+        with urllib.request.urlopen(RUNTIME_INFO_URL, timeout=timeout_seconds) as response:
+            if response.status != 200:
+                return None
+            payload = json.loads(response.read().decode("utf-8"))
+    except (OSError, ValueError, urllib.error.URLError):
+        return None
+
+    if not isinstance(payload, dict):
+        return None
+    if not payload.get("success"):
+        return None
+    if not payload.get("runtime_token") or not payload.get("app_version"):
+        return None
+    return payload
+
+
+def is_local_port_in_use(host: str = "127.0.0.1", port: int = 8000) -> bool:
+    try:
+        with socket.create_connection((host, port), timeout=0.25):
+            return True
+    except OSError:
+        return False
+
+
+def open_browser_when_server_ready(timeout_seconds: float = 20.0):
+    deadline = time.monotonic() + timeout_seconds
+    while time.monotonic() < deadline:
+        if probe_existing_autopost(timeout_seconds=0.4):
+            webbrowser.open(LOCAL_SERVER_URL)
+            return
+        time.sleep(0.2)
+
+    print(
+        f"[RUNTIME] Server did not become ready within {timeout_seconds:.0f}s; "
+        "browser auto-open skipped."
+    )
 
 if __name__ == "__main__":
-    print("🚀 Khởi chạy Web Server tại http://127.0.0.1:8000")
+    existing_runtime = probe_existing_autopost()
+    if existing_runtime:
+        print(
+            "[RUNTIME] AutoPost Pro đã chạy | "
+            f"PID={existing_runtime.get('pid')} | "
+            f"token={existing_runtime.get('runtime_token')}"
+        )
+        print("[RUNTIME] Mở lại dashboard hiện có thay vì khởi động instance thứ hai.")
+        webbrowser.open(LOCAL_SERVER_URL)
+        sys.exit(0)
+
+    if is_local_port_in_use():
+        print(
+            "[RUNTIME] ERROR: Port 8000 đang được ứng dụng khác sử dụng. "
+            "AutoPost Pro không thể khởi động trên cổng này."
+        )
+        sys.exit(48)
+
+    print(f"🚀 Khởi chạy Web Server tại {LOCAL_SERVER_URL}")
     logging.getLogger("uvicorn.access").addFilter(SuppressHealthAccessFilter())
-    threading.Thread(target=open_browser, daemon=True).start()
+    threading.Thread(target=open_browser_when_server_ready, daemon=True).start()
     uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=False)
