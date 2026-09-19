@@ -2,6 +2,7 @@ import json
 import unittest
 from decimal import Decimal
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -9,6 +10,7 @@ from sqlalchemy import create_engine, func, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 from starlette.middleware.sessions import SessionMiddleware
+from google.genai import errors as genai_errors
 
 from core.ai_pipeline.router import router as ai_pipeline_router
 from core.ai_pipeline.service import (
@@ -16,7 +18,12 @@ from core.ai_pipeline.service import (
     create_content_and_generate_for_product,
     generate_for_content,
 )
-from core.ai_service import AIGenerationError, AIGenerationResult, generate_content_with_metrics
+from core.ai_service import (
+    AIGenerationError,
+    AIGenerationResult,
+    _create_client,
+    generate_content_with_metrics,
+)
 from core.auth.router import router as auth_router
 from core.auth.service import bootstrap_admin, create_user, seed_rbac
 from core.config import Config
@@ -81,6 +88,49 @@ class FakeGeminiClient:
         self.models = FakeGeminiModels()
 
 
+class FallbackGeminiModels:
+    def __init__(self):
+        self.calls = []
+
+    def generate_content(self, **kwargs):
+        model = kwargs.get("model")
+        self.calls.append(model)
+        if model == "broken-primary":
+            raise genai_errors.ServerError(
+                500,
+                {"error": {"code": 500, "message": "internal", "status": "INTERNAL"}},
+            )
+        return FakeGeminiResponse()
+
+
+class FallbackGeminiClient:
+    def __init__(self):
+        self.models = FallbackGeminiModels()
+
+
+class AuthFailGeminiModels:
+    def __init__(self):
+        self.calls = []
+
+    def generate_content(self, **kwargs):
+        self.calls.append(kwargs.get("model"))
+        raise genai_errors.ClientError(
+            403,
+            {
+                "error": {
+                    "code": 403,
+                    "message": "API key lacks permission",
+                    "status": "PERMISSION_DENIED",
+                }
+            },
+        )
+
+
+class AuthFailGeminiClient:
+    def __init__(self):
+        self.models = AuthFailGeminiModels()
+
+
 class AIServiceMetricsTests(unittest.TestCase):
     def test_generate_content_with_metrics_extracts_usage_and_preserves_prompt(self):
         result = generate_content_with_metrics(
@@ -96,6 +146,50 @@ class AIServiceMetricsTests(unittest.TestCase):
         self.assertEqual(result.input_tokens, 111)
         self.assertEqual(result.output_tokens, 222)
         self.assertGreaterEqual(result.latency_ms, 0)
+
+    def test_server_error_switches_to_fallback_model(self):
+        client = FallbackGeminiClient()
+        result = generate_content_with_metrics(
+            VideoData(filename="video.mp4", script="source script"),
+            "Write from: {video_script}",
+            client=client,
+            ai_settings={
+                "api_key": "test-key",
+                "model": "broken-primary",
+                "fallback_model": "healthy-fallback",
+            },
+        )
+        self.assertEqual(client.models.calls, ["broken-primary", "healthy-fallback"])
+        self.assertEqual(result.model_name, "healthy-fallback")
+        self.assertEqual(result.attempt_count, 2)
+
+    def test_auth_error_stops_immediately_without_fallback(self):
+        client = AuthFailGeminiClient()
+        with self.assertRaises(AIGenerationError) as context:
+            generate_content_with_metrics(
+                VideoData(filename="video.mp4", script="source script"),
+                "Write from: {video_script}",
+                client=client,
+                ai_settings={
+                    "api_key": "test-key",
+                    "model": "primary",
+                    "fallback_model": "fallback",
+                },
+            )
+        error = context.exception
+        self.assertEqual(client.models.calls, ["primary"])
+        self.assertEqual(error.attempt_count, 1)
+        self.assertEqual(error.error_code, "AUTH_OR_PERMISSION")
+        self.assertEqual(error.model_name, "primary")
+        self.assertIn("API key", str(error))
+
+    def test_created_sdk_client_disables_hidden_retries_and_sets_http_timeout(self):
+        with patch("core.ai_service.genai.Client") as client_factory:
+            _create_client("test-key")
+        kwargs = client_factory.call_args.kwargs
+        http_options = kwargs["http_options"]
+        self.assertEqual(http_options.timeout, 35000)
+        self.assertEqual(http_options.retry_options.attempts, 1)
 
 
 class PersistentAIPipelineServiceTests(unittest.TestCase):

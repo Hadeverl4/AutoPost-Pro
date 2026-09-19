@@ -649,6 +649,27 @@ Chi phi khong hard-code theo mot bang gia provider co the thay doi. Hai bien moi
 
 Neu khong cau hinh don gia hoac provider khong tra token usage thi `estimated_cost` de NULL, khong tao so lieu gia.
 
+### Provider resilience / model fallback
+
+AI service khong con gom moi loi provider thanh mot thong bao `timeout` chung.
+
+- SDK HTTP timeout: 35 giay; outer stop-aware timeout: 40 giay.
+- Tat retry an cua `google-genai` (`attempts=1`) de AutoPost tu quan ly retry va tranh request bi retry long nhau.
+- Tong so lan thu cua AutoPost: toi da 3.
+- Model mac dinh moi: `gemini-3.5-flash`.
+- Model du phong mac dinh: `gemini-3.8-flash` (co the override bang `GEMINI_FALLBACK_MODEL`).
+- Neu primary trung fallback thi service tu chon model con lai trong cap mac dinh.
+
+Phan loai loi:
+
+- `401/403`: key/quyen -> dung ngay, khong retry/fallback.
+- `404`: model khong kha dung -> thu model du phong neu co.
+- `429`: rate limit/quota -> retry cung model voi backoff.
+- `408/500/502/503/504` hoac timeout -> co the chuyen fallback; neu van loi thi retry co gioi han.
+- JSON/schema invalid -> retry co gioi han, khong tu doi model chi vi output sai cau truc.
+
+Muc tieu la phan biet ro loi cau hinh/key voi loi tam thoi phia provider, dong thoi khong tao nhieu request AI chong nhau khi mot request cu chua ket thuc.
+
 ### RBAC
 
 Generate/regenerate yeu cau dong thoi:
