@@ -4,6 +4,7 @@ import time
 from engines.base_engine import BaseEngine
 from engines.text_formatter import extract_and_append_hashtags
 from engines.human_behavior import HumanBehavior
+from core.batch_control import BatchStoppedError, is_stop_requested
 from core.locator_healer import LocatorHealer, LocatorIntent
 
 if sys.platform.startswith('win'):
@@ -11,6 +12,63 @@ if sys.platform.startswith('win'):
         sys.stdout.reconfigure(encoding='utf-8')
     except Exception:
         pass
+
+
+YOUTUBE_CHECK_COMPLETE_MARKERS = (
+    "checks complete",
+    "check complete",
+    "no issues found",
+    "đã kiểm tra xong",
+    "kiểm tra hoàn tất",
+    "kiểm tra đã hoàn tất",
+    "đã hoàn tất kiểm tra",
+    "không phát hiện vấn đề nào",
+    "không phát hiện vấn đề",
+)
+
+YOUTUBE_COPYRIGHT_MARKERS = (
+    "copyright-protected content found",
+    "copyright protected content found",
+    "nội dung được bảo vệ bản quyền",
+    "phát hiện nội dung có bản quyền",
+    "phát hiện vấn đề bản quyền",
+)
+
+YOUTUBE_CHECKING_MARKERS = (
+    "still checking",
+    "we're still checking",
+    "checking in progress",
+    "checks in progress",
+    "processing video",
+    "processing",
+    "đang kiểm tra",
+    "vẫn đang kiểm tra",
+    "đang xử lý",
+    "còn lại",
+    "remaining",
+)
+
+
+def classify_youtube_check_status(status_text: str) -> str:
+    """Return copyright/complete/checking/unknown for YouTube upload checks."""
+    text = " ".join((status_text or "").lower().split())
+    if not text:
+        return "unknown"
+    if any(marker in text for marker in YOUTUBE_COPYRIGHT_MARKERS):
+        return "copyright"
+    if any(marker in text for marker in YOUTUBE_CHECK_COMPLETE_MARKERS):
+        return "complete"
+    if any(marker in text for marker in YOUTUBE_CHECKING_MARKERS):
+        return "checking"
+    return "unknown"
+
+
+def sleep_youtube_interruptible(seconds: float):
+    deadline = time.time() + max(0.0, seconds)
+    while time.time() < deadline:
+        if is_stop_requested():
+            raise BatchStoppedError("Tiến trình YouTube đã được dừng theo yêu cầu.")
+        time.sleep(min(0.5, max(0.0, deadline - time.time())))
 
 class YouTubeEngine(BaseEngine):
     def __init__(self, browser_context=None):
@@ -512,30 +570,32 @@ class YouTubeEngine(BaseEngine):
                     except Exception:
                         pass
 
-                    has_copyright_warning = (
-                        "copyright-protected content found" in status_text
-                        or "checks complete. copyright-protected content found" in status_text
-                        or "nội dung được bảo vệ bản quyền" in status_text
-                        or ("bản quyền" in status_text and "hoàn tất" in status_text)
-                    )
-                    if has_copyright_warning:
+                    check_state = classify_youtube_check_status(status_text)
+                    if check_state == "copyright":
                         copyright_found = True
                         if not copyright_warning_logged:
                             print("⚠️ [YouTube][Batch Warning] Checks complete. Copyright-protected content found.")
                             copyright_warning_logged = True
-                        
-                    is_checking = False
-                    for term in ["checking", "processing", "kiểm tra", "xử lý", "còn lại", "left", "tiến trình"]:
-                        if term in status_text:
-                            is_checking = True
-                            break
-                            
-                    if is_checking:
-                        print(f"⏳ [YouTube] Trạng thái hiện tại: '{status_text.strip().replace(chr(10), ' ')}'. Đợi 15 giây...")
-                        time.sleep(15)
-                    else:
+                        print("✅ [YouTube] Kiểm tra đã hoàn tất, tiếp tục bước LÊN LỊCH/ĐĂNG.")
+                        break
+
+                    if check_state == "complete":
                         print("✅ [YouTube] Đã hoàn tất xử lý/kiểm tra bản quyền video!")
                         break
+
+                    if check_state == "checking":
+                        print(f"⏳ [YouTube] Trạng thái hiện tại: '{status_text.strip().replace(chr(10), ' ')}'. Đợi 5 giây...")
+                        sleep_youtube_interruptible(5)
+                        continue
+
+                    # Unknown/empty text is not proof that checks are complete. The
+                    # upload dialog is dynamic and the status node can disappear for
+                    # a render frame, so poll again instead of submitting blindly.
+                    printable_status = status_text.strip().replace(chr(10), ' ') or "<chưa đọc được trạng thái>"
+                    print(f"⏳ [YouTube] Chưa xác định trạng thái kiểm tra: '{printable_status}'. Đọc lại sau 3 giây...")
+                    sleep_youtube_interruptible(3)
+                else:
+                    raise Exception("YouTube không hoàn tất bước kiểm tra/xử lý trong 10 phút.")
                         
                 still_checking_keywords = [
                     "still checking",
