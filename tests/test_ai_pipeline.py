@@ -108,6 +108,26 @@ class FallbackGeminiClient:
         self.models = FallbackGeminiModels()
 
 
+class ThreeStageFallbackGeminiModels:
+    def __init__(self):
+        self.calls = []
+
+    def generate_content(self, **kwargs):
+        model = kwargs.get("model")
+        self.calls.append(model)
+        if model in {"primary", "secondary"}:
+            raise genai_errors.ServerError(
+                503,
+                {"error": {"code": 503, "message": "high demand", "status": "UNAVAILABLE"}},
+            )
+        return FakeGeminiResponse()
+
+
+class ThreeStageFallbackGeminiClient:
+    def __init__(self):
+        self.models = ThreeStageFallbackGeminiModels()
+
+
 class AuthFailGeminiModels:
     def __init__(self):
         self.calls = []
@@ -162,6 +182,23 @@ class AIServiceMetricsTests(unittest.TestCase):
         self.assertEqual(client.models.calls, ["broken-primary", "healthy-fallback"])
         self.assertEqual(result.model_name, "healthy-fallback")
         self.assertEqual(result.attempt_count, 2)
+
+    def test_provider_errors_rotate_through_three_models(self):
+        client = ThreeStageFallbackGeminiClient()
+        result = generate_content_with_metrics(
+            VideoData(filename="video.mp4", script="source script"),
+            "Write from: {video_script}",
+            client=client,
+            ai_settings={
+                "api_key": "test-key",
+                "model": "primary",
+                "fallback_model": "secondary",
+                "tertiary_model": "tertiary",
+            },
+        )
+        self.assertEqual(client.models.calls, ["primary", "secondary", "tertiary"])
+        self.assertEqual(result.model_name, "tertiary")
+        self.assertEqual(result.attempt_count, 3)
 
     def test_auth_error_stops_immediately_without_fallback(self):
         client = AuthFailGeminiClient()

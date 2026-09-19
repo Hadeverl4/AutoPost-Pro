@@ -9,7 +9,12 @@ from google.genai import errors as genai_errors
 from google.genai import types
 from pydantic import ValidationError
 
-from core.ai_settings import DEFAULT_MODEL, default_fallback_model, load_ai_settings
+from core.ai_settings import (
+    DEFAULT_MODEL,
+    DEFAULT_TERTIARY_MODEL,
+    default_fallback_model,
+    load_ai_settings,
+)
 from core.batch_control import BatchStoppedError, is_stop_requested
 from core.models import SocialContent, VideoData
 from core.terminal_logger import log_line, timer_elapsed, timer_start
@@ -221,7 +226,15 @@ def generate_content_with_metrics(
     fallback_model = str(
         settings.get("fallback_model") or default_fallback_model(primary_model)
     ).strip()
-    current_model = primary_model
+    tertiary_model = str(
+        settings.get("tertiary_model") or DEFAULT_TERTIARY_MODEL
+    ).strip()
+    candidate_models = []
+    for model in (primary_model, fallback_model, tertiary_model):
+        if model and model not in candidate_models:
+            candidate_models.append(model)
+    model_index = 0
+    current_model = candidate_models[model_index]
     client = client or _create_client(settings["api_key"])
     final_prompt = prompt_template.replace("{video_script}", video.script or "")
 
@@ -250,15 +263,20 @@ def generate_content_with_metrics(
         )
         try:
             response = _wait_for_future_or_stop(future, OUTER_TIMEOUT_SECONDS)
-            text = response.text.strip()
-            if text.startswith("```json"):
-                text = text[7:]
-            if text.startswith("```"):
-                text = text[3:]
-            if text.endswith("```"):
-                text = text[:-3]
-
-            result = SocialContent(**json.loads(text.strip()))
+            parsed = getattr(response, "parsed", None)
+            if isinstance(parsed, SocialContent):
+                result = parsed
+            elif parsed is not None:
+                result = SocialContent.model_validate(parsed)
+            else:
+                text = response.text.strip()
+                if text.startswith("```json"):
+                    text = text[7:]
+                if text.startswith("```"):
+                    text = text[3:]
+                if text.endswith("```"):
+                    text = text[:-3]
+                result = SocialContent(**json.loads(text.strip()))
             input_tokens, output_tokens = _usage_counts(response)
             latency_ms = int((time.perf_counter() - total_started) * 1000)
             log_line(
@@ -300,12 +318,12 @@ def generate_content_with_metrics(
 
             can_switch_model = (
                 decision.fallback_eligible
-                and bool(fallback_model)
-                and fallback_model != current_model
+                and model_index + 1 < len(candidate_models)
             )
             if can_switch_model and attempt < MAX_ATTEMPTS - 1:
                 old_model = current_model
-                current_model = fallback_model
+                model_index += 1
+                current_model = candidate_models[model_index]
                 log_line(
                     "WAIT",
                     "AI",

@@ -658,6 +658,7 @@ AI service khong con gom moi loi provider thanh mot thong bao `timeout` chung.
 - Tong so lan thu cua AutoPost: toi da 3.
 - Model mac dinh moi: `gemini-3.5-flash`.
 - Model du phong mac dinh: `gemini-3.8-flash` (co the override bang `GEMINI_FALLBACK_MODEL`).
+- Model du phong thu ba: `gemini-3.1-flash-lite` (co the override bang `GEMINI_TERTIARY_MODEL`).
 - Neu primary trung fallback thi service tu chon model con lai trong cap mac dinh.
 
 Phan loai loi:
@@ -669,6 +670,14 @@ Phan loai loi:
 - JSON/schema invalid -> retry co gioi han, khong tu doi model chi vi output sai cau truc.
 
 Muc tieu la phan biet ro loi cau hinh/key voi loi tam thoi phia provider, dong thoi khong tao nhieu request AI chong nhau khi mot request cu chua ket thuc.
+
+Smart Batch cung duoc doi de khong lam dung ca chuoi chi vi mot video gap loi Gemini tam thoi:
+
+- loi provider/timeout/rate-limit cua mot video -> bo qua video do, khong dua sang buoc dang;
+- cac video da du noi dung van tiep tuc;
+- neu gap loi key/quyen hoac request bi tu choi co tinh xac dinh -> dung ca batch ngay;
+- sau loi provider tam thoi, batch nghi ngan truoc khi xu ly video ke tiep de tranh tiep tuc tao tai len provider;
+- neu khong con video nao du noi dung thi batch fail thay vi mo browser va dang du lieu thieu.
 
 ### RBAC
 

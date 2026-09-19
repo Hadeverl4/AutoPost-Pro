@@ -64,4 +64,4 @@ class TelegramSettingsRequest(BaseModel):
 
 class AISettingsRequest(BaseModel):
     api_key: str = ""
-    model: str = "gemma-4-31b-it"
+    model: str = "gemini-3.5-flash"

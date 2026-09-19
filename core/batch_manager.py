@@ -5,7 +5,7 @@ import traceback
 from datetime import datetime
 from typing import Dict, List
 
-from core.ai_service import generate_content_sync
+from core.ai_service import AIGenerationError, generate_content_sync
 from core.batch_control import BatchStoppedError, is_stop_requested
 from core.config import SCREENSHOTS_DIR
 from core.excel_utils import load_video_scripts
@@ -128,6 +128,13 @@ def _save_batch_report(results: List[Dict]):
 def _raise_if_stopped():
     if is_stop_requested():
         raise BatchStoppedError("Tien trinh da duoc dung theo yeu cau.")
+
+
+def _sleep_interruptible(seconds: float):
+    started = time.time()
+    while time.time() - started < seconds:
+        _raise_if_stopped()
+        time.sleep(min(0.5, max(0.0, seconds - (time.time() - started))))
 
 
 def run_batch_task_v2(
@@ -318,6 +325,8 @@ def smart_prepare_and_run_task(
     pipeline_start_time = time.time()
     log_section("BAT DAU TIEN TRINH SMART BATCH")
     scripts = load_video_scripts()
+    ready_batch: List[BatchItem] = []
+    ai_failures: List[Dict] = []
 
     for item in batch:
         violation_message = build_violation_message(item.schedule_time, item.platforms)
@@ -349,13 +358,60 @@ def smart_prepare_and_run_task(
                     )
 
                 log_line("DONE", "AI", f"Da bu du noi dung cho: {item.filename}", timer_elapsed(ai_timer))
+                ready_batch.append(item)
             except BatchStoppedError:
                 log_line("STOP", "AI", f"Da dung trong luc tao noi dung cho: {item.filename}", timer_elapsed(ai_timer))
                 raise
+            except AIGenerationError as e:
+                log_line("ERROR", "AI", f"Loi khi tao noi dung cho {item.filename}: {e}", timer_elapsed(ai_timer))
+                # Auth/permission and rejected-request failures are global/configuration
+                # problems. Continuing the other videos would only repeat the same
+                # deterministic failure, so fail the batch immediately.
+                if e.error_code in {"AUTH_OR_PERMISSION", "REQUEST_REJECTED"}:
+                    raise
+
+                ai_failures.append(
+                    {
+                        "filename": item.filename,
+                        "error_code": e.error_code or "AI_ERROR",
+                        "error": str(e),
+                    }
+                )
+                log_line(
+                    "SKIP",
+                    "AI",
+                    f"Bo qua buoc dang cho {item.filename} vi noi dung van con thieu.",
+                )
+                if e.error_code in {"TIMEOUT", "PROVIDER_TEMPORARY", "RATE_LIMIT", "PROVIDER_ERROR"}:
+                    log_line("WAIT", "AI", "Nghi 8 giay truoc video tiep theo de giam tai provider.")
+                    _sleep_interruptible(8.0)
+                continue
             except Exception as e:
                 log_line("ERROR", "AI", f"Loi khi tao noi dung cho {item.filename}: {e}", timer_elapsed(ai_timer))
                 raise
         else:
             log_line("SKIP", "AI", f"[{idx + 1}/{len(batch)}] Da du noi dung: {item.filename}")
+            ready_batch.append(item)
 
-    run_batch_task_v2(batch, click_post, pipeline_start_time, profile, auto_shutdown)
+    if ai_failures:
+        failed_names = ", ".join(item["filename"] for item in ai_failures)
+        log_line(
+            "WARN",
+            "AI",
+            f"{len(ai_failures)} video khong the tao du noi dung va se khong duoc dang: {failed_names}",
+        )
+
+    if not ready_batch:
+        raise RuntimeError("Khong co video nao du noi dung de tiep tuc buoc dang.")
+
+    log_line(
+        "INFO",
+        "Batch",
+        f"Chuyen {len(ready_batch)}/{len(batch)} video da du noi dung sang buoc dang.",
+    )
+    run_batch_task_v2(ready_batch, click_post, pipeline_start_time, profile, auto_shutdown)
+    return {
+        "ready_count": len(ready_batch),
+        "ai_failed_count": len(ai_failures),
+        "ai_failures": ai_failures,
+    }
