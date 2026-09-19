@@ -451,8 +451,8 @@ Thu tu freeze:
 5. ~~Excel Import -> PostgreSQL baseline~~
 6. ~~AI service refactor tren persistent domain baseline~~
 7. ~~AI usage tracking baseline~~
-8. **PublishTask service + transition/idempotency**
-9. Redis/Celery worker + retry/crash recovery
+8. ~~PublishTask service + transition/idempotency baseline~~
+9. **Worker/queue integration + scheduler orchestration**
 10. Publishing Gateway
 11. Wrap Playwright engines thanh Adapter
 12. Dashboard/report
@@ -665,7 +665,82 @@ Xem history AI chi can `content.read`.
 - AI output chi vao review workflow sau structured validation.
 - Legacy `/api/generate-content` duoc giu lai de compatibility, nhung KLCN persistent flow dung route moi.
 
-## 18. Cau hoi hoi dong co the hoi
+## 18. Milestone da trien khai baseline - PublishTask lifecycle
+
+### Muc tieu
+
+Moi lan dang bai duoc bieu dien bang mot `PublishTask` co trang thai rieng thay vi chi chay mot ham Playwright trong RAM.
+
+### Trang thai
+
+`PENDING -> PROCESSING -> PUBLISHED`
+
+Nhanh loi co the chuyen sang:
+
+- `RETRYING`: loi tam thoi, hen gio thu lai;
+- `FAILED`: het so lan thu hoac loi khong the tiep tuc;
+- `AUTH_REQUIRED`: can dang nhap/xac thuc lai;
+- `USER_ACTION_REQUIRED`: can nguoi dung xu ly CAPTCHA/2FA/hanh dong bat buoc.
+
+### Chong tao tac vu trung
+
+Idempotency key duoc tao tu:
+
+- content item;
+- current content version;
+- platform account;
+- schedule hoac che do dang ngay.
+
+Neu cung logical publish operation duoc tao lai, service tra lai task cu thay vi tao task moi.
+
+### Dong bang noi dung can dang
+
+Khi tao task, payload luu snapshot cua `ContentVersion` dang duoc duyet. Worker khong doc lai noi dung moi nhat mot cach mu quang, nen mot bai da xep hang se khong bi thay doi neu content sau do bi sua.
+
+### Claim va attempt history
+
+Worker nhan task bang thao tac claim co dieu kien:
+
+- chi lay `PENDING/RETRYING` da den gio;
+- tang `attempt_count`;
+- gan `locked_at/locked_by`;
+- tao `PublishAttempt` moi.
+
+### Retry
+
+Loi tam thoi dung exponential backoff baseline:
+
+`base_delay * 2^(attempt_count - 1)`
+
+Khi cham `max_attempts`, task chuyen `FAILED` thay vi retry vo han.
+
+### Crash recovery
+
+Task `PROCESSING` co lock qua cu duoc xem la worker da bi dung/crash:
+
+- dong attempt dang mo voi `WORKER_INTERRUPTED`;
+- neu con luot thu -> `RETRYING` ngay;
+- neu het luot -> `FAILED`;
+- xoa worker lock de worker moi co the tiep quan.
+
+### Ket qua dang bai
+
+Khi thanh cong, `PublishTask=PUBLISHED` va `PublishResult` duoc ghi trong cung transaction. Result co the luu external post id/url, published time va verification data.
+
+### API baseline
+
+- tao/list/detail PublishTask;
+- claim task cho worker;
+- mark published/retry/failed;
+- mark auth required/user action required;
+- resume sau can thiep nguoi dung;
+- recover stale processing tasks.
+
+### Phan chua lam trong milestone nay
+
+Service task da durable trong database, nhung chua noi Redis/Celery worker vao publishing engine cu. Day la buoc tiep theo cua Tuan 6: scheduler/worker se claim task va goi Publishing Gateway/adapter thay vi dashboard goi Playwright truc tiep.
+
+## 19. Cau hoi hoi dong co the hoi
 
 ### Tai sao khong dung Excel lam database?
 
@@ -715,7 +790,7 @@ Bang gia la external configuration co the thay doi theo model/thoi diem. He thon
 
 De dam bao human-in-the-loop. Structured validation chi xac nhan dung schema, khong dam bao noi dung marketing dung ngu canh/chat luong. Vi vay ket qua vao `NEEDS_REVIEW`, can approval truoc scheduling/publishing.
 
-## 19. Tinh trang artifact can bo sung vao ban de cuong/bao cao Word
+## 20. Tinh trang artifact can bo sung vao ban de cuong/bao cao Word
 
 Khi file Word master duoc dua vao workspace, can dong bo cac muc sau tu tai lieu nay:
 
