@@ -21,6 +21,7 @@ from core.ai_pipeline.service import (
 from core.ai_service import (
     AIGenerationError,
     AIGenerationResult,
+    _clear_model_cooldowns,
     _create_client,
     generate_content_with_metrics,
 )
@@ -152,6 +153,12 @@ class AuthFailGeminiClient:
 
 
 class AIServiceMetricsTests(unittest.TestCase):
+    def setUp(self):
+        _clear_model_cooldowns()
+
+    def tearDown(self):
+        _clear_model_cooldowns()
+
     def test_generate_content_with_metrics_extracts_usage_and_preserves_prompt(self):
         result = generate_content_with_metrics(
             VideoData(filename="video.mp4", script="source script"),
@@ -182,6 +189,37 @@ class AIServiceMetricsTests(unittest.TestCase):
         self.assertEqual(client.models.calls, ["broken-primary", "healthy-fallback"])
         self.assertEqual(result.model_name, "healthy-fallback")
         self.assertEqual(result.attempt_count, 2)
+
+    def test_next_video_skips_model_still_in_cooldown(self):
+        client = FallbackGeminiClient()
+        settings = {
+            "api_key": "test-key",
+            "model": "broken-primary",
+            "fallback_model": "healthy-fallback",
+            "tertiary_model": "third-model",
+            "model_cooldown_seconds": 60,
+        }
+
+        first = generate_content_with_metrics(
+            VideoData(filename="video-1.mp4", script="source script"),
+            "Write from: {video_script}",
+            client=client,
+            ai_settings=settings,
+        )
+        second = generate_content_with_metrics(
+            VideoData(filename="video-2.mp4", script="source script"),
+            "Write from: {video_script}",
+            client=client,
+            ai_settings=settings,
+        )
+
+        self.assertEqual(first.model_name, "healthy-fallback")
+        self.assertEqual(second.model_name, "healthy-fallback")
+        self.assertEqual(second.attempt_count, 1)
+        self.assertEqual(
+            client.models.calls,
+            ["broken-primary", "healthy-fallback", "healthy-fallback"],
+        )
 
     def test_provider_errors_rotate_through_three_models(self):
         client = ThreeStageFallbackGeminiClient()

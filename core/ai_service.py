@@ -1,5 +1,6 @@
 import concurrent.futures
 import json
+import threading
 import time
 from dataclasses import dataclass
 from typing import Optional
@@ -10,7 +11,9 @@ from google.genai import types
 from pydantic import ValidationError
 
 from core.ai_settings import (
+    DEFAULT_FALLBACK_MODEL,
     DEFAULT_MODEL,
+    DEFAULT_MODEL_COOLDOWN_SECONDS,
     DEFAULT_TERTIARY_MODEL,
     default_fallback_model,
     load_ai_settings,
@@ -54,6 +57,9 @@ OUTER_TIMEOUT_SECONDS = 40.0
 MAX_ATTEMPTS = 3
 INITIAL_BACKOFF_SECONDS = 4.0
 
+_MODEL_COOLDOWN_UNTIL = {}
+_MODEL_COOLDOWN_LOCK = threading.Lock()
+
 
 @dataclass(frozen=True)
 class AIErrorDecision:
@@ -61,6 +67,63 @@ class AIErrorDecision:
     message: str
     retryable: bool
     fallback_eligible: bool
+
+
+def _clear_model_cooldowns():
+    with _MODEL_COOLDOWN_LOCK:
+        _MODEL_COOLDOWN_UNTIL.clear()
+
+
+def _model_cooldown_remaining(model_name: str, now: Optional[float] = None) -> float:
+    if not model_name:
+        return 0.0
+    current = time.monotonic() if now is None else now
+    with _MODEL_COOLDOWN_LOCK:
+        deadline = float(_MODEL_COOLDOWN_UNTIL.get(model_name, 0.0) or 0.0)
+        if deadline <= current:
+            _MODEL_COOLDOWN_UNTIL.pop(model_name, None)
+            return 0.0
+        return max(0.0, deadline - current)
+
+
+def _mark_model_cooldown(model_name: str, seconds: float):
+    if not model_name or seconds <= 0:
+        return
+    deadline = time.monotonic() + seconds
+    with _MODEL_COOLDOWN_LOCK:
+        existing = float(_MODEL_COOLDOWN_UNTIL.get(model_name, 0.0) or 0.0)
+        _MODEL_COOLDOWN_UNTIL[model_name] = max(existing, deadline)
+
+
+def _available_model_indexes(candidate_models):
+    available = []
+    cooling = []
+    for index, model in enumerate(candidate_models):
+        remaining = _model_cooldown_remaining(model)
+        if remaining <= 0:
+            available.append(index)
+        else:
+            cooling.append((index, model, remaining))
+    return available, cooling
+
+
+def _response_text(response) -> str:
+    """Read structured text parts without triggering google-genai text/parsed warnings."""
+    try:
+        candidates = getattr(response, "candidates", None) or []
+        if candidates:
+            content = getattr(candidates[0], "content", None)
+            parts = getattr(content, "parts", None) or []
+            text_parts = []
+            for part in parts:
+                value = getattr(part, "text", None)
+                if value:
+                    text_parts.append(str(value))
+            if text_parts:
+                return "".join(text_parts).strip()
+    except Exception:
+        pass
+    return str(getattr(response, "text", "") or "").strip()
 
 
 def _raise_if_stopped():
@@ -230,10 +293,51 @@ def generate_content_with_metrics(
         settings.get("tertiary_model") or DEFAULT_TERTIARY_MODEL
     ).strip()
     candidate_models = []
-    for model in (primary_model, fallback_model, tertiary_model):
+    for model in (
+        primary_model,
+        fallback_model,
+        tertiary_model,
+        DEFAULT_MODEL,
+        DEFAULT_FALLBACK_MODEL,
+        DEFAULT_TERTIARY_MODEL,
+    ):
         if model and model not in candidate_models:
             candidate_models.append(model)
-    model_index = 0
+        if len(candidate_models) >= 3:
+            break
+    try:
+        cooldown_seconds = max(
+            5.0,
+            float(
+                settings.get(
+                    "model_cooldown_seconds",
+                    DEFAULT_MODEL_COOLDOWN_SECONDS,
+                )
+            ),
+        )
+    except (TypeError, ValueError):
+        cooldown_seconds = DEFAULT_MODEL_COOLDOWN_SECONDS
+
+    available_indexes, cooling_models = _available_model_indexes(candidate_models)
+    if available_indexes:
+        model_index = available_indexes[0]
+        for _, model, remaining in cooling_models:
+            log_line(
+                "WAIT",
+                "AI",
+                f"Bỏ qua model đang cooldown: {model} | còn khoảng {int(remaining) + 1}s",
+            )
+    else:
+        model_index, model_name, remaining = min(
+            cooling_models,
+            key=lambda item: item[2],
+        )
+        log_line(
+            "WAIT",
+            "AI",
+            f"Tất cả model đang cooldown. Chờ {int(remaining) + 1}s để thử lại {model_name}.",
+        )
+        _sleep_with_stop(remaining)
     current_model = candidate_models[model_index]
     client = client or _create_client(settings["api_key"])
     final_prompt = prompt_template.replace("{video_script}", video.script or "")
@@ -263,20 +367,14 @@ def generate_content_with_metrics(
         )
         try:
             response = _wait_for_future_or_stop(future, OUTER_TIMEOUT_SECONDS)
-            parsed = getattr(response, "parsed", None)
-            if isinstance(parsed, SocialContent):
-                result = parsed
-            elif parsed is not None:
-                result = SocialContent.model_validate(parsed)
-            else:
-                text = response.text.strip()
-                if text.startswith("```json"):
-                    text = text[7:]
-                if text.startswith("```"):
-                    text = text[3:]
-                if text.endswith("```"):
-                    text = text[:-3]
-                result = SocialContent(**json.loads(text.strip()))
+            text = _response_text(response)
+            if text.startswith("```json"):
+                text = text[7:]
+            if text.startswith("```"):
+                text = text[3:]
+            if text.endswith("```"):
+                text = text[:-3]
+            result = SocialContent(**json.loads(text.strip()))
             input_tokens, output_tokens = _usage_counts(response)
             latency_ms = int((time.perf_counter() - total_started) * 1000)
             log_line(
@@ -316,13 +414,35 @@ def generate_content_with_metrics(
                 timer_elapsed(attempt_timer),
             )
 
-            can_switch_model = (
-                decision.fallback_eligible
-                and model_index + 1 < len(candidate_models)
-            )
+            if decision.code in {
+                "TIMEOUT",
+                "PROVIDER_TEMPORARY",
+                "PROVIDER_ERROR",
+                "MODEL_UNAVAILABLE",
+                "RATE_LIMIT",
+            }:
+                model_cooldown = (
+                    cooldown_seconds * 5
+                    if decision.code == "MODEL_UNAVAILABLE"
+                    else cooldown_seconds
+                )
+                _mark_model_cooldown(current_model, model_cooldown)
+                log_line(
+                    "WAIT",
+                    "AI",
+                    f"Đưa {current_model} vào cooldown khoảng {int(model_cooldown)}s.",
+                )
+
+            available_indexes, cooling_models = _available_model_indexes(candidate_models)
+            switch_indexes = [
+                index
+                for index in available_indexes
+                if index != model_index
+            ]
+            can_switch_model = decision.fallback_eligible and bool(switch_indexes)
             if can_switch_model and attempt < MAX_ATTEMPTS - 1:
                 old_model = current_model
-                model_index += 1
+                model_index = switch_indexes[0]
                 current_model = candidate_models[model_index]
                 log_line(
                     "WAIT",
@@ -347,6 +467,34 @@ def generate_content_with_metrics(
                     error_code=decision.code,
                     model_name=current_model,
                 ) from error
+
+            if decision.code == "RATE_LIMIT":
+                remaining = _model_cooldown_remaining(current_model)
+                if remaining > 0:
+                    log_line(
+                        "WAIT",
+                        "AI",
+                        f"Rate limit: chờ cooldown {int(remaining) + 1}s trước khi gọi lại {current_model}.",
+                    )
+                    _sleep_with_stop(remaining)
+                    continue
+
+            if decision.fallback_eligible and not switch_indexes and cooling_models:
+                next_index, next_model, remaining = min(
+                    cooling_models,
+                    key=lambda item: item[2],
+                )
+                if attempt < MAX_ATTEMPTS - 1:
+                    log_line(
+                        "WAIT",
+                        "AI",
+                        f"Các model thay thế đều đang cooldown. Chờ {int(remaining) + 1}s để thử {next_model}.",
+                    )
+                    _sleep_with_stop(remaining)
+                    model_index = next_index
+                    current_model = candidate_models[model_index]
+                    continue
+
             log_line("WAIT", "AI", f"Nghỉ {int(backoff_delay)} giây trước khi thử lại.")
             _sleep_with_stop(backoff_delay)
             backoff_delay *= 2.0

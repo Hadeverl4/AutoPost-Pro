@@ -4,8 +4,9 @@ import os
 
 SETTINGS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ai_settings.json")
 DEFAULT_MODEL = "gemini-3.5-flash"
-DEFAULT_FALLBACK_MODEL = "gemini-3.8-flash"
-DEFAULT_TERTIARY_MODEL = "gemini-3.1-flash-lite"
+DEFAULT_FALLBACK_MODEL = "gemini-3.1-flash-lite"
+DEFAULT_TERTIARY_MODEL = "gemini-3.8-flash"
+DEFAULT_MODEL_COOLDOWN_SECONDS = 60.0
 
 
 def default_fallback_model(primary_model: str) -> str:
@@ -36,6 +37,18 @@ def load_ai_settings():
     settings["tertiary_model"] = os.environ.get(
         "GEMINI_TERTIARY_MODEL", DEFAULT_TERTIARY_MODEL
     ).strip() or DEFAULT_TERTIARY_MODEL
+    try:
+        settings["model_cooldown_seconds"] = max(
+            5.0,
+            float(
+                os.environ.get(
+                    "GEMINI_MODEL_COOLDOWN_SECONDS",
+                    str(DEFAULT_MODEL_COOLDOWN_SECONDS),
+                )
+            ),
+        )
+    except (TypeError, ValueError):
+        settings["model_cooldown_seconds"] = DEFAULT_MODEL_COOLDOWN_SECONDS
     return settings
 
 
@@ -57,4 +70,5 @@ def ai_public_status():
         "model": settings["model"],
         "fallback_model": settings["fallback_model"],
         "tertiary_model": settings["tertiary_model"],
+        "model_cooldown_seconds": settings["model_cooldown_seconds"],
     }
