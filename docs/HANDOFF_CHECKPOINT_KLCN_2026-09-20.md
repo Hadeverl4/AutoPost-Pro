@@ -12,8 +12,9 @@
 - Remote: `https://github.com/Hadeverl4/AutoPost-Pro.git`
 - Nhánh đang làm: `klcn-refactor`
 - Source/code checkpoint mới nhất: `a9ee294 Add persistent publishing health dashboard`
-- `origin/klcn-refactor` da dong bo tai `a9ee294` truoc khi ghi checkpoint #42.
-- Handoff checkpoint gan nhat truoc batch nay: `9b49256 Document support center checkpoint`.
+- Documentation/rubric closure milestone moi nhat: `e9a9138 Close Week 1-7 rubric traceability`.
+- Handoff checkpoint truoc batch nay: `99efbeb Document persistent publishing dashboard checkpoint`.
+- Tai thoi diem bat dau cap nhat handoff #43, `origin/klcn-refactor` dang o `99efbeb`; se push checkpoint cuoi phien sau khi commit handoff.
 - Nhánh checkpoint trước KLCN:
   - `checkpoint/pre-klcn-2026-09-08`
   - commit `c1bf686 Checkpoint local changes before KLCN refactor`
@@ -46,6 +47,14 @@ Giảng viên:
 # 2. TÀI LIỆU GIÁO VIÊN / RUBRIC ĐANG LÀ AUTHORITY
 
 Đề cương chi tiết đã được giáo viên tinh chỉnh là authority chính cho scope/rubric.
+
+Authority duoc doi chieu lai trong phien 20/09/2026:
+
+- `CNTT-KLCN166_NgoDuongHa.docx` do user cung cap;
+- nam hoc 2026-2027, dinh huong Tich hop;
+- roadmap chinh thuc: Week 1 ToS/anti-bot/scope/metric -> Week 2 requirements/use case/workflow/phan cong -> Week 3 architecture/CSDL/Gateway/task state -> Week 4 DB/media/content/import -> Week 5 AI -> Week 6 scheduler/queue/retry/recovery -> Week 7 adapter/3 mode/session -> Week 8 controlled Assisted/Playwright evidence -> Week 9 dashboard -> Week 10 E2E/intervention -> Week 11 experiment -> Week 12 report/slide.
+
+De cuong moi **khong bat buoc ReactJS, email marketing hay SEO**. Ngon ngu moi truong ghi Python, JavaScript, HTML/CSS, SQL. Redis/Celery duoc liet ke trong moi truong, nhung source hien tai dung `DatabasePublishQueue`; khong duoc bao cao Redis/Celery da trien khai.
 
 Các trọng tâm kỹ thuật trong rubric:
 - phân tích hệ thống;
@@ -2363,6 +2372,190 @@ Nguyen tac:
 - khong bypass CAPTCHA/2FA;
 - uu tien dry-run / mocked / controlled page evidence;
 - neu can live browser session thi user phai chu dong cho phep va su dung account test/authorized.
+
+---
+
+# 43. SESSION CHECKPOINT — WEEK 1–7 RUBRIC CLOSURE
+
+Documentation milestone:
+
+- `e9a9138 Close Week 1-7 rubric traceability`;
+- source/runtime code khong doi trong batch nay; code milestone van la `a9ee294`.
+
+## Authority duoc chot lai
+
+User da cung cap de cuong chinh thuc:
+
+- `CNTT-KLCN166_NgoDuongHa.docx`;
+- nam hoc 2026-2027, dinh huong Tich hop;
+- thoi gian 11/08/2026 -> 03/11/2026.
+
+De cuong nay la authority cho roadmap/rubric tu checkpoint #43 tro di.
+
+Khac voi draft cu:
+
+- khong bat buoc ReactJS;
+- khong bat buoc email marketing;
+- khong bat buoc SEO;
+- stack ngon ngu ghi Python, JavaScript, HTML/CSS, SQL;
+- Redis/Celery duoc liet ke trong moi truong thuc hien.
+
+## Artifact closure moi
+
+Them:
+
+- `docs/KLCN_WEEK1_7_CLOSURE.md`.
+
+Tai lieu nay dong bo de cuong voi source va chot evidence:
+
+### Week 1
+
+- legacy/manual workflow va problem statement;
+- scope in/out;
+- authorization/anti-bot safety boundary;
+- CAPTCHA/2FA -> user intervention, khong bypass;
+- bang metric can cho experiment: AI success/latency/retry/token/cost, publish outcome/retry, selector/session/recovery, processing time va manual comparison.
+
+Khong tu nhan da thuc hien platform-specific legal/ToS audit ngoai noi dung de cuong. Neu bao cao ve ToS cu the cua tung platform sau nay phai co evidence/tai lieu chinh thuc tai thoi diem do.
+
+### Week 2
+
+- functional requirements FR-01..FR-11;
+- non-functional requirements NFR-01..NFR-10;
+- Business Use Case diagram + specification;
+- System Use Case diagram + specification;
+- analysis class diagram;
+- implementation-aligned design class diagram;
+- workflow va team responsibility boundary.
+
+Phan cong hien co evidence:
+
+- Phong: development/architecture/unit-integration-regression;
+- Son: QA/manual/E2E/cross-machine/evidence/experiment;
+- chua co authoritative artifact de tu y gan nhiem vu cu the cho Tu, nen khong fabricate phan cong.
+
+### Week 3–7
+
+Traceability duoc doi chieu voi implementation:
+
+- Week 3: architecture/CSDL/Publishing Gateway/task state -> baseline co;
+- Week 4: DB/media/content/Excel import/mapping -> source baseline co;
+- Week 5: AI pipeline/prompt/schema/rate-limit/cost -> baseline co;
+- Week 6: scheduler/durable queue/retry/crash recovery -> baseline co;
+- Week 7: adapter routing 3 mode/account health/session-readiness control plane -> baseline co.
+
+Week 7 **khong** duoc overclaim live evidence:
+
+- Official API van placeholder fail-safe;
+- local profile probe khong xac nhan live login;
+- chua BrowserAutomationAdapter E2E qua Worker/Gateway moi;
+- chua real post.
+
+## System design sync duoc sua de khop source
+
+`docs/KLCN_SYSTEM_ANALYSIS_DESIGN_SYNC.md` duoc cap nhat:
+
+- target diagram khong con ghi sai rang runtime hien tai dung Redis/Celery;
+- queue hien tai duoc ghi dung la `PublishTask` durable queue / `DatabasePublishQueue`;
+- note cu noi Content transition/invariant chua implement da duoc sua;
+- note cu noi worker locking/retry chua implement da duoc sua.
+
+## Redis/Celery — deviation phai giu ro
+
+De cuong liet ke Redis/Celery trong moi truong, nhung source hien tai **khong co Redis/Celery**.
+
+Source dang dung:
+
+- `DatabasePublishQueue`;
+- `PublishTask` rows;
+- conditional claim;
+- idempotency;
+- persisted retry/backoff;
+- stale lock/crash recovery.
+
+Khong duoc bao cao Redis/Celery da trien khai.
+
+Huong xu ly:
+
+1. giu database-backed queue neu GVHD chap nhan nhu implementation tuong duong theo kien truc hien tai; hoac
+2. them broker Redis/Celery sau neu GVHD yeu cau dung dung technology stack.
+
+Khong doi queue chi de "tick box" neu chua co quyet dinh ro, vi state machine hien tai da co durability va regression evidence.
+
+## PostgreSQL live check trong phien
+
+Da chay read-only:
+
+`\.venv\Scripts\python.exe tools\database_setup.py --check`
+
+Ket qua:
+
+- target: `127.0.0.1:5432/autopost_pro`;
+- PostgreSQL connection timeout;
+- khong thay doi DB/config.
+
+Vi vay live PostgreSQL tren dev machine **van chua validated**.
+
+## Validation sau documentation closure
+
+Full gate:
+
+- automated tests: **164/164 PASS**;
+- compileall: PASS;
+- `pip check`: PASS, no broken requirements;
+- `node --check web/script.js`: PASS;
+- `node --check web/support_portal.js`: PASS;
+- `node --check web/admin_portal.js`: PASS;
+- `git diff --check`: PASS.
+
+Synthetic `RuntimeError("synthetic platform error")` trong batch regression van la intentional test path va test PASS.
+
+Environment warning:
+
+- runtime dev hien dung Python 3.9;
+- google-auth canh bao Python 3.9 da EOL;
+- khong lam regression fail;
+- Team Setup van khuyen nghi Python 3.11, nen day la environment debt can xu ly truoc final release/installer.
+
+## Trang thai Week 1–7 sau closure
+
+Co the noi:
+
+- Week 1–2 da co artifact traceability/formal specification de bao ve rubric;
+- Week 3–6 co implementation baseline;
+- Week 7 co control-plane/session-readiness baseline.
+
+Khong duoc noi tat ca evidence live da DONE, vi con:
+
+- live PostgreSQL validation;
+- live platform session verification;
+- controlled BrowserAutomationAdapter E2E;
+- real Official API integration neu co authorization;
+- Redis/Celery decision;
+- authoritative assignment cu the cua Tu neu can cho phan planning.
+
+## Next task authoritative
+
+Sau closure nay, tiep tuc dung roadmap chinh thuc:
+
+```text
+Week 8 — controlled adapter evidence
+├─ BrowserAutomationAdapter E2E harness khong real-post mac dinh
+├─ Assisted/Playwright controlled cases
+├─ selector/error evidence capture
+├─ logging
+├─ platform session evidence read-only neu hop le
+└─ CAPTCHA/2FA -> USER_ACTION_REQUIRED evidence
+```
+
+Safety van giu:
+
+- `PUBLISH_EXECUTION_ENABLED=false`;
+- phien #43 khong mo browser platform;
+- khong login platform;
+- khong goi platform network de probe;
+- khong dang bai that;
+- khong bypass CAPTCHA/2FA.
 
 ---
 
