@@ -1496,6 +1496,38 @@ Mot artifact dirty proof da duoc tao trong qua trinh phat trien:
 
 Artifact dirty chi la proof-of-build trong phien, **khong phai ten artifact QA chinh thuc sau commit**.
 
+## Clean QA artifact da xac minh
+
+Sau khi source + handoff baseline duoc commit, pipeline day du da duoc chay lai tu working tree sach:
+
+- Git checkpoint dung de dat ten artifact: `1a8703d`
+- Artifact:
+  - `artifacts/test/AutoPost-Pro-Test-1a8703d.exe`
+- Size:
+  - **83.31 MB**
+- SHA-256:
+  - `9C44C509E16C5C46B43A74396A27790D690AB1A82D82224FAD6D2883B4A6D683`
+
+Clean build nay da PASS day du ca 6 gate:
+
+1. **119/119 automated tests PASS**;
+2. source compile/import PASS;
+3. PyInstaller one-file PASS;
+4. frozen import/resource smoke PASS;
+5. frozen FastAPI + runtime-info + dashboard HTML smoke PASS;
+6. SHA-256 artifact generation PASS.
+
+Frozen smoke cua clean artifact xac minh:
+- `frozen=True`;
+- `psycopg_impl=binary`;
+- bundled web resource hop le;
+- workbook resource hop le;
+- app-data temp override hop le;
+- HTTP startup tren localhost port tam hop le;
+- dashboard `/` render HTML hop le.
+
+Day la **QA Test Build clean dau tien co du packaging proof** cua baseline moi. Artifact nam trong `artifacts/` da gitignore, khong commit binary vao source repo.
+
 ## Gioi han can noi dung
 
 Test Build baseline **khong can Python/pip** tren may tester, nhung chua self-contained 100%:
