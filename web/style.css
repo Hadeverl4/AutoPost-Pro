@@ -2513,7 +2513,58 @@ body.video-detail-open {
     background: var(--surface-soft);
 }
 
+.account-actions {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.account-button {
+    min-height: 34px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 7px 10px;
+    border: 1px solid var(--glass-border);
+    border-radius: 9px;
+    background: var(--surface-soft);
+    color: var(--text-main);
+    text-decoration: none;
+    font-size: 0.72rem;
+    font-weight: 750;
+    cursor: pointer;
+}
+
+.account-button:hover {
+    border-color: color-mix(in srgb, var(--primary) 42%, var(--glass-border));
+    color: var(--primary);
+}
+
+.account-button.primary {
+    border-color: color-mix(in srgb, var(--primary) 45%, var(--glass-border));
+    background: color-mix(in srgb, var(--primary) 13%, var(--surface-soft));
+    color: var(--primary);
+}
+
+.account-user-chip {
+    max-width: 190px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 7px 9px;
+    border-radius: 9px;
+    background: var(--surface-soft);
+    color: var(--text-muted);
+    font-size: 0.7rem;
+    font-weight: 700;
+}
+
 @media (max-width: 900px) {
+    .account-user-chip,
+    .author-tag {
+        display: none !important;
+    }
+
     .video-list {
         grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
     }

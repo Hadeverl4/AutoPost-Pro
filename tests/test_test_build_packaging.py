@@ -107,9 +107,21 @@ class TestBuildContractTests(unittest.TestCase):
         self.assertIn("import psycopg", text)
         self.assertIn("psycopg.pq.__impl__", text)
         self.assertIn('os.path.join(web_dir, "index.html")', text)
+        self.assertIn('os.path.join(web_dir, "login.html")', text)
+        self.assertIn('os.path.join(web_dir, "support_user.html")', text)
+        self.assertIn('os.path.join(web_dir, "support_staff.html")', text)
+        self.assertIn('os.path.join(web_dir, "technical.html")', text)
+        self.assertIn('os.path.join(web_dir, "admin.html")', text)
+        self.assertIn('os.path.join(web_dir, "support_portal.js")', text)
+        self.assertIn('os.path.join(web_dir, "admin_portal.js")', text)
         self.assertIn("excel_path", text)
         self.assertIn("autopost_disable_browser_open", text)
         self.assertIn("autopost_port", text)
+
+        http_smoke = (ROOT / "tools" / "frozen_http_smoke.py").read_text(
+            encoding="utf-8"
+        ).lower()
+        self.assertIn('check_html(base_url + "/login")', http_smoke)
 
     def test_build_environment_is_separate_from_runtime_environment(self):
         text = (ROOT / "Setup_Build_Environment.bat").read_text(

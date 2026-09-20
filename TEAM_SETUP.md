@@ -63,12 +63,13 @@ Sau khi có Chrome, mỗi thành viên phải tạo browser profile riêng và t
 Mặc định file `.env` được tạo với:
 
 - `AUTH_ENFORCE=false`;
+- `GUEST_TOOL_ACCESS_ENABLED=true`;
 - `PUBLISH_RUNTIME_ENABLED=false`;
 - `PUBLISH_EXECUTION_ENABLED=false`.
 
 Vì vậy app có thể khởi động ở compatibility mode khi máy chưa provision PostgreSQL.
 
-Các chức năng persistent mới như User/RBAC, Product/Content persistence, Schedule, PublishTask và Worker cần PostgreSQL được provision và migration:
+Các chức năng persistent mới như User/RBAC, Support Center, Product/Content persistence, Schedule, PublishTask và Worker cần PostgreSQL được provision và migration:
 
 ```
 python -m alembic upgrade head
@@ -102,6 +103,16 @@ Setup_Database.bat
 ```
 
 Khi chưa chạy Database Setup, thành viên vẫn có thể dùng compatibility mode để test UI/AI/legacy automation. Không bật real publishing execution trước khi database và platform session đã sẵn sàng.
+
+### Guest va Support Center
+
+- Guest mac dinh van mo dashboard `/` va cac legacy tool API, nen user thuong khong bi bat dang nhap.
+- Nut `Dang nhap / Ho tro` tren dashboard la tuy chon.
+- Public registration chi tao role `USER`.
+- `USER` co portal `/support` de tao ticket/chat CSKH.
+- `SUPPORT`, `TECHNICIAN`, `ADMIN` co giao dien rieng va can PostgreSQL/RBAC.
+- CSKH/Ky thuat vien do Admin tao; khong chia se tai khoan nhan su giua cac thanh vien.
+- Chat/ticket la persistent data, vi vay compatibility mode khong co PostgreSQL chi dung Guest tool; khong duoc hieu la Support Center da co persistence khi database chua san sang.
 
 ## 6. Hai mức kiểm thử cho thành viên
 

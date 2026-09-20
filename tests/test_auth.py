@@ -8,7 +8,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 from starlette.middleware.sessions import SessionMiddleware
 
-from core.auth.permissions import ALL_PERMISSIONS
+from core.auth.permissions import ALL_PERMISSIONS, ROLE_PERMISSIONS
 from core.auth.bootstrap import initialize_auth
 from core.auth.router import router as auth_router
 from core.auth.security import hash_password, verify_password
@@ -53,7 +53,7 @@ class AuthServiceTests(unittest.TestCase):
         role_count = self.db.scalar(select(func.count()).select_from(Role))
 
         self.assertEqual(permission_count, len(ALL_PERMISSIONS))
-        self.assertEqual(role_count, 4)
+        self.assertEqual(role_count, len(ROLE_PERMISSIONS))
 
         admin = self.db.scalar(select(Role).where(Role.name == "ADMIN"))
         self.assertEqual({item.code for item in admin.permissions}, ALL_PERMISSIONS)
@@ -152,6 +152,60 @@ class AuthApiTests(unittest.TestCase):
 
     def test_login_session_me_and_logout(self):
         self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
+
+    def test_public_registration_always_creates_user_role_and_logs_in(self):
+        session_before = self.client.get("/api/auth/session")
+        self.assertEqual(session_before.status_code, 200)
+        self.assertFalse(session_before.json()["authenticated"])
+
+        response = self.client.post(
+            "/api/auth/register",
+            json={
+                "email": "new-user@example.com",
+                "password": "new-user-password-123",
+                "full_name": "New User",
+            },
+        )
+        self.assertEqual(response.status_code, 201, response.text)
+        self.assertEqual(response.json()["user"]["role"], "USER")
+
+        session_after = self.client.get("/api/auth/session")
+        self.assertEqual(session_after.status_code, 200, session_after.text)
+        self.assertTrue(session_after.json()["authenticated"])
+        self.assertEqual(session_after.json()["user"]["email"], "new-user@example.com")
+
+        with self.SessionLocal() as db:
+            registered = db.scalar(select(User).where(User.email == "new-user@example.com"))
+            self.assertIsNotNone(registered)
+            self.assertNotEqual(registered.password_hash, "new-user-password-123")
+            self.assertTrue(verify_password("new-user-password-123", registered.password_hash))
+
+        duplicate = self.client.post(
+            "/api/auth/register",
+            json={
+                "email": "NEW-USER@example.com",
+                "password": "another-password-123",
+            },
+        )
+        self.assertEqual(duplicate.status_code, 400)
+
+    def test_admin_can_create_support_and_technician_roles(self):
+        self.assertEqual(
+            self.login("admin@example.com", "admin-password-123").status_code,
+            200,
+        )
+        for role_name in ("SUPPORT", "TECHNICIAN"):
+            response = self.client.post(
+                "/api/auth/users",
+                json={
+                    "email": "{}@example.com".format(role_name.lower()),
+                    "password": "{}-password-123".format(role_name.lower()),
+                    "full_name": role_name.title(),
+                    "role_name": role_name,
+                },
+            )
+            self.assertEqual(response.status_code, 201, response.text)
+            self.assertEqual(response.json()["user"]["role"], role_name)
 
         response = self.login("admin@example.com", "admin-password-123")
         self.assertEqual(response.status_code, 200)

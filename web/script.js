@@ -59,6 +59,64 @@ document.addEventListener('DOMContentLoaded', () => {
 
     loadRuntimeInfo();
 
+    const accountLoginLink = document.getElementById('account-login-link');
+    const accountPortalLink = document.getElementById('account-portal-link');
+    const accountUserChip = document.getElementById('account-user-chip');
+    const accountLogout = document.getElementById('account-logout');
+
+    function portalForRole(role) {
+        switch (String(role || '').toUpperCase()) {
+            case 'ADMIN': return { href: '/admin', label: 'Admin' };
+            case 'SUPPORT': return { href: '/staff/support', label: 'CSKH' };
+            case 'TECHNICIAN': return { href: '/staff/technical', label: 'Kỹ thuật' };
+            case 'USER': return { href: '/support', label: 'Hỗ trợ' };
+            default: return { href: '/', label: 'Tài khoản' };
+        }
+    }
+
+    async function loadAccountSession() {
+        try {
+            const response = await fetch('/api/auth/session', {
+                credentials: 'same-origin',
+                cache: 'no-store',
+            });
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok || !data.authenticated || !data.user) {
+                accountLoginLink.hidden = false;
+                accountPortalLink.hidden = true;
+                accountUserChip.hidden = true;
+                accountLogout.hidden = true;
+                return;
+            }
+
+            const target = portalForRole(data.user.role);
+            accountLoginLink.hidden = true;
+            accountPortalLink.hidden = false;
+            accountPortalLink.href = target.href;
+            accountPortalLink.textContent = target.label;
+            accountUserChip.hidden = false;
+            accountUserChip.textContent = data.user.full_name || data.user.email;
+            accountUserChip.title = `${data.user.email} · ${data.user.role}`;
+            accountLogout.hidden = false;
+        } catch (error) {
+            console.warn('Không đọc được trạng thái tài khoản; giữ Guest UI:', error);
+            accountLoginLink.hidden = false;
+        }
+    }
+
+    accountLogout?.addEventListener('click', async () => {
+        try {
+            await fetch('/api/auth/logout', {
+                method: 'POST',
+                credentials: 'same-origin',
+            });
+        } finally {
+            window.location.reload();
+        }
+    });
+
+    loadAccountSession();
+
     function attemptCloseToolWindow() {
         if (runtimeStamp) {
             runtimeStamp.textContent = 'Runtime: backend đã tắt, đang đóng giao diện...';

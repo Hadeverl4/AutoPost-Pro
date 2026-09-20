@@ -169,7 +169,7 @@ class DatabaseSetupFlowTests(unittest.TestCase):
                 "database_url": masked_database_url(database_url),
                 "current_revisions": ["head"],
                 "expected_revisions": ["head"],
-                "table_count": 19,
+                "table_count": 21,
                 "user_count": 1,
                 "error": None,
             }
@@ -218,7 +218,7 @@ class DatabaseSetupFlowTests(unittest.TestCase):
                 "database_url": masked_database_url(database_url),
                 "current_revisions": ["head"],
                 "expected_revisions": ["head"],
-                "table_count": 19,
+                "table_count": 21,
                 "user_count": 0,
                 "error": None,
             }

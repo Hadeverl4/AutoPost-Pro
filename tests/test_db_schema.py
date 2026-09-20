@@ -32,6 +32,8 @@ EXPECTED_TABLES = {
     "roles",
     "schedule_targets",
     "schedules",
+    "support_messages",
+    "support_tickets",
     "users",
 }
 

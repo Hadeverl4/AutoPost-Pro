@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>AutoPost Pro - Admin</title>
+    <link rel="stylesheet" href="/static/portal.css?v=1.0.0">
+</head>
+<body class="portal-body">
+<div class="portal-shell">
+    <header class="portal-topbar">
+        <div class="portal-brand">
+            <div class="portal-mark">AD</div>
+            <div>
+                <h1>Admin Console</h1>
+                <p>Quản lý nhân sự, role và giám sát support.</p>
+            </div>
+        </div>
+        <div class="portal-actions">
+            <span class="portal-user">{{ principal.full_name or principal.email }}</span>
+            <a class="portal-btn" href="/">AutoPost</a>
+            <a class="portal-btn" href="/staff/support">CSKH</a>
+            <a class="portal-btn" href="/staff/technical">Kỹ thuật</a>
+            <button id="portal-logout" class="portal-btn danger">Đăng xuất</button>
+        </div>
+    </header>
+
+    <section class="admin-grid">
+        <div class="portal-panel admin-stat"><strong id="admin-user-count">–</strong><span>Tài khoản</span></div>
+        <div class="portal-panel admin-stat"><strong id="admin-open-count">–</strong><span>Ticket đang xử lý</span></div>
+        <div class="portal-panel admin-stat"><strong id="admin-escalated-count">–</strong><span>Ticket escalated</span></div>
+    </section>
+
+    <section class="portal-panel" style="margin-top:14px;">
+        <div class="portal-panel-head">
+            <h2>Tạo tài khoản nhân sự</h2>
+            <p>Admin tạo CSKH/Kỹ thuật viên; USER thường có thể tự đăng ký.</p>
+        </div>
+        <form id="admin-create-user" class="portal-form">
+            <div class="portal-inline">
+                <label>Họ tên<input id="admin-new-name" class="portal-field"></label>
+                <label>Email<input id="admin-new-email" class="portal-field" type="email" required></label>
+            </div>
+            <div class="portal-inline">
+                <label>Mật khẩu<input id="admin-new-password" class="portal-field" type="password" minlength="10" required></label>
+                <label>Role
+                    <select id="admin-new-role" class="portal-field">
+                        <option value="SUPPORT">CSKH / SUPPORT</option>
+                        <option value="TECHNICIAN">Kỹ thuật viên</option>
+                        <option value="USER">User</option>
+                        <option value="ADMIN">Admin</option>
+                    </select>
+                </label>
+            </div>
+            <button class="portal-btn primary" type="submit">Tạo tài khoản</button>
+        </form>
+    </section>
+
+    <section class="portal-panel" style="margin-top:14px;">
+        <div class="portal-panel-head"><h2>Người dùng & phân quyền</h2><p>Legacy roles vẫn được giữ để tương thích kỹ thuật.</p></div>
+        <div class="admin-table-wrap"><table class="admin-table">
+            <thead><tr><th>Email</th><th>Tên</th><th>Role</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+            <tbody id="admin-users"></tbody>
+        </table></div>
+    </section>
+
+    <section class="portal-panel" style="margin-top:14px;margin-bottom:20px;">
+        <div class="portal-panel-head"><h2>Ticket gần đây</h2><p>Admin nhìn toàn bộ luồng Support → Technician.</p></div>
+        <div id="admin-tickets" class="portal-ticket-list"></div>
+    </section>
+</div>
+<script src="/static/admin_portal.js?v=1.0.0"></script>
+</body>
+</html>

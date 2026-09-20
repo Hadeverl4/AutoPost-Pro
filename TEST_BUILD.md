@@ -58,6 +58,7 @@ Pipeline hiện có 6 gate:
    - không tự mở browser;
    - kiểm tra /api/runtime-info;
    - kiểm tra dashboard / trả HTML;
+   - kiểm tra `/login` trả HTML để xác nhận Login/Register resource được bundle;
    - tự dừng process;
 6. tạo SHA-256 và báo kích thước artifact.
 
@@ -101,7 +102,7 @@ Python interpreter và Python packages cần thiết được đóng gói trong 
 
 Baseline Test Build đầu tiên **chưa bundle**:
 - Google Chrome — cần cho Browser Automation vì engine hiện dùng channel="chrome";
-- PostgreSQL Server — chỉ cần khi muốn test đầy đủ Login/RBAC/persistent Schedule/PublishTask;
+- PostgreSQL Server — chỉ cần khi muốn test đầy đủ Login/RBAC/Support Center/persistent Schedule/PublishTask;
 - Gemini API key — mỗi tester dùng key riêng;
 - login YouTube/TikTok/Meta/X/Threads — mỗi tester tự đăng nhập profile riêng.
 
@@ -111,8 +112,11 @@ Do đó baseline EXE hiện phù hợp nhất cho:
 - Gemini sau khi cấu hình key;
 - Quality Analysis;
 - compatibility-mode flow;
+- Guest dashboard + Login/Register UI (không cần DB để render trang);
 - legacy Browser Automation trên máy có Chrome;
 - kiểm thử packaging/startup độc lập với Python environment.
+
+Support ticket/chat thật vẫn cần PostgreSQL vì `support_tickets` và `support_messages` là dữ liệu persistent. Guest không bị bắt đăng nhập để dùng legacy tool khi `GUEST_TOOL_ACCESS_ENABLED=true`.
 
 Full persistent/RBAC QA qua một EXE hoàn toàn self-contained vẫn là milestone tiếp theo của packaging; không được mô tả baseline này như đã bundle PostgreSQL/Chrome.
 
@@ -174,6 +178,7 @@ Default local .env vẫn giữ:
 
 ~~~text
 AUTH_ENFORCE=false
+GUEST_TOOL_ACCESS_ENABLED=true
 PUBLISH_RUNTIME_ENABLED=false
 PUBLISH_EXECUTION_ENABLED=false
 ~~~

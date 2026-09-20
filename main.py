@@ -18,7 +18,10 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from starlette.middleware.sessions import SessionMiddleware
 from core.auth.bootstrap import initialize_auth
-from core.auth.dependencies import require_permissions_if_enforced
+from core.auth.dependencies import (
+    allow_guest_tool_or_require_permissions,
+    require_roles,
+)
 from core.auth.middleware import AuthEnforcementMiddleware
 from core.auth.permissions import (
     AI_GENERATE,
@@ -36,6 +39,7 @@ from core.data_import.router import router as data_import_router
 from core.publishing.router import router as publishing_router
 from core.publishing.schedule_router import router as publishing_schedule_router
 from core.publishing.account_router import router as platform_account_health_router
+from core.support.router import router as support_router
 from core.publishing.runtime import get_default_runtime
 from core.config import Config, EXCEL_PATH, WEB_DIR
 from core.runtime_paths import APP_DATA_ROOT, config_path, is_frozen
@@ -94,6 +98,7 @@ app.include_router(data_import_router)
 app.include_router(publishing_router)
 app.include_router(publishing_schedule_router)
 app.include_router(platform_account_health_router)
+app.include_router(support_router)
 
 BATCH_STATE = {
     "status": "idle",
@@ -423,7 +428,55 @@ async def read_root(request: Request):
 async def login_page(request: Request):
     return templates.TemplateResponse(
         "login.html",
-        {"request": request, "auth_enforced": Config.AUTH_ENFORCE},
+        {
+            "request": request,
+            "auth_enforced": Config.AUTH_ENFORCE,
+            "guest_tool_access": Config.GUEST_TOOL_ACCESS_ENABLED,
+        },
+    )
+
+
+@app.get("/support", response_class=HTMLResponse)
+async def user_support_page(
+    request: Request,
+    principal=Depends(require_roles("USER", "ADMIN")),
+):
+    return templates.TemplateResponse(
+        "support_user.html",
+        {"request": request, "principal": principal},
+    )
+
+
+@app.get("/staff/support", response_class=HTMLResponse)
+async def support_staff_page(
+    request: Request,
+    principal=Depends(require_roles("SUPPORT", "ADMIN")),
+):
+    return templates.TemplateResponse(
+        "support_staff.html",
+        {"request": request, "principal": principal},
+    )
+
+
+@app.get("/staff/technical", response_class=HTMLResponse)
+async def technician_page(
+    request: Request,
+    principal=Depends(require_roles("TECHNICIAN", "ADMIN")),
+):
+    return templates.TemplateResponse(
+        "technical.html",
+        {"request": request, "principal": principal},
+    )
+
+
+@app.get("/admin", response_class=HTMLResponse)
+async def admin_page(
+    request: Request,
+    principal=Depends(require_roles("ADMIN")),
+):
+    return templates.TemplateResponse(
+        "admin.html",
+        {"request": request, "principal": principal},
     )
 
 @app.get("/favicon.ico", include_in_schema=False)
@@ -432,7 +485,7 @@ async def favicon():
 
 @app.get(
     "/api/videos",
-    dependencies=[Depends(require_permissions_if_enforced(CONTENT_READ))],
+    dependencies=[Depends(allow_guest_tool_or_require_permissions(CONTENT_READ))],
 )
 async def get_videos():
     videos = list_upload_videos()
@@ -446,7 +499,7 @@ async def runtime_info():
 
 @app.post(
     "/api/generate-content",
-    dependencies=[Depends(require_permissions_if_enforced(AI_GENERATE))],
+    dependencies=[Depends(allow_guest_tool_or_require_permissions(AI_GENERATE))],
 )
 async def generate_content(req: GenerateRequest):
     try:
@@ -469,7 +522,7 @@ async def generate_content(req: GenerateRequest):
 
 @app.get(
     "/api/schedule-policy",
-    dependencies=[Depends(require_permissions_if_enforced(PUBLISH_READ))],
+    dependencies=[Depends(allow_guest_tool_or_require_permissions(PUBLISH_READ))],
 )
 async def get_schedule_policy():
     return {"success": True, "policy": describe_policy_for_ui()}
@@ -488,7 +541,7 @@ def validate_batch_schedule_limits(batch):
 
 @app.post(
     "/api/start-batch",
-    dependencies=[Depends(require_permissions_if_enforced(PUBLISH_EXECUTE))],
+    dependencies=[Depends(allow_guest_tool_or_require_permissions(PUBLISH_EXECUTE))],
 )
 async def start_batch(req: BatchRequest, bg_tasks: BackgroundTasks):
     try:
@@ -536,7 +589,7 @@ async def start_batch(req: BatchRequest, bg_tasks: BackgroundTasks):
 
 @app.post(
     "/api/start-smart-batch",
-    dependencies=[Depends(require_permissions_if_enforced(AI_GENERATE, PUBLISH_EXECUTE))],
+    dependencies=[Depends(allow_guest_tool_or_require_permissions(AI_GENERATE, PUBLISH_EXECUTE))],
 )
 async def start_smart_batch(req: SmartBatchRequest, bg_tasks: BackgroundTasks):
     try:
@@ -584,7 +637,7 @@ async def start_smart_batch(req: SmartBatchRequest, bg_tasks: BackgroundTasks):
 
 @app.get(
     "/api/batch-status",
-    dependencies=[Depends(require_permissions_if_enforced(PUBLISH_READ))],
+    dependencies=[Depends(allow_guest_tool_or_require_permissions(PUBLISH_READ))],
 )
 async def batch_status():
     return get_batch_state()
@@ -592,7 +645,7 @@ async def batch_status():
 
 @app.post(
     "/api/stop-batch",
-    dependencies=[Depends(require_permissions_if_enforced(PUBLISH_EXECUTE))],
+    dependencies=[Depends(allow_guest_tool_or_require_permissions(PUBLISH_EXECUTE))],
 )
 async def stop_batch():
     request_stop()
@@ -607,7 +660,7 @@ async def stop_batch():
 
 @app.post(
     "/api/shutdown-app",
-    dependencies=[Depends(require_permissions_if_enforced(SETTINGS_MANAGE))],
+    dependencies=[Depends(allow_guest_tool_or_require_permissions(SETTINGS_MANAGE))],
 )
 async def shutdown_app():
     current_status = get_batch_state().get("status")
@@ -624,14 +677,14 @@ async def shutdown_app():
 
 @app.get(
     "/api/telegram-settings",
-    dependencies=[Depends(require_permissions_if_enforced(SETTINGS_MANAGE))],
+    dependencies=[Depends(allow_guest_tool_or_require_permissions(SETTINGS_MANAGE))],
 )
 async def get_telegram_settings():
     return telegram_public_status()
 
 @app.post(
     "/api/telegram-settings",
-    dependencies=[Depends(require_permissions_if_enforced(SETTINGS_MANAGE))],
+    dependencies=[Depends(allow_guest_tool_or_require_permissions(SETTINGS_MANAGE))],
 )
 async def update_telegram_settings(req: TelegramSettingsRequest):
     try:
@@ -647,7 +700,7 @@ async def update_telegram_settings(req: TelegramSettingsRequest):
 
 @app.post(
     "/api/test-telegram",
-    dependencies=[Depends(require_permissions_if_enforced(SETTINGS_MANAGE))],
+    dependencies=[Depends(allow_guest_tool_or_require_permissions(SETTINGS_MANAGE))],
 )
 async def test_telegram():
     success, message = send_telegram_message(
@@ -660,14 +713,14 @@ async def test_telegram():
 
 @app.get(
     "/api/ai-settings",
-    dependencies=[Depends(require_permissions_if_enforced(SETTINGS_MANAGE))],
+    dependencies=[Depends(allow_guest_tool_or_require_permissions(SETTINGS_MANAGE))],
 )
 async def get_ai_settings():
     return ai_public_status()
 
 @app.post(
     "/api/ai-settings",
-    dependencies=[Depends(require_permissions_if_enforced(SETTINGS_MANAGE))],
+    dependencies=[Depends(allow_guest_tool_or_require_permissions(SETTINGS_MANAGE))],
 )
 async def update_ai_settings(req: AISettingsRequest):
     try:
@@ -682,7 +735,7 @@ async def update_ai_settings(req: AISettingsRequest):
 
 @app.post(
     "/api/setup-profile",
-    dependencies=[Depends(require_permissions_if_enforced(PLATFORM_MANAGE))],
+    dependencies=[Depends(allow_guest_tool_or_require_permissions(PLATFORM_MANAGE))],
 )
 def setup_profile(req: SetupProfileRequest):
     try:
@@ -696,7 +749,7 @@ def setup_profile(req: SetupProfileRequest):
 
 @app.get(
     "/api/profile-names",
-    dependencies=[Depends(require_permissions_if_enforced(PUBLISH_READ))],
+    dependencies=[Depends(allow_guest_tool_or_require_permissions(PUBLISH_READ))],
 )
 def get_profile_names():
     import json
@@ -734,7 +787,7 @@ def load_profile_platform_settings():
 
 @app.get(
     "/api/profile-platform-settings/{profile}",
-    dependencies=[Depends(require_permissions_if_enforced(PUBLISH_READ))],
+    dependencies=[Depends(allow_guest_tool_or_require_permissions(PUBLISH_READ))],
 )
 def get_profile_platform_settings(profile: str):
     settings = load_profile_platform_settings()
@@ -742,7 +795,7 @@ def get_profile_platform_settings(profile: str):
 
 @app.post(
     "/api/profile-platform-settings",
-    dependencies=[Depends(require_permissions_if_enforced(PLATFORM_MANAGE))],
+    dependencies=[Depends(allow_guest_tool_or_require_permissions(PLATFORM_MANAGE))],
 )
 def save_profile_platform_settings(req: ProfilePlatformSettingsRequest):
     import json
@@ -772,7 +825,7 @@ def save_profile_platform_settings(req: ProfilePlatformSettingsRequest):
 
 @app.post(
     "/api/rename-profile",
-    dependencies=[Depends(require_permissions_if_enforced(PLATFORM_MANAGE))],
+    dependencies=[Depends(allow_guest_tool_or_require_permissions(PLATFORM_MANAGE))],
 )
 def rename_profile(req: RenameProfileRequest):
     import json
@@ -850,6 +903,13 @@ if __name__ == "__main__":
         info = get_runtime_info()
         required_resources = [
             os.path.join(WEB_DIR, "index.html"),
+            os.path.join(WEB_DIR, "login.html"),
+            os.path.join(WEB_DIR, "support_user.html"),
+            os.path.join(WEB_DIR, "support_staff.html"),
+            os.path.join(WEB_DIR, "technical.html"),
+            os.path.join(WEB_DIR, "admin.html"),
+            os.path.join(WEB_DIR, "support_portal.js"),
+            os.path.join(WEB_DIR, "admin_portal.js"),
             EXCEL_PATH,
         ]
         missing_resources = [path for path in required_resources if not os.path.exists(path)]

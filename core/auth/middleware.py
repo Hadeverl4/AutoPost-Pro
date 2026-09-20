@@ -15,8 +15,28 @@ PUBLIC_PATHS = {
     "/favicon.ico",
     "/api/runtime-info",
     "/api/auth/login",
+    "/api/auth/register",
+    "/api/auth/session",
 }
 PUBLIC_PREFIXES = ("/static/",)
+
+GUEST_TOOL_API_PATHS = {
+    "/api/videos",
+    "/api/generate-content",
+    "/api/schedule-policy",
+    "/api/start-batch",
+    "/api/start-smart-batch",
+    "/api/batch-status",
+    "/api/stop-batch",
+    "/api/shutdown-app",
+    "/api/telegram-settings",
+    "/api/test-telegram",
+    "/api/ai-settings",
+    "/api/setup-profile",
+    "/api/profile-names",
+    "/api/profile-platform-settings",
+    "/api/rename-profile",
+}
 
 
 class AuthEnforcementMiddleware(BaseHTTPMiddleware):
@@ -26,6 +46,13 @@ class AuthEnforcementMiddleware(BaseHTTPMiddleware):
 
         path = request.url.path
         if path in PUBLIC_PATHS or any(path.startswith(prefix) for prefix in PUBLIC_PREFIXES):
+            return await call_next(request)
+        if Config.GUEST_TOOL_ACCESS_ENABLED and path == "/":
+            return await call_next(request)
+        if Config.GUEST_TOOL_ACCESS_ENABLED and (
+            path in GUEST_TOOL_API_PATHS
+            or path.startswith("/api/profile-platform-settings/")
+        ):
             return await call_next(request)
 
         raw_user_id = request.session.get("user_id")

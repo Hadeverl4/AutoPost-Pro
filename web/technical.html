@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>AutoPost Pro - Kỹ thuật viên</title>
+    <link rel="stylesheet" href="/static/portal.css?v=1.0.0">
+</head>
+<body class="portal-body" data-support-role="TECHNICIAN">
+<div class="portal-shell">
+    <header class="portal-topbar">
+        <div class="portal-brand">
+            <div class="portal-mark">KT</div>
+            <div>
+                <h1>Giao diện Kỹ thuật viên</h1>
+                <p>Điều tra lỗi logic, selector, session và thay đổi UI nền tảng.</p>
+            </div>
+        </div>
+        <div class="portal-actions">
+            <span class="portal-user">{{ principal.full_name or principal.email }}</span>
+            <a class="portal-btn" href="/">AutoPost</a>
+            <button id="portal-logout" class="portal-btn danger">Đăng xuất</button>
+        </div>
+    </header>
+    <main class="portal-main">
+        <section class="portal-panel portal-sidebar">
+            <div class="portal-panel-head">
+                <h2>Ticket kỹ thuật</h2>
+                <p>Chỉ hiển thị ticket escalated/assigned phù hợp.</p>
+            </div>
+            <div class="portal-toolbar">
+                <button id="refresh-tickets" class="portal-btn">Làm mới</button>
+            </div>
+            <div id="ticket-list" class="portal-ticket-list"></div>
+        </section>
+        <section class="portal-panel portal-workspace">
+            <div id="ticket-head" class="ticket-detail-head">
+                <div><h2>Chọn ticket kỹ thuật</h2><p>Diagnostic context sẽ hiển thị cùng lịch sử chat.</p></div>
+            </div>
+            <div id="staff-controls" class="portal-toolbar hidden">
+                <select id="ticket-status" class="portal-field">
+                    <option value="FIX_IN_PROGRESS">FIX_IN_PROGRESS</option>
+                    <option value="FIX_READY">FIX_READY</option>
+                    <option value="VERIFYING">VERIFYING</option>
+                    <option value="RESOLVED">RESOLVED</option>
+                </select>
+                <button id="update-status" class="portal-btn success">Cập nhật kỹ thuật</button>
+            </div>
+            <div id="chat-messages" class="portal-chat"><div class="portal-empty">Chưa chọn ticket.</div></div>
+            <form id="message-form" class="portal-composer hidden">
+                <textarea id="message-body" placeholder="Ghi chú phân tích hoặc phản hồi khách hàng..."></textarea>
+                <div class="composer-actions">
+                    <label><input id="internal-note" type="checkbox" checked> Ghi chú nội bộ</label>
+                    <button class="portal-btn primary" type="submit">Gửi</button>
+                </div>
+            </form>
+        </section>
+    </main>
+</div>
+<script src="/static/support_portal.js?v=1.0.0"></script>
+</body>
+</html>

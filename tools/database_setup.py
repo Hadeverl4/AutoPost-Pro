@@ -502,7 +502,10 @@ def setup_database(args) -> int:
         "PUBLISH_EXECUTION_ENABLED=false"
     )
     if args.enable_auth:
-        print("[OK] AUTH_ENFORCE=true. Login is now required.")
+        print(
+            "[OK] AUTH_ENFORCE=true. Persistent/support/admin routes enforce accounts; "
+            "legacy tool access still follows GUEST_TOOL_ACCESS_ENABLED."
+        )
     if args.enable_runtime:
         print(
             "[OK] PUBLISH_RUNTIME_ENABLED=true. Durable scheduler can run, "

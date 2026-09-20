@@ -48,6 +48,7 @@ class Config:
         "postgresql+psycopg://autopost:autopost@127.0.0.1:5432/autopost_pro",
     )
     AUTH_ENFORCE = env_flag("AUTH_ENFORCE", False)
+    GUEST_TOOL_ACCESS_ENABLED = env_flag("GUEST_TOOL_ACCESS_ENABLED", True)
     AUTH_SESSION_SECRET = os.environ.get(
         "AUTH_SESSION_SECRET", "autopost-development-session-secret-change-me"
     )

@@ -942,7 +942,7 @@ Migration chain hien tai:
 
 `a488ab672eba -> c9f42a1e7b11 -> f2d8a4b7c901 -> b7e31f4a920d`
 
-Revision `b7e31f4a920d` chi bo sung health columns vao `platform_accounts`, nen tong so bang van la **19**.
+Tai milestone PlatformAccount health, revision `b7e31f4a920d` chi bo sung health columns vao `platform_accounts`, nen luc do tong so bang van la **19**. Sau module Support Center o revision `d91a7c5e4b20`, schema hien tai la **21 bang**.
 
 Circuit breaker baseline:
 
@@ -984,7 +984,7 @@ Validation baseline Tuan 7:
 
 - focused health/runtime suite: PASS;
 - full regression: **130/130 PASS**;
-- Alembic SQLite upgrade that: PASS, 19 bang, head `b7e31f4a920d`;
+- Alembic SQLite upgrade tai milestone Week 7: PASS, 19 bang, head `b7e31f4a920d`; schema hien tai sau Support Center duoc validate rieng o head `d91a7c5e4b20` voi 21 bang;
 - PostgreSQL offline migration compile: PASS;
 - compile/import/pip check/diff check: PASS.
 
@@ -1125,9 +1125,9 @@ Khong bypass. Task chuyen sang `USER_ACTION_REQUIRED` hoac `AUTH_REQUIRED`, de n
 
 Khi worker retry hoac crash/restart, cung mot logical publish operation khong duoc tao bai dang trung. `idempotency_key` la identity persistent de chan duplicate task/operation.
 
-### Tai sao chon RBAC 4 role?
+### Tai sao RBAC hien co ca role nghiep vu cu va role van hanh moi?
 
-Vi no tach ro quan tri, bien tap noi dung, van hanh publishing va chi doc; du de minh hoa least privilege ma khong lam mo hinh qua phuc tap cho pham vi KLCN.
+Baseline KLCN ban dau dung `ADMIN / EDITOR / PUBLISHER / VIEWER` de tach quan tri, bien tap noi dung, van hanh publishing va chi doc. Khi bo sung Support Center, he thong giu cac role nay de tuong thich va them `USER / SUPPORT / TECHNICIAN`; `ADMIN` la role quan tri chung. `USER` la tai khoan tuy chon cua nguoi dung cuoi de chat/ticket, `SUPPORT` tiep nhan-va-phan-loai su co, `TECHNICIAN` xu ly su co logic/selector/platform UI. Quyen van duoc enforcement theo permission thay vi hard-code giao dien, nen van giu least privilege.
 
 ### Tai sao importer khong tu tao SKU tu ten file?
 
@@ -1162,7 +1162,7 @@ Khong. Score la decision-support evidence. Content van vao `NEEDS_REVIEW`; user/
 Khi file Word master duoc dua vao workspace, can dong bo cac muc sau tu tai lieu nay:
 
 1. Architecture diagram.
-2. ERD 19 bang (bao gom `content_quality_results` va `schedule_targets`).
+2. ERD 21 bang (bo sung `support_tickets` va `support_messages` ben canh `content_quality_results` va `schedule_targets`).
 3. Use-case by role.
 4. Content state machine.
 5. PublishTask state machine.
@@ -1173,3 +1173,99 @@ Khi file Word master duoc dua vao workspace, can dong bo cac muc sau tu tai lieu
 10. Implementation status va roadmap.
 11. Content Quality Algorithm: TF-IDF, cosine similarity, quality score, experiment va UI integration.
 12. Deployment/test reproducibility: Team Setup, Database Setup, dependency lock, preflight va quy trinh QA tren may thanh vien khac.
+
+## 22. Support Center / ho tro van hanh - EXTENSION DA CO BASELINE
+
+Day la **module mo rong ho tro van hanh**, khong thay doi muc tieu loi cua de tai:
+
+`AI -> Review -> Schedule -> Publish -> Monitor`.
+
+### Guest va tai khoan tuy chon
+
+- `GUEST_TOOL_ACCESS_ENABLED=true` mac dinh: nguoi dung van dung dashboard va legacy automation nhu truoc ma khong can dang nhap.
+- Public registration chi tao role `USER`; client khong duoc tu chon role.
+- `USER` dang nhap de tao ticket va chat voi CSKH.
+- `SUPPORT` va `TECHNICIAN` chi do Admin tao/phan quyen.
+- Neu tat guest mode, dashboard va legacy API quay ve strict authentication behavior.
+
+### Workflow ho tro
+
+```text
+USER
+  -> OPEN ticket + public chat
+SUPPORT
+  -> IN_PROGRESS / WAITING_USER
+  -> reply customer
+  -> internal note
+  -> ESCALATED -> TECHNICIAN / ADMIN
+TECHNICIAN
+  -> FIX_IN_PROGRESS
+  -> FIX_READY
+  -> VERIFYING
+  -> RESOLVED
+USER/SUPPORT
+  -> CLOSED
+```
+
+Category baseline:
+
+- `GENERAL_HELP`
+- `ACCOUNT_SESSION`
+- `AI_GENERATION`
+- `SCHEDULER`
+- `PUBLISHING`
+- `PLATFORM_UI_CHANGED`
+- `SELECTOR_FAILURE`
+- `SYSTEM_LOGIC`
+- `PERFORMANCE`
+- `OTHER`
+
+Ticket co the dinh kem `related_entity_type/id` va `diagnostic_context` (app version, runtime token, browser user-agent, error/evidence) de CSKH co context dieu tra ngay tu dau.
+
+### Public chat va internal note
+
+- `CUSTOMER`: user va staff deu thay.
+- `INTERNAL`: chi `SUPPORT / TECHNICIAN / ADMIN` thay.
+- User gui visibility `INTERNAL` bi server ep ve `CUSTOMER`, nen user khong the tu tao internal note.
+
+### UI rieng theo role
+
+- `/support`: User Support portal.
+- `/staff/support`: CSKH queue, assignment, chat, escalation, status.
+- `/staff/technical`: ticket ky thuat, diagnostic context, fix-state.
+- `/admin`: user/role management + support overview.
+- `/login`: Login + public USER registration + nut tiep tuc Guest.
+- Dashboard `/`: nut account thay doi theo session/role, nhung Guest van dung tool binh thuong.
+
+Role route duoc gate o backend bang dependency, khong chi an/hien frontend.
+
+### Persistence
+
+Migration moi:
+
+`d91a7c5e4b20_add_support_center.py`
+
+Chain hien tai:
+
+`a488ab672eba -> c9f42a1e7b11 -> f2d8a4b7c901 -> b7e31f4a920d -> d91a7c5e4b20`
+
+Tables moi:
+
+- `support_tickets`
+- `support_messages`
+
+Schema hien tai: **21 tables** tinh ca `alembic_version` trong SQLite migration validation.
+
+Validation milestone:
+
+- SQLite real `upgrade head`: PASS, 21 tables;
+- `support_tickets` + `support_messages`: PASS;
+- PostgreSQL offline SQL compile: PASS;
+- single Alembic head: `d91a7c5e4b20`;
+- focused Auth/Support/Guest/UI/schema/packaging regression: **39/39 PASS**;
+- full regression final checkpoint: **147/147 PASS**;
+- JS syntax (`script.js`, `support_portal.js`, `admin_portal.js`): PASS.
+
+### Scope caveat
+
+Support Center bo sung cho user management/RBAC, security va monitoring/error workflow, nhung **khong phai requirement loi bat buoc cua de cuong**. Khi bao cao, trinh bay no la module mo rong van hanh giup xu ly su co khi logic tool/selector/session/platform UI thay doi.

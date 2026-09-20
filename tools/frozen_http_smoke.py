@@ -97,8 +97,10 @@ def run_http_smoke(exe_path: Path, timeout_seconds: float = 30.0) -> int:
             )
 
         check_html(base_url + "/")
+        check_html(base_url + "/login")
         print("[HTTP-SMOKE] runtime-info OK")
         print("[HTTP-SMOKE] dashboard HTML OK")
+        print("[HTTP-SMOKE] login/register HTML OK")
         print("[HTTP-SMOKE] frozen=True")
         print("[HTTP-SMOKE] port={}".format(port))
         return 0

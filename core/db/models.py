@@ -100,6 +100,17 @@ class User(TimestampMixin, Base):
     role: Mapped[Role] = relationship(back_populates="users")
     products: Mapped[List["Product"]] = relationship(back_populates="created_by")
     platform_accounts: Mapped[List["PlatformAccount"]] = relationship(back_populates="user")
+    support_tickets_created: Mapped[List["SupportTicket"]] = relationship(
+        foreign_keys="SupportTicket.created_by_user_id",
+        back_populates="created_by",
+    )
+    support_tickets_assigned: Mapped[List["SupportTicket"]] = relationship(
+        foreign_keys="SupportTicket.assigned_to_user_id",
+        back_populates="assigned_to",
+    )
+    support_messages: Mapped[List["SupportMessage"]] = relationship(
+        back_populates="sender"
+    )
 
 
 class Product(TimestampMixin, Base):
@@ -472,6 +483,92 @@ class PublishResult(Base):
     )
 
     task: Mapped[PublishTask] = relationship(back_populates="result")
+
+
+class SupportTicket(TimestampMixin, Base):
+    __tablename__ = "support_tickets"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, default=new_uuid
+    )
+    created_by_user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    assigned_to_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        index=True,
+    )
+    subject: Mapped[str] = mapped_column(String(255), nullable=False)
+    category: Mapped[str] = mapped_column(
+        String(64), nullable=False, default="GENERAL_HELP", index=True
+    )
+    priority: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="NORMAL", index=True
+    )
+    status: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="OPEN", index=True
+    )
+    escalated_to_role: Mapped[Optional[str]] = mapped_column(String(64), index=True)
+    related_entity_type: Mapped[Optional[str]] = mapped_column(String(64), index=True)
+    related_entity_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid(as_uuid=True), index=True
+    )
+    diagnostic_context: Mapped[Dict[str, Any]] = mapped_column(
+        JSON, nullable=False, default=dict
+    )
+    resolved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    closed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+
+    created_by: Mapped[User] = relationship(
+        foreign_keys=[created_by_user_id],
+        back_populates="support_tickets_created",
+    )
+    assigned_to: Mapped[Optional[User]] = relationship(
+        foreign_keys=[assigned_to_user_id],
+        back_populates="support_tickets_assigned",
+    )
+    messages: Mapped[List["SupportMessage"]] = relationship(
+        back_populates="ticket",
+        cascade="all, delete-orphan",
+        order_by="SupportMessage.created_at",
+    )
+
+
+class SupportMessage(Base):
+    __tablename__ = "support_messages"
+
+    id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), primary_key=True, default=new_uuid
+    )
+    ticket_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("support_tickets.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    sender_user_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    visibility: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="CUSTOMER", index=True
+    )
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+        index=True,
+    )
+
+    ticket: Mapped[SupportTicket] = relationship(back_populates="messages")
+    sender: Mapped[User] = relationship(back_populates="support_messages")
 
 
 class ActivityLog(Base):

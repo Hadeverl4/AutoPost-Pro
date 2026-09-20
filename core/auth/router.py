@@ -10,6 +10,7 @@ from core.auth.schemas import (
     ChangePasswordRequest,
     CreateUserRequest,
     LoginRequest,
+    RegisterRequest,
     UpdateUserRoleRequest,
     UpdateUserStatusRequest,
 )
@@ -24,6 +25,7 @@ from core.auth.service import (
     principal_from_user,
     set_user_active,
     set_user_role,
+    seed_rbac,
 )
 from core.db.session import get_db
 
@@ -64,6 +66,53 @@ def login(request: Request, req: LoginRequest, db: Session = Depends(get_db)):
     request.session.clear()
     request.session["user_id"] = str(principal.user_id)
     return {"success": True, "user": principal_payload(principal)}
+
+
+@router.post("/register", status_code=201)
+def register(request: Request, req: RegisterRequest, db: Session = Depends(get_db)):
+    try:
+        seed_rbac(db)
+        user = create_user(
+            db,
+            email=req.email,
+            password=req.password,
+            role_name="USER",
+            full_name=req.full_name,
+        )
+        user = get_user_by_id(db, user.id)
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    except SQLAlchemyError as error:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Support account database is unavailable.",
+        ) from error
+
+    principal = principal_from_user(user)
+    request.session.clear()
+    request.session["user_id"] = str(principal.user_id)
+    return {"success": True, "user": principal_payload(principal)}
+
+
+@router.get("/session")
+def session_info(request: Request, db: Session = Depends(get_db)):
+    raw_user_id = request.session.get("user_id")
+    if not raw_user_id:
+        return {"success": True, "authenticated": False, "user": None}
+    try:
+        user_id = uuid.UUID(str(raw_user_id))
+        user = get_user_by_id(db, user_id)
+    except (TypeError, ValueError, SQLAlchemyError):
+        request.session.clear()
+        return {"success": True, "authenticated": False, "user": None}
+    if user is None or not user.is_active:
+        request.session.clear()
+        return {"success": True, "authenticated": False, "user": None}
+    return {
+        "success": True,
+        "authenticated": True,
+        "user": user_payload(user),
+    }
 
 
 @router.post("/logout")

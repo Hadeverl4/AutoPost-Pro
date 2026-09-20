@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>AutoPost Pro - CSKH</title>
+    <link rel="stylesheet" href="/static/portal.css?v=1.0.0">
+</head>
+<body class="portal-body" data-support-role="SUPPORT">
+<div class="portal-shell">
+    <header class="portal-topbar">
+        <div class="portal-brand">
+            <div class="portal-mark">CS</div>
+            <div>
+                <h1>Giao diện CSKH</h1>
+                <p>Tiếp nhận, hướng dẫn và chuyển lỗi kỹ thuật.</p>
+            </div>
+        </div>
+        <div class="portal-actions">
+            <span class="portal-user">{{ principal.full_name or principal.email }}</span>
+            <a class="portal-btn" href="/">AutoPost</a>
+            <button id="portal-logout" class="portal-btn danger">Đăng xuất</button>
+        </div>
+    </header>
+    <main class="portal-main">
+        <section class="portal-panel portal-sidebar">
+            <div class="portal-panel-head">
+                <h2>Hàng đợi hỗ trợ</h2>
+                <p>Ưu tiên phân loại đúng trước khi chuyển kỹ thuật.</p>
+            </div>
+            <div class="portal-toolbar">
+                <select id="ticket-filter" class="portal-field">
+                    <option value="">Tất cả trạng thái</option>
+                    <option value="OPEN">OPEN</option>
+                    <option value="IN_PROGRESS">IN_PROGRESS</option>
+                    <option value="WAITING_USER">WAITING_USER</option>
+                    <option value="ESCALATED">ESCALATED</option>
+                    <option value="RESOLVED">RESOLVED</option>
+                    <option value="CLOSED">CLOSED</option>
+                </select>
+                <button id="refresh-tickets" class="portal-btn">Làm mới</button>
+            </div>
+            <div id="ticket-list" class="portal-ticket-list"></div>
+        </section>
+        <section class="portal-panel portal-workspace">
+            <div id="ticket-head" class="ticket-detail-head">
+                <div><h2>Chọn ticket</h2><p>Thông tin khách hàng và lỗi sẽ hiển thị tại đây.</p></div>
+            </div>
+            <div id="staff-controls" class="portal-toolbar hidden">
+                <select id="assign-user" class="portal-field"><option value="">Chưa gán</option></select>
+                <button id="assign-ticket" class="portal-btn">Gán xử lý</button>
+                <button id="escalate-tech" class="portal-btn">Chuyển kỹ thuật</button>
+                <button id="escalate-admin" class="portal-btn">Báo Admin</button>
+                <select id="ticket-status" class="portal-field">
+                    <option value="IN_PROGRESS">IN_PROGRESS</option>
+                    <option value="WAITING_USER">WAITING_USER</option>
+                    <option value="RESOLVED">RESOLVED</option>
+                    <option value="CLOSED">CLOSED</option>
+                </select>
+                <button id="update-status" class="portal-btn success">Cập nhật</button>
+            </div>
+            <div id="chat-messages" class="portal-chat"><div class="portal-empty">Chưa chọn ticket.</div></div>
+            <form id="message-form" class="portal-composer hidden">
+                <textarea id="message-body" placeholder="Trả lời khách hàng hoặc ghi chú nội bộ..."></textarea>
+                <div class="composer-actions">
+                    <label><input id="internal-note" type="checkbox"> Ghi chú nội bộ</label>
+                    <button class="portal-btn primary" type="submit">Gửi</button>
+                </div>
+            </form>
+        </section>
+    </main>
+</div>
+<script src="/static/support_portal.js?v=1.0.0"></script>
+</body>
+</html>
