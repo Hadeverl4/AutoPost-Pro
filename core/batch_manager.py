@@ -3,7 +3,7 @@ import os
 import time
 import traceback
 from datetime import datetime
-from typing import Dict, List
+from typing import Any, Callable, Dict, List, Optional
 
 from core.ai_service import AIGenerationError, generate_content_sync
 from core.batch_control import BatchStoppedError, is_stop_requested
@@ -80,38 +80,88 @@ def _merge_generated_content(item: BatchItem, generated) -> None:
         item.content.threads.description = _content(generated.threads, "description")
 
 
-def _run_platform_step(results: List[Dict], video_name: str, platform: str, runner):
+ProgressCallback = Optional[Callable[[str, Dict[str, Any]], None]]
+
+
+def _emit_progress(progress_callback: ProgressCallback, event: str, **payload) -> None:
+    if progress_callback is None:
+        return
+    try:
+        progress_callback(event, payload)
+    except Exception as progress_error:
+        # UI telemetry must never break the publishing flow.
+        log_line("WARN", "Progress", f"Khong cap nhat duoc UI progress: {progress_error}")
+
+
+def _run_platform_step(
+    results: List[Dict],
+    video_name: str,
+    platform: str,
+    runner,
+    progress_callback: ProgressCallback = None,
+    platform_key: Optional[str] = None,
+):
     started_at = datetime.now().isoformat(timespec="seconds")
     step_timer = timer_start()
+    progress_platform = platform_key or platform.lower()
+    _emit_progress(
+        progress_callback,
+        "platform_start",
+        filename=video_name,
+        platform=progress_platform,
+        label=platform,
+        started_at=started_at,
+    )
     log_line("START", platform, f"Bat dau xu ly: {video_name}")
     try:
         runner()
         elapsed = timer_elapsed(step_timer)
+        finished_at = datetime.now().isoformat(timespec="seconds")
         results.append(
             {
                 "video": video_name,
                 "platform": platform,
                 "status": "success",
                 "started_at": started_at,
-                "finished_at": datetime.now().isoformat(timespec="seconds"),
+                "finished_at": finished_at,
                 "duration": format_duration(elapsed),
                 "error": "",
             }
+        )
+        _emit_progress(
+            progress_callback,
+            "platform_success",
+            filename=video_name,
+            platform=progress_platform,
+            label=platform,
+            finished_at=finished_at,
+            duration=format_duration(elapsed),
         )
         log_line("DONE", platform, f"Hoan tat: {video_name}", elapsed)
     except Exception as e:
         elapsed = timer_elapsed(step_timer)
         error_text = str(e)
+        finished_at = datetime.now().isoformat(timespec="seconds")
         results.append(
             {
                 "video": video_name,
                 "platform": platform,
                 "status": "error",
                 "started_at": started_at,
-                "finished_at": datetime.now().isoformat(timespec="seconds"),
+                "finished_at": finished_at,
                 "duration": format_duration(elapsed),
                 "error": error_text,
             }
+        )
+        _emit_progress(
+            progress_callback,
+            "platform_error",
+            filename=video_name,
+            platform=progress_platform,
+            label=platform,
+            finished_at=finished_at,
+            duration=format_duration(elapsed),
+            error=error_text,
         )
         log_line("ERROR", platform, f"{video_name}: {error_text}", elapsed)
         log_line("DETAIL", platform, "Chi tiet loi ben duoi.")
@@ -143,6 +193,7 @@ def run_batch_task_v2(
     pipeline_start_time: float = None,
     profile: str = "browser_profile",
     auto_shutdown: bool = False,
+    progress_callback: ProgressCallback = None,
 ):
     os.environ["ACTIVE_BROWSER_PROFILE"] = profile
     if pipeline_start_time is None:
@@ -196,6 +247,13 @@ def run_batch_task_v2(
                 _raise_if_stopped()
                 video_timer = timer_start()
                 vid_path = f"uploads/{item.filename}"
+                _emit_progress(
+                    progress_callback,
+                    "video_start",
+                    filename=item.filename,
+                    index=idx,
+                    total=len(batch),
+                )
                 log_section(f"VIDEO {idx + 1}/{len(batch)}")
                 log_line("START", "Video", item.filename)
                 log_line("INFO", "Schedule", item.schedule_time)
@@ -217,6 +275,8 @@ def run_batch_task_v2(
                             click_publish=click_post,
                             browser_context=browser_context,
                         ),
+                        progress_callback,
+                        "youtube",
                     )
 
                 if "tiktok" in item.platforms:
@@ -232,6 +292,8 @@ def run_batch_task_v2(
                             click_post=click_post,
                             browser_context=browser_context,
                         ),
+                        progress_callback,
+                        "tiktok",
                     )
 
                 if "meta" in item.platforms:
@@ -250,6 +312,8 @@ def run_batch_task_v2(
                             publish_facebook="facebook" in item.meta_targets,
                             publish_instagram="instagram" in item.meta_targets,
                         ),
+                        progress_callback,
+                        "meta",
                     )
 
                 if "x" in item.platforms:
@@ -265,6 +329,8 @@ def run_batch_task_v2(
                             click_post=click_post,
                             browser_context=browser_context,
                         ),
+                        progress_callback,
+                        "x",
                     )
 
                 if "threads" in item.platforms:
@@ -280,8 +346,21 @@ def run_batch_task_v2(
                             click_post=click_post,
                             browser_context=browser_context,
                         ),
+                        progress_callback,
+                        "threads",
                     )
 
+                video_results = [result for result in results if result["video"] == item.filename]
+                video_has_error = any(result["status"] == "error" for result in video_results)
+                _emit_progress(
+                    progress_callback,
+                    "video_done",
+                    filename=item.filename,
+                    index=idx,
+                    total=len(batch),
+                    status="completed_with_errors" if video_has_error else "completed",
+                    duration=format_duration(timer_elapsed(video_timer)),
+                )
                 log_line("DONE", "Video", f"Hoan tat video {idx + 1}/{len(batch)}: {item.filename}", timer_elapsed(video_timer))
 
                 if idx < len(batch) - 1:
@@ -290,6 +369,7 @@ def run_batch_task_v2(
         except Exception as e:
             log_line("ERROR", "Browser", f"Loi khi khoi chay trinh duyet hoac dang bai: {e}")
             traceback.print_exc()
+            raise
         finally:
             if browser_context:
                 try:
@@ -320,6 +400,7 @@ def smart_prepare_and_run_task(
     click_post: bool = True,
     profile: str = "browser_profile",
     auto_shutdown: bool = False,
+    progress_callback: ProgressCallback = None,
 ):
     os.environ["ACTIVE_BROWSER_PROFILE"] = profile
     pipeline_start_time = time.time()
@@ -338,6 +419,13 @@ def smart_prepare_and_run_task(
         missing_fields = _get_missing_content_fields(item)
         if missing_fields:
             ai_timer = timer_start()
+            _emit_progress(
+                progress_callback,
+                "ai_start",
+                filename=item.filename,
+                index=idx,
+                total=len(batch),
+            )
             log_line(
                 "START",
                 "AI",
@@ -358,6 +446,13 @@ def smart_prepare_and_run_task(
                     )
 
                 log_line("DONE", "AI", f"Da bu du noi dung cho: {item.filename}", timer_elapsed(ai_timer))
+                _emit_progress(
+                    progress_callback,
+                    "ai_success",
+                    filename=item.filename,
+                    index=idx,
+                    total=len(batch),
+                )
                 ready_batch.append(item)
             except BatchStoppedError:
                 log_line("STOP", "AI", f"Da dung trong luc tao noi dung cho: {item.filename}", timer_elapsed(ai_timer))
@@ -377,6 +472,15 @@ def smart_prepare_and_run_task(
                         "error": str(e),
                     }
                 )
+                _emit_progress(
+                    progress_callback,
+                    "ai_error",
+                    filename=item.filename,
+                    index=idx,
+                    total=len(batch),
+                    error_code=e.error_code or "AI_ERROR",
+                    error=str(e),
+                )
                 log_line(
                     "SKIP",
                     "AI",
@@ -391,6 +495,13 @@ def smart_prepare_and_run_task(
                 raise
         else:
             log_line("SKIP", "AI", f"[{idx + 1}/{len(batch)}] Da du noi dung: {item.filename}")
+            _emit_progress(
+                progress_callback,
+                "ai_ready",
+                filename=item.filename,
+                index=idx,
+                total=len(batch),
+            )
             ready_batch.append(item)
 
     if ai_failures:
@@ -409,7 +520,14 @@ def smart_prepare_and_run_task(
         "Batch",
         f"Chuyen {len(ready_batch)}/{len(batch)} video da du noi dung sang buoc dang.",
     )
-    run_batch_task_v2(ready_batch, click_post, pipeline_start_time, profile, auto_shutdown)
+    run_batch_task_v2(
+        ready_batch,
+        click_post,
+        pipeline_start_time,
+        profile,
+        auto_shutdown,
+        progress_callback,
+    )
     return {
         "ready_count": len(ready_batch),
         "ai_failed_count": len(ai_failures),

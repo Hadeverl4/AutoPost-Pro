@@ -9,6 +9,7 @@ import socket
 import time
 import urllib.error
 import urllib.request
+import copy
 from datetime import datetime
 import uvicorn
 from fastapi import FastAPI, Request, BackgroundTasks, Depends
@@ -93,8 +94,109 @@ BATCH_STATE = {
     "message": "Chưa có tiến trình nào đang chạy.",
     "started_at": None,
     "finished_at": None,
+    "current_video": None,
+    "total_videos": 0,
+    "completed_videos": 0,
+    "videos": [],
 }
 BATCH_STATE_LOCK = threading.Lock()
+
+PLATFORM_LABELS = {
+    "youtube": "YouTube",
+    "tiktok": "TikTok",
+    "meta": "Meta",
+    "x": "X",
+    "threads": "Threads",
+}
+
+
+def _new_platform_progress(platform: str):
+    return {
+        "key": platform,
+        "label": PLATFORM_LABELS.get(platform, platform),
+        "status": "pending",
+        "started_at": None,
+        "finished_at": None,
+        "duration": None,
+        "error": None,
+    }
+
+
+def initialize_batch_progress(batch):
+    videos = []
+    for item in batch:
+        platforms = getattr(item, "platforms", []) or []
+        videos.append(
+            {
+                "filename": getattr(item, "filename", ""),
+                "schedule_time": getattr(item, "schedule_time", ""),
+                "status": "queued",
+                "ai_status": "ready",
+                "error": None,
+                "duration": None,
+                "platforms": {
+                    platform: _new_platform_progress(platform)
+                    for platform in platforms
+                },
+            }
+        )
+
+    with BATCH_STATE_LOCK:
+        BATCH_STATE["videos"] = videos
+        BATCH_STATE["total_videos"] = len(videos)
+        BATCH_STATE["completed_videos"] = 0
+        BATCH_STATE["current_video"] = None
+
+
+def update_batch_progress(event: str, payload):
+    filename = str((payload or {}).get("filename") or "")
+    with BATCH_STATE_LOCK:
+        video = next(
+            (item for item in BATCH_STATE.get("videos", []) if item.get("filename") == filename),
+            None,
+        )
+        if video is None:
+            return
+
+        if event == "ai_start":
+            video["status"] = "preparing"
+            video["ai_status"] = "running"
+        elif event in {"ai_success", "ai_ready"}:
+            video["status"] = "queued"
+            video["ai_status"] = "success"
+        elif event == "ai_error":
+            video["status"] = "skipped_ai"
+            video["ai_status"] = "error"
+            video["error"] = payload.get("error")
+        elif event == "video_start":
+            video["status"] = "running"
+            BATCH_STATE["current_video"] = filename
+        elif event in {"platform_start", "platform_success", "platform_error"}:
+            platform_key = str(payload.get("platform") or "")
+            platform = video.get("platforms", {}).get(platform_key)
+            if platform is not None:
+                if event == "platform_start":
+                    platform["status"] = "running"
+                    platform["started_at"] = payload.get("started_at")
+                elif event == "platform_success":
+                    platform["status"] = "success"
+                    platform["finished_at"] = payload.get("finished_at")
+                    platform["duration"] = payload.get("duration")
+                    platform["error"] = None
+                else:
+                    platform["status"] = "error"
+                    platform["finished_at"] = payload.get("finished_at")
+                    platform["duration"] = payload.get("duration")
+                    platform["error"] = payload.get("error")
+        elif event == "video_done":
+            video["status"] = payload.get("status") or "completed"
+            video["duration"] = payload.get("duration")
+            BATCH_STATE["current_video"] = None
+
+        terminal_statuses = {"completed", "completed_with_errors", "skipped_ai", "failed", "stopped"}
+        BATCH_STATE["completed_videos"] = sum(
+            1 for item in BATCH_STATE.get("videos", []) if item.get("status") in terminal_statuses
+        )
 
 def set_batch_state(status: str, message: str):
     now = datetime.now().isoformat(timespec="seconds")
@@ -106,12 +208,17 @@ def set_batch_state(status: str, message: str):
             BATCH_STATE["finished_at"] = None
         elif status in ["completed", "failed", "stopped", "idle"]:
             BATCH_STATE["finished_at"] = now
+            if status in {"failed", "stopped"}:
+                for video in BATCH_STATE.get("videos", []):
+                    if video.get("status") in {"running", "preparing"}:
+                        video["status"] = status
+            BATCH_STATE["current_video"] = None
         elif status == "stopping":
             BATCH_STATE["finished_at"] = None
 
 def get_batch_state():
     with BATCH_STATE_LOCK:
-        return dict(BATCH_STATE)
+        return copy.deepcopy(BATCH_STATE)
 
 def get_last_scheduled_video_info(batch):
     if not batch:
@@ -354,8 +461,18 @@ async def start_batch(req: BatchRequest, bg_tasks: BackgroundTasks):
                 },
             )
         os.environ["ACTIVE_BROWSER_PROFILE"] = req.profile or "browser_profile"
+        initialize_batch_progress(req.batch)
         set_batch_state("running", "Đang chạy chuỗi hẹn lịch.")
-        bg_tasks.add_task(run_batch_with_state, run_batch_task_v2, req.batch, req.click_post, None, req.profile or "browser_profile", req.auto_shutdown)
+        bg_tasks.add_task(
+            run_batch_with_state,
+            run_batch_task_v2,
+            req.batch,
+            req.click_post,
+            None,
+            req.profile or "browser_profile",
+            req.auto_shutdown,
+            update_batch_progress,
+        )
         return {"success": True, "message": "Batch started"}
     except Exception as e:
         set_batch_state("failed", f"Không thể khởi chạy batch: {e}")
@@ -392,8 +509,18 @@ async def start_smart_batch(req: SmartBatchRequest, bg_tasks: BackgroundTasks):
                 },
             )
         os.environ["ACTIVE_BROWSER_PROFILE"] = req.profile or "browser_profile"
+        initialize_batch_progress(req.batch)
         set_batch_state("running", "Đang tự viết mô tả còn thiếu và chạy chuỗi hẹn lịch.")
-        bg_tasks.add_task(run_batch_with_state, smart_prepare_and_run_task, req.batch, req.prompt, req.click_post, req.profile or "browser_profile", req.auto_shutdown)
+        bg_tasks.add_task(
+            run_batch_with_state,
+            smart_prepare_and_run_task,
+            req.batch,
+            req.prompt,
+            req.click_post,
+            req.profile or "browser_profile",
+            req.auto_shutdown,
+            update_batch_progress,
+        )
         return {"success": True, "message": "Smart batch started"}
     except Exception as e:
         set_batch_state("failed", f"Không thể khởi chạy smart batch: {e}")

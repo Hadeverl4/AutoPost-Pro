@@ -884,6 +884,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 metaLabel.textContent = `Meta (${targets || 'chưa chọn'})`;
             }
             refreshScheduleCardState(card);
+            const index = Number(card.id.replace('video-card-', ''));
+            const filename = videos[index]?.filename;
+            const progress = latestBatchStatus?.videos?.find(item => item.filename === filename) || null;
+            refreshVideoCardSummary(card, progress);
         });
     }
 
@@ -1338,6 +1342,7 @@ Kịch bản video:
             const checkboxes = document.querySelectorAll('.video-select-checkbox');
             checkboxes.forEach(cb => {
                 cb.checked = isChecked;
+                cb.closest('.video-card')?.classList.toggle('is-unselected', !isChecked);
             });
         });
     }
@@ -1683,6 +1688,209 @@ Kịch bản video:
         });
     }
 
+    const VIDEO_STATUS_META = {
+        queued: { label: 'Chờ xử lý', className: 'queued' },
+        preparing: { label: 'Đang chuẩn bị AI', className: 'preparing' },
+        running: { label: 'Đang đăng', className: 'running' },
+        completed: { label: 'Hoàn tất', className: 'completed' },
+        completed_with_errors: { label: 'Hoàn tất có lỗi', className: 'warning' },
+        skipped_ai: { label: 'Bỏ qua do AI', className: 'warning' },
+        failed: { label: 'Thất bại', className: 'error' },
+        stopped: { label: 'Đã dừng', className: 'stopped' },
+    };
+
+    const PLATFORM_STATUS_META = {
+        pending: { label: 'Chờ', symbol: '•', className: 'pending' },
+        running: { label: 'Đang xử lý', symbol: '↻', className: 'running' },
+        success: { label: 'Hoàn tất', symbol: '✓', className: 'success' },
+        error: { label: 'Lỗi', symbol: '!', className: 'error' },
+    };
+
+    let openedVideoCard = null;
+    let latestBatchStatus = null;
+
+    function escapeHtmlText(value) {
+        return String(value ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#039;');
+    }
+
+    function platformLabelForCard(key) {
+        if (key === 'youtube') return 'YouTube';
+        if (key === 'tiktok') return 'TikTok';
+        if (key === 'meta') return 'Meta';
+        if (key === 'threads') return 'Threads';
+        if (key === 'x') return 'X';
+        return key;
+    }
+
+    function formatCompactSchedule(value) {
+        const parsed = parseScheduleValue(value);
+        if (!parsed) return 'Chưa đặt lịch';
+        return new Intl.DateTimeFormat('vi-VN', {
+            day: '2-digit',
+            month: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+        }).format(parsed);
+    }
+
+    function selectedPlatformKeys(card) {
+        return Array.from(card.querySelectorAll('.platforms-group input[type="checkbox"]:checked'))
+            .map(input => input.value);
+    }
+
+    function openVideoDetail(card) {
+        if (!card) return;
+        if (openedVideoCard && openedVideoCard !== card) {
+            closeVideoDetail(openedVideoCard);
+        }
+        const overlay = card.querySelector('.video-detail-overlay');
+        if (!overlay) return;
+        openedVideoCard = card;
+        overlay.hidden = false;
+        document.body.classList.add('video-detail-open');
+        requestAnimationFrame(() => overlay.classList.add('is-open'));
+    }
+
+    function closeVideoDetail(card = openedVideoCard) {
+        if (!card) return;
+        const overlay = card.querySelector('.video-detail-overlay');
+        if (!overlay) return;
+        overlay.classList.remove('is-open');
+        document.body.classList.remove('video-detail-open');
+        setTimeout(() => {
+            if (!overlay.classList.contains('is-open')) overlay.hidden = true;
+        }, 150);
+        if (openedVideoCard === card) openedVideoCard = null;
+    }
+
+    function renderPlatformProgress(card, progressPlatforms = null) {
+        const summary = card.querySelector('.video-summary-platforms');
+        const detail = card.querySelector('.video-progress-platforms');
+        const selected = progressPlatforms
+            ? Object.keys(progressPlatforms)
+            : selectedPlatformKeys(card);
+        const items = selected.map(key => {
+            const progress = progressPlatforms?.[key] || {
+                key,
+                label: platformLabelForCard(key),
+                status: 'pending',
+                error: null,
+                duration: null,
+            };
+            const meta = PLATFORM_STATUS_META[progress.status] || PLATFORM_STATUS_META.pending;
+            return { key, progress, meta };
+        });
+
+        if (summary) {
+            summary.innerHTML = items.length
+                ? items.map(({ key, progress, meta }) => `
+                    <span class="video-platform-pill ${meta.className}" data-platform="${key}">
+                        <span class="video-platform-dot">${meta.symbol}</span>${escapeHtmlText(progress.label || platformLabelForCard(key))}
+                    </span>
+                `).join('')
+                : '<span class="video-platform-empty">Chưa chọn nền tảng</span>';
+        }
+
+        if (detail) {
+            detail.innerHTML = items.length
+                ? items.map(({ key, progress, meta }) => `
+                    <div class="video-progress-row ${meta.className}" data-platform="${key}">
+                        <div class="video-progress-platform-name">
+                            <span class="video-progress-symbol">${meta.symbol}</span>
+                            <span>${escapeHtmlText(progress.label || platformLabelForCard(key))}</span>
+                        </div>
+                        <div class="video-progress-platform-result">
+                            <strong>${meta.label}</strong>
+                            ${progress.duration ? `<span>${progress.duration}</span>` : ''}
+                            ${progress.error ? `<span class="video-progress-error" title="${escapeHtmlText(progress.error)}">${escapeHtmlText(progress.error)}</span>` : ''}
+                        </div>
+                    </div>
+                `).join('')
+                : '<div class="video-progress-empty">Chưa chọn nền tảng để đăng.</div>';
+        }
+
+        return items;
+    }
+
+    function updateVideoProgressVisuals(card, progress = null) {
+        if (!card) return;
+        const platforms = progress?.platforms || null;
+        const platformItems = renderPlatformProgress(card, platforms);
+        const total = platformItems.length;
+        const done = platformItems.filter(({ progress: item }) => ['success', 'error'].includes(item.status)).length;
+        let percent = total > 0 ? Math.round((done / total) * 100) : 0;
+        if (progress?.status === 'completed' || progress?.status === 'completed_with_errors') percent = 100;
+
+        const statusKey = progress?.status || 'queued';
+        const statusMeta = VIDEO_STATUS_META[statusKey] || VIDEO_STATUS_META.queued;
+        card.dataset.processStatus = statusKey;
+
+        card.querySelectorAll('.video-summary-status, .video-detail-status').forEach(element => {
+            element.textContent = statusMeta.label;
+            element.className = `${element.classList.contains('video-detail-status') ? 'video-detail-status' : 'video-summary-status'} ${statusMeta.className}`;
+        });
+
+        card.querySelectorAll('.video-progress-fill').forEach(fill => {
+            fill.style.width = `${percent}%`;
+        });
+        card.querySelectorAll('.video-progress-text').forEach(text => {
+            text.textContent = total > 0 ? `${done}/${total} nền tảng · ${percent}%` : 'Chưa chọn nền tảng';
+        });
+
+        const errorBox = card.querySelector('.video-detail-error');
+        const errorMessages = [];
+        if (progress?.error) errorMessages.push(progress.error);
+        if (platforms) {
+            Object.values(platforms).forEach(item => {
+                if (item?.error) errorMessages.push(`${item.label || platformLabelForCard(item.key)}: ${item.error}`);
+            });
+        }
+        if (errorBox) {
+            errorBox.hidden = errorMessages.length === 0;
+            errorBox.textContent = errorMessages.join('\n');
+        }
+    }
+
+    function refreshVideoCardSummary(card, progress = null) {
+        if (!card) return;
+        const timeValue = card.querySelector('.time-input')?.value || progress?.schedule_time || '';
+        const scheduleLabel = card.querySelector('.video-summary-schedule');
+        if (scheduleLabel) scheduleLabel.textContent = formatCompactSchedule(timeValue);
+        updateVideoProgressVisuals(card, progress);
+    }
+
+    function applyBatchProgress(statusData) {
+        if (!statusData) return;
+        latestBatchStatus = statusData;
+        const byFilename = new Map((statusData.videos || []).map(item => [item.filename, item]));
+        videos.forEach((video, index) => {
+            const card = document.getElementById(`video-card-${index}`);
+            if (!card) return;
+            refreshVideoCardSummary(card, byFilename.get(video.filename) || null);
+        });
+    }
+
+    async function syncBatchProgressOnce() {
+        try {
+            const response = await fetch('/api/batch-status', { cache: 'no-store' });
+            if (!response.ok) return;
+            applyBatchProgress(await response.json());
+        } catch (error) {
+            console.warn('Không đồng bộ được progress video:', error);
+        }
+    }
+
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && openedVideoCard) {
+            closeVideoDetail(openedVideoCard);
+        }
+    });
+
     function renderVideos() {
         videoList.innerHTML = '';
         videos.forEach((vid, index) => {
@@ -1690,26 +1898,69 @@ Kịch bản video:
             card.className = 'video-card';
             card.id = `video-card-${index}`;
             card.innerHTML = `
-                <div class="card-header">
-                    <div class="card-header-left" style="display: flex; align-items: center; gap: 8px;">
-                        <input type="checkbox" class="video-select-checkbox" checked data-index="${index}" style="width: 18px; height: 18px; cursor: pointer; margin: 0;">
-                        <div class="file-name">🎬 ${vid.filename}</div>
+                <div class="video-card-summary" tabindex="0" role="button" aria-label="Mở chi tiết video">
+                    <div class="video-summary-top">
+                        <input type="checkbox" class="video-select-checkbox" checked data-index="${index}" aria-label="Chọn video">
+                        <div class="video-summary-icon" aria-hidden="true">▶</div>
+                        <div class="video-summary-title-wrap">
+                            <div class="file-name"></div>
+                            <div class="video-summary-schedule">Chưa đặt lịch</div>
+                        </div>
+                        <span class="video-summary-status queued">Chờ xử lý</span>
                     </div>
-                    <div class="schedule-time">
-                        <input type="datetime-local" class="time-input" data-index="${index}">
+                    <div class="video-summary-platforms"></div>
+                    <div class="video-summary-progress-row">
+                        <div class="video-progress-track"><span class="video-progress-fill"></span></div>
+                        <span class="video-progress-text">0/0 nền tảng · 0%</span>
                     </div>
+                    <button type="button" class="video-open-detail">Xem chi tiết</button>
                 </div>
-                <div class="schedule-warning" hidden>
-                    <span class="schedule-warning-icon">⚠</span>
-                    <span class="schedule-warning-text"></span>
-                </div>
-                <div class="card-body">
-                    <div class="form-group">
-                        <label>Kịch bản (từ danh_sach_video.xlsx):</label>
-                        <textarea class="script-input" rows="3" placeholder="Kịch bản video..." readonly style="background: rgba(0,0,0,0.2)">${vid.script || ''}</textarea>
-                    </div>
-                    
-                    <div class="platform-content-grid">
+
+                <div class="video-detail-overlay" hidden>
+                    <section class="video-detail-modal" role="dialog" aria-modal="true" aria-labelledby="video-detail-title-${index}">
+                        <div class="video-detail-header">
+                            <div class="video-detail-heading">
+                                <span class="video-detail-eyebrow">Video ${index + 1}</span>
+                                <h3 id="video-detail-title-${index}" class="video-detail-title"></h3>
+                            </div>
+                            <div class="video-detail-header-actions">
+                                <span class="video-detail-status queued">Chờ xử lý</span>
+                                <button type="button" class="icon-button video-detail-close" aria-label="Đóng chi tiết">×</button>
+                            </div>
+                        </div>
+
+                        <div class="video-detail-scroll">
+                            <div class="video-detail-progress-card">
+                                <div class="video-detail-progress-top">
+                                    <div>
+                                        <strong>Tiến trình đăng</strong>
+                                        <span class="video-progress-text">0/0 nền tảng · 0%</span>
+                                    </div>
+                                    <div class="video-progress-track"><span class="video-progress-fill"></span></div>
+                                </div>
+                                <div class="video-progress-platforms"></div>
+                                <div class="video-detail-error" hidden></div>
+                            </div>
+
+                            <div class="video-detail-section schedule-detail-section">
+                                <div class="form-group schedule-time">
+                                    <label>Ngày giờ đăng</label>
+                                    <input type="datetime-local" class="time-input" data-index="${index}">
+                                </div>
+                                <div class="schedule-warning" hidden>
+                                    <span class="schedule-warning-icon">⚠</span>
+                                    <span class="schedule-warning-text"></span>
+                                </div>
+                            </div>
+
+                            <div class="video-detail-section">
+                                <div class="form-group">
+                                    <label>Kịch bản (từ danh_sach_video.xlsx):</label>
+                                    <textarea class="script-input" rows="4" placeholder="Kịch bản video..." readonly></textarea>
+                                </div>
+                            </div>
+
+                            <div class="video-detail-section platform-content-grid">
                         <div class="form-group">
                             <label>YouTube (Title & Desc):</label>
                             <input type="text" class="yt-title" placeholder="YouTube Title...">
@@ -1731,7 +1982,7 @@ Kịch bản video:
                         </div>
                     </div>
 
-                    <div class="quality-analysis" data-quality-fresh="false">
+                            <div class="video-detail-section quality-analysis" data-quality-fresh="false">
                         <div class="quality-analysis-header">
                             <div>
                                 <strong>Content Quality Analysis</strong>
@@ -1750,24 +2001,59 @@ Kịch bản video:
                             <button type="button" class="btn secondary quality-evaluate-btn">Đánh giá lại</button>
                         </div>
                         <p class="quality-hint">Điểm hỗ trợ review; không tự động phê duyệt hoặc đăng nội dung.</p>
-                    </div>
+                            </div>
 
-                    <div class="form-group">
-                        <label>Đăng lên các nền tảng:</label>
-                        <div class="platforms-group" data-index="${index}">
-                            <label class="checkbox-label"><input type="checkbox" value="youtube" checked> YouTube</label>
-                            <label class="checkbox-label"><input type="checkbox" value="tiktok" checked> TikTok</label>
-                            <label class="checkbox-label"><input type="checkbox" value="meta" checked> <span class="meta-platform-label">Meta (FB/IG)</span></label>
-                            <label class="checkbox-label"><input type="checkbox" value="x" checked> X (Twitter)</label>
-                            <label class="checkbox-label"><input type="checkbox" value="threads" checked> Threads</label>
+                            <div class="video-detail-section">
+                                <div class="form-group">
+                                    <label>Đăng lên các nền tảng:</label>
+                                    <div class="platforms-group" data-index="${index}">
+                                        <label class="checkbox-label"><input type="checkbox" value="youtube" checked> YouTube</label>
+                                        <label class="checkbox-label"><input type="checkbox" value="tiktok" checked> TikTok</label>
+                                        <label class="checkbox-label"><input type="checkbox" value="meta" checked> <span class="meta-platform-label">Meta (FB/IG)</span></label>
+                                        <label class="checkbox-label"><input type="checkbox" value="x" checked> X (Twitter)</label>
+                                        <label class="checkbox-label"><input type="checkbox" value="threads" checked> Threads</label>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
-                    </div>
+                    </section>
                 </div>
             `;
             videoList.appendChild(card);
+            card.querySelector('.file-name').textContent = vid.filename;
+            card.querySelector('.video-detail-title').textContent = vid.filename;
+            card.querySelector('.script-input').value = vid.script || '';
+
+            const summary = card.querySelector('.video-card-summary');
+            const openButton = card.querySelector('.video-open-detail');
+            const closeButton = card.querySelector('.video-detail-close');
+            const detailOverlay = card.querySelector('.video-detail-overlay');
+            const openDetail = () => openVideoDetail(card);
+            openButton.addEventListener('click', event => {
+                event.stopPropagation();
+                openDetail();
+            });
+            summary.addEventListener('click', event => {
+                if (event.target.closest('input, button, label')) return;
+                openDetail();
+            });
+            summary.addEventListener('keydown', event => {
+                if ((event.key === 'Enter' || event.key === ' ') && !event.target.closest('input, button')) {
+                    event.preventDefault();
+                    openDetail();
+                }
+            });
+            closeButton.addEventListener('click', () => closeVideoDetail(card));
+            detailOverlay.addEventListener('click', event => {
+                if (event.target === detailOverlay) closeVideoDetail(card);
+            });
+
             const timeInput = card.querySelector('.time-input');
             enhanceDateTimeInput(timeInput);
-            timeInput.addEventListener('change', () => refreshScheduleCardState(card));
+            timeInput.addEventListener('change', () => {
+                refreshScheduleCardState(card);
+                refreshVideoCardSummary(card, latestBatchStatus?.videos?.find(item => item.filename === vid.filename) || null);
+            });
             card.querySelector('.quality-evaluate-btn').addEventListener('click', () => {
                 evaluateCardQuality(card, vid);
             });
@@ -1776,11 +2062,20 @@ Kịch bản video:
                 field.addEventListener('input', () => markCardQualityStale(card));
             });
             card.querySelectorAll('.platforms-group input[type="checkbox"]').forEach(checkbox => {
-                checkbox.addEventListener('change', () => refreshScheduleCardState(card));
+                checkbox.addEventListener('change', () => {
+                    refreshScheduleCardState(card);
+                    refreshVideoCardSummary(card, latestBatchStatus?.videos?.find(item => item.filename === vid.filename) || null);
+                });
             });
+            card.querySelector('.video-select-checkbox').addEventListener('change', event => {
+                card.classList.toggle('is-unselected', !event.target.checked);
+            });
+            refreshVideoCardSummary(card);
         });
         applyProfileSettingsToVideoCards();
         document.querySelectorAll('.video-card').forEach(refreshScheduleCardState);
+        document.querySelectorAll('.video-card').forEach(card => refreshVideoCardSummary(card));
+        syncBatchProgressOnce();
     }
 
     function applySchedule() {
@@ -1871,6 +2166,7 @@ Kịch bản video:
                 const statusRes = await fetch('/api/batch-status');
                 const statusData = await statusRes.json();
                 const status = statusData.status || 'idle';
+                applyBatchProgress(statusData);
 
                 if (status === 'running') {
                     btnStart.innerHTML = '<span class="spinner"></span> Đang chạy chuỗi hẹn lịch...';
@@ -2057,6 +2353,7 @@ Kịch bản video:
             const data = await res.json();
             if (data.success) {
                 btnStart.innerHTML = '<span class="spinner"></span> Đang chạy chuỗi hẹn lịch...';
+                await syncBatchProgressOnce();
                 await waitForBatchReset(btnStart, oldText);
             } else if (data.stopped) {
                 resetBatchUi();
