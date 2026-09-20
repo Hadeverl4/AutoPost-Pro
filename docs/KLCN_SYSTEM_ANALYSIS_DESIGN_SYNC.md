@@ -1,6 +1,6 @@
 # AutoPost Pro KLCN166 - System Analysis & Design Sync
 
-> Baseline dong bo: branch `klcn-refactor` sau commit `7d35bda`.
+> Living technical sync cho branch `klcn-refactor`. Handoff authoritative moi nhat van la `docs/HANDOFF_CHECKPOINT_KLCN_2026-09-20.md`; traceability theo de cuong chinh thuc nam tai `docs/KLCN_WEEK1_7_CLOSURE.md`.
 >
 > Tai lieu nay duoc tao tu code hien co trong repository va cac quyet dinh kien truc da duoc freeze cho KLCN. File Word master `AutoPost_Pro_System_Analysis_Design_Spec_v1.2_GVHD.docx` hien khong nam trong workspace, vi vay tai lieu nay la ban dong bo ky thuat de sau do merge vao ban Word chinh thuc, khong thay the ban Word da duoc GVHD phe duyet.
 
@@ -36,7 +36,7 @@ flowchart LR
     API --> DB[(PostgreSQL)]
     AI --> DB
     SCHED --> DB
-    SCHED --> QUEUE[Redis / Celery Queue]
+    SCHED --> QUEUE[PublishTask durable queue]
     QUEUE --> WORKER[Worker]
     WORKER --> GATEWAY[Publishing Gateway]
     GATEWAY --> OFFICIAL[Official API Adapter]
@@ -56,7 +56,7 @@ flowchart LR
 - **Product/Media/Content domain**: mo hinh hoa du lieu dau vao va lifecycle noi dung.
 - **AI Service**: tao noi dung tu Product/Media, ghi AIRequest va GeneratedContent.
 - **Scheduler**: chuyen content da approved thanh task can xu ly vao thoi diem phu hop.
-- **Redis/Celery**: queue tach API request khoi long-running publishing work.
+- **Queue abstraction**: baseline hien tai la `DatabasePublishQueue` tren `PublishTask`; Redis/Celery chua duoc trien khai va chi la broker option neu GVHD yeu cau dung dung technology stack trong de cuong.
 - **Worker**: nhan PublishTask, retry, crash recovery, cap nhat attempt/result.
 - **Publishing Gateway**: interface chung de lua chon mode phu hop theo platform/account.
 - **Adapters**: Official API / Assisted / Browser Automation.
@@ -221,7 +221,7 @@ stateDiagram-v2
     SCHEDULED --> PUBLISHED: publish result verified
 ```
 
-**Luu y:** Code hien tai moi co enum/state field; transition service va invariant enforcement chua duoc trien khai day du. Day la phan se lam trong Product/Content milestone.
+**Trang thai hien tai:** transition service va invariant enforcement da co baseline trong Product/Content milestone: version current, review/approval, edit-after-approval va khoa edit voi content da SCHEDULED/PUBLISHED.
 
 ## 7. PublishTask state machine
 
@@ -263,7 +263,7 @@ stateDiagram-v2
 - `locked_by`
 - `last_error`
 
-Nhung worker locking/retry policy chua duoc trien khai; hien day la persistence foundation.
+Worker locking/retry/crash-recovery policy da duoc trien khai trong milestone Tuan 6; phan nay khong con chi la persistence foundation.
 
 ## 8. Luong nghiep vu chinh
 
