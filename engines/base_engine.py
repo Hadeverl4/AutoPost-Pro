@@ -1,11 +1,12 @@
 import os
 from playwright.sync_api import sync_playwright, Page, BrowserContext
+from core.config import PROJECT_ROOT
 from core.terminal_logger import log_line
 
 class BaseEngine:
     def __init__(self, platform_name: str, browser_context: BrowserContext = None):
         self.platform_name = platform_name
-        self.project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        self.project_root = PROJECT_ROOT
         profile_name = os.environ.get("ACTIVE_BROWSER_PROFILE", "browser_profile")
         self.user_data_dir = os.path.join(self.project_root, profile_name)
         self.playwright_instance = None

@@ -980,6 +980,46 @@ Hai tang test nhom:
 1. compatibility test: UI / Excel / AI / Quality Analysis / legacy browser automation;
 2. full persistent test: bo sung Login/RBAC / persistence / Schedule / PublishTask / worker state-retry-recovery.
 
+### Reproducible single-file QA Test Build
+
+De QA tren may khac khong bi phu thuoc Python/pip cua may phat trien, project da co them mot tang Test Build theo huong phat hanh giong desktop app:
+
+`source + .venv -> regression gate -> PyInstaller one-file -> frozen smoke -> HTTP smoke -> SHA-256 artifact`
+
+Ba tang duoc tach ro:
+
+1. DEV: source + `.venv` de lap trinh/debug;
+2. TEST BUILD: mot file `AutoPost-Pro-Test-<git-sha>.exe` de thanh vien QA chay ma khong can Python/pip/source;
+3. RELEASE: installer chinh thuc se lam sau khi kien truc on dinh hon.
+
+Build tooling dung `.build-venv` rieng, khong cai PyInstaller vao runtime `.venv`; `requirements.lock.txt` vi vay van la baseline dependency cua app. `Setup_Build_Environment.bat` tao build environment, con `Build_Test_EXE.bat` thuc hien cac gate:
+
+- full regression tests;
+- compile/import source;
+- PyInstaller single-file build;
+- frozen import/resource smoke tren chinh EXE;
+- HTTP startup smoke tren cong localhost tam, kiem tra `/api/runtime-info` va dashboard `/`, sau do tu dung process;
+- tao SHA-256 va thong tin kich thuoc artifact.
+
+Frozen runtime tach read-only resource va writable user data:
+
+`PyInstaller bundle -> web/migrations/alembic/.env.example/workbook template`
+
+`%LOCALAPPDATA%/AutoPostPro -> .env/uploads/logs/screenshots/settings/browser_profile*`
+
+Dieu nay tranh ghi API settings/profile vao thu muc tam `_MEIPASS`. Moi may tu sinh local session secret va co profile/session rieng; secret/cookie/profile cua may dev khong duoc bundle.
+
+Test Build baseline hien tai bundle Python interpreter va Python packages, nen tester khong can Python/pip. Tuy nhien no **chua phai installer self-contained hoan toan**:
+
+- Google Chrome van la dependency ngoai cho Browser Automation vi engine hien dung `channel="chrome"`;
+- PostgreSQL Server van la dependency ngoai cho full persistent/RBAC QA;
+- Gemini key va platform login la cau hinh rieng cua tung tester;
+- Browser Automation E2E va PostgreSQL persistent flow tren frozen EXE chua duoc xem la live-validated chi tu smoke test packaging.
+
+Packaging smoke da xac minh one-file EXE co the import runtime, load web/workbook resource, dung `psycopg` binary backend, khoi dong FastAPI, tra runtime-info va render dashboard HTML. Full source regression sau batch packaging dat **119/119 PASS**.
+
+Chi tiet van hanh build nam trong `TEST_BUILD.md`.
+
 ## 20. Cau hoi hoi dong co the hoi
 
 ### Tai sao khong dung Excel lam database?

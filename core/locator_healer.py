@@ -6,10 +6,12 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence
 
+from core.config import SCREENSHOTS_DIR
+from core.runtime_paths import config_path
 from core.terminal_logger import log_line
 
 
-MEMORY_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "locator_memory.json")
+MEMORY_PATH = config_path("locator_memory.json")
 
 
 def normalize_text(value: str) -> str:
@@ -86,8 +88,7 @@ class LocatorHealer:
         candidates: Sequence[Candidate],
         reason: str,
     ):
-        project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        output_dir = os.path.join(project_root, "screenshots", "healing")
+        output_dir = os.path.join(SCREENSHOTS_DIR, "healing")
         os.makedirs(output_dir, exist_ok=True)
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
         safe_action = re.sub(r"[^a-zA-Z0-9_-]+", "_", intent.action)

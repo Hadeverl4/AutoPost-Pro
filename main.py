@@ -36,7 +36,8 @@ from core.data_import.router import router as data_import_router
 from core.publishing.router import router as publishing_router
 from core.publishing.schedule_router import router as publishing_schedule_router
 from core.publishing.runtime import get_default_runtime
-from core.config import Config
+from core.config import Config, EXCEL_PATH, WEB_DIR
+from core.runtime_paths import APP_DATA_ROOT, config_path, is_frozen
 from core.models import (
     GenerateRequest,
     BatchRequest,
@@ -292,10 +293,10 @@ def run_batch_with_state(task_func, *args):
         clear_stop()
 
 # Mount static files (CSS, JS)
-app.mount("/static", StaticFiles(directory="web"), name="static")
+app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
 
 # Templates setup
-templates = Jinja2Templates(directory="web")
+templates = Jinja2Templates(directory=WEB_DIR)
 
 
 class SuppressHealthAccessFilter(logging.Filter):
@@ -316,6 +317,8 @@ def get_runtime_info():
         "parent_pid": RUNTIME_PARENT_PID,
         "runtime_token": RUNTIME_TOKEN,
         "launch_mode": LAUNCH_MODE or "direct",
+        "frozen": is_frozen(),
+        "app_data_root": str(APP_DATA_ROOT),
     }
 
 
@@ -695,7 +698,7 @@ def setup_profile(req: SetupProfileRequest):
 )
 def get_profile_names():
     import json
-    file_path = os.path.join("core", "profile_names.json")
+    file_path = config_path("profile_names.json")
     if os.path.exists(file_path):
         try:
             with open(file_path, "r", encoding="utf-8") as f:
@@ -717,7 +720,7 @@ def default_profile_platform_settings(profile: str):
 
 def load_profile_platform_settings():
     import json
-    file_path = os.path.join("core", "profile_platform_settings.json")
+    file_path = config_path("profile_platform_settings.json")
     if os.path.exists(file_path):
         try:
             with open(file_path, "r", encoding="utf-8") as f:
@@ -752,7 +755,7 @@ def save_profile_platform_settings(req: ProfilePlatformSettingsRequest):
             content={"success": False, "error": "Meta requires Facebook or Instagram."},
         )
 
-    file_path = os.path.join("core", "profile_platform_settings.json")
+    file_path = config_path("profile_platform_settings.json")
     try:
         settings = load_profile_platform_settings()
         settings[req.profile] = {
@@ -771,7 +774,7 @@ def save_profile_platform_settings(req: ProfilePlatformSettingsRequest):
 )
 def rename_profile(req: RenameProfileRequest):
     import json
-    file_path = os.path.join("core", "profile_names.json")
+    file_path = config_path("profile_names.json")
     try:
         names = {}
         if os.path.exists(file_path):
@@ -787,7 +790,12 @@ def rename_profile(req: RenameProfileRequest):
     except Exception as e:
         return JSONResponse(status_code=500, content={"success": False, "error": str(e)})
 
-LOCAL_SERVER_URL = "http://127.0.0.1:8000"
+LOCAL_SERVER_HOST = "127.0.0.1"
+try:
+    LOCAL_SERVER_PORT = int(os.environ.get("AUTOPOST_PORT", "8000"))
+except ValueError:
+    LOCAL_SERVER_PORT = 8000
+LOCAL_SERVER_URL = f"http://{LOCAL_SERVER_HOST}:{LOCAL_SERVER_PORT}"
 RUNTIME_INFO_URL = f"{LOCAL_SERVER_URL}/api/runtime-info"
 
 
@@ -810,7 +818,7 @@ def probe_existing_autopost(timeout_seconds: float = 0.5):
     return payload
 
 
-def is_local_port_in_use(host: str = "127.0.0.1", port: int = 8000) -> bool:
+def is_local_port_in_use(host: str = LOCAL_SERVER_HOST, port: int = LOCAL_SERVER_PORT) -> bool:
     try:
         with socket.create_connection((host, port), timeout=0.25):
             return True
@@ -819,6 +827,8 @@ def is_local_port_in_use(host: str = "127.0.0.1", port: int = 8000) -> bool:
 
 
 def open_browser_when_server_ready(timeout_seconds: float = 20.0):
+    if os.environ.get("AUTOPOST_DISABLE_BROWSER_OPEN", "").strip() == "1":
+        return
     deadline = time.monotonic() + timeout_seconds
     while time.monotonic() < deadline:
         if probe_existing_autopost(timeout_seconds=0.4):
@@ -832,6 +842,25 @@ def open_browser_when_server_ready(timeout_seconds: float = 20.0):
     )
 
 if __name__ == "__main__":
+    if os.environ.get("AUTOPOST_SMOKE_TEST", "").strip() == "1":
+        import psycopg
+
+        info = get_runtime_info()
+        required_resources = [
+            os.path.join(WEB_DIR, "index.html"),
+            EXCEL_PATH,
+        ]
+        missing_resources = [path for path in required_resources if not os.path.exists(path)]
+        if missing_resources:
+            print(f"[SMOKE] missing_resources={missing_resources}")
+            sys.exit(70)
+        print("[SMOKE] AutoPost Pro runtime import OK")
+        print(f"[SMOKE] frozen={info['frozen']}")
+        print(f"[SMOKE] app_data_root={info['app_data_root']}")
+        print(f"[SMOKE] web_dir={WEB_DIR}")
+        print(f"[SMOKE] psycopg_impl={psycopg.pq.__impl__}")
+        sys.exit(0)
+
     existing_runtime = probe_existing_autopost()
     if existing_runtime:
         print(
@@ -845,7 +874,7 @@ if __name__ == "__main__":
 
     if is_local_port_in_use():
         print(
-            "[RUNTIME] ERROR: Port 8000 đang được ứng dụng khác sử dụng. "
+            f"[RUNTIME] ERROR: Port {LOCAL_SERVER_PORT} đang được ứng dụng khác sử dụng. "
             "AutoPost Pro không thể khởi động trên cổng này."
         )
         sys.exit(48)
@@ -853,4 +882,4 @@ if __name__ == "__main__":
     print(f"🚀 Khởi chạy Web Server tại {LOCAL_SERVER_URL}")
     logging.getLogger("uvicorn.access").addFilter(SuppressHealthAccessFilter())
     threading.Thread(target=open_browser_when_server_ready, daemon=True).start()
-    uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=False)
+    uvicorn.run(app, host=LOCAL_SERVER_HOST, port=LOCAL_SERVER_PORT, reload=False)

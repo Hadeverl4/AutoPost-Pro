@@ -3,23 +3,30 @@ import sys
 
 from dotenv import load_dotenv
 
-# Ensure paths
-PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-load_dotenv(os.path.join(PROJECT_ROOT, ".env"))
-UPLOADS_DIR = os.path.join(PROJECT_ROOT, "uploads")
-WEB_DIR = os.path.join(PROJECT_ROOT, "web")
-LOGS_DIR = os.path.join(PROJECT_ROOT, "logs")
-EXCEL_PATH = os.path.join(PROJECT_ROOT, "danh_sach_video.xlsx")
-SCREENSHOTS_DIR = os.path.join(PROJECT_ROOT, "screenshots")
+from core.runtime_paths import (
+    APP_DATA_ROOT,
+    RESOURCE_ROOT,
+    data_path,
+    ensure_runtime_layout,
+    resource_path,
+)
 
-# Create necessary directories
-os.makedirs(UPLOADS_DIR, exist_ok=True)
-os.makedirs(WEB_DIR, exist_ok=True)
-os.makedirs(LOGS_DIR, exist_ok=True)
-os.makedirs(SCREENSHOTS_DIR, exist_ok=True)
+# Runtime layout. In source mode APP_DATA_ROOT == repo root. In a frozen EXE,
+# writable data lives under %LOCALAPPDATA% while bundled resources stay read-only.
+ensure_runtime_layout()
+PROJECT_ROOT = str(APP_DATA_ROOT)
+load_dotenv(data_path(".env"))
+UPLOADS_DIR = data_path("uploads")
+WEB_DIR = resource_path("web")
+LOGS_DIR = data_path("logs")
+EXCEL_PATH = data_path("danh_sach_video.xlsx")
+SCREENSHOTS_DIR = data_path("screenshots")
 
-# Add to path so modules can import from engines
-sys.path.append(PROJECT_ROOT)
+# Source/bundled module imports should resolve from the resource root, not from
+# the writable application-data directory.
+resource_root_text = str(RESOURCE_ROOT)
+if resource_root_text not in sys.path:
+    sys.path.append(resource_root_text)
 
 
 def env_flag(name: str, default: bool = False) -> bool:

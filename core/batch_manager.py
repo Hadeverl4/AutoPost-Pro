@@ -7,7 +7,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from core.ai_service import AIGenerationError, generate_content_sync
 from core.batch_control import BatchStoppedError, is_stop_requested
-from core.config import SCREENSHOTS_DIR
+from core.config import PROJECT_ROOT, SCREENSHOTS_DIR
 from core.excel_utils import load_video_scripts
 from core.models import BatchItem, VideoData
 from core.schedule_policy import build_violation_message
@@ -216,7 +216,7 @@ def run_batch_task_v2(
     from playwright.sync_api import sync_playwright
 
     results = []
-    project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    project_root = PROJECT_ROOT
     user_data_dir = os.path.join(project_root, profile)
 
     launch_args = [

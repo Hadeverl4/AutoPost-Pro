@@ -1,8 +1,10 @@
 import json
 import os
 
+from core.runtime_paths import config_path
 
-SETTINGS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ai_settings.json")
+
+SETTINGS_PATH = config_path("ai_settings.json")
 DEFAULT_MODEL = "gemini-3.5-flash"
 DEFAULT_FALLBACK_MODEL = "gemini-3.1-flash-lite"
 DEFAULT_TERTIARY_MODEL = "gemini-3.8-flash"

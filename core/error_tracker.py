@@ -2,7 +2,9 @@ import os
 import json
 from datetime import datetime
 
-ERROR_LOG_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "error_logs.json")
+from core.runtime_paths import config_path
+
+ERROR_LOG_PATH = config_path("error_logs.json")
 
 
 def _load_error_logs():

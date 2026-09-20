@@ -3,6 +3,8 @@ from playwright.sync_api import sync_playwright
 import os
 import sys
 
+from core.runtime_paths import profile_path
+
 # Thiết lập encoding UTF-8 cho console Windows để in ký tự Tiếng Việt không bị lỗi
 if sys.platform.startswith('win'):
     try:
@@ -13,9 +15,8 @@ if sys.platform.startswith('win'):
 def setup_browser_profile():
     # 1. Tạo một thư mục có tên "browser_profile" nằm chung chỗ với file code 
     # để lưu toàn bộ dữ liệu đăng nhập (giống như 1 bản clone của Chrome)
-    current_dir = os.path.dirname(os.path.abspath(__file__))
     profile_name = os.environ.get("ACTIVE_BROWSER_PROFILE", "browser_profile")
-    user_data_dir = os.path.join(current_dir, profile_name)
+    user_data_dir = profile_path(profile_name)
     
     print(f"📂 Dữ liệu đăng nhập sẽ được lưu tại: {user_data_dir}")
     print("⏳ Đang khởi động trình duyệt...")

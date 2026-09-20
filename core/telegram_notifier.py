@@ -7,10 +7,11 @@ from datetime import datetime
 from typing import Dict, Optional
 
 from core.config import SCREENSHOTS_DIR
+from core.runtime_paths import config_path
 from core.terminal_logger import log_line
 
 
-SETTINGS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "telegram_settings.json")
+SETTINGS_PATH = config_path("telegram_settings.json")
 
 
 def load_telegram_settings():
