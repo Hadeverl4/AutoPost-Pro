@@ -1,0 +1,1326 @@
+# HANDOFF + CHECKPOINT KLCN — 2026-09-20
+
+> **Authoritative checkpoint cho đề tài CNTT-KLCN166 / AutoPost Pro**
+>
+> File này dùng để bàn giao cho chat/agent tiếp theo. Nếu thông tin ở các handoff cũ mâu thuẫn với file này, ưu tiên file này và source code tại commit được ghi bên dưới.
+
+---
+
+## 0. CHECKPOINT GIT HIỆN TẠI
+
+- Repo local: `C:\Users\jony\Documents\Automation Project`
+- Remote: `https://github.com/Hadeverl4/AutoPost-Pro.git`
+- Nhánh đang làm: `klcn-refactor`
+- HEAD: `be7910bef6c4560b9a08557337c237f66f82149d`
+- Commit hiện tại: `be7910b Add PostgreSQL team database setup`
+- `origin/klcn-refactor`: cùng commit với local
+- Working tree tại thời điểm tạo handoff: sạch
+- Nhánh checkpoint trước KLCN:
+  - `checkpoint/pre-klcn-2026-09-08`
+  - commit `c1bf686 Checkpoint local changes before KLCN refactor`
+
+Không merge ngược các nhánh experiment cũ vào `klcn-refactor` nếu chưa đối chiếu rõ diff và mục đích.
+
+---
+
+# 1. THÔNG TIN ĐỀ TÀI
+
+- Mã đề tài: **CNTT-KLCN166**
+- Tên chính thức: **Ứng dụng AI tạo sinh hỗ trợ viết mô tả sản phẩm và nội dung marketing tự động**
+- Hướng: **Integration**
+- Trường: HUIT
+- Thời gian chính thức: **11/08/2026 → 03/11/2026**
+- Ngày checkpoint: **20/09/2026**
+- Tiến độ lịch: **Tuần 6 đã hoàn thiện phần lõi scheduler/task queue/retry/crash recovery; đang chuẩn bị sang Tuần 7.**
+
+Nhóm:
+- Mã Nhật Phong — 2001230662 — 14DHTH09
+- Nguyễn Hữu Nhật Tú — 2001230838 — 14DHTH07
+- Cao Minh Sơn — 2001230760 — 14DHTH06
+
+Giảng viên:
+- TS. Ngô Dương Hà
+- ThS. Nguyễn Minh Hiến
+
+---
+
+# 2. TÀI LIỆU GIÁO VIÊN / RUBRIC ĐANG LÀ AUTHORITY
+
+Đề cương chi tiết đã được giáo viên tinh chỉnh là authority chính cho scope/rubric.
+
+Các trọng tâm kỹ thuật trong rubric:
+- phân tích hệ thống;
+- thiết kế hệ thống;
+- CSDL;
+- giao diện;
+- API;
+- login/logout/change password/RBAC;
+- quản lý dữ liệu sản phẩm/đầu vào;
+- AI marketing content;
+- review workflow;
+- schedule/publish đa nền tảng;
+- monitoring/error/activity statistics;
+- **kỹ thuật/thuật toán dữ liệu**;
+- **cài đặt thuật toán**;
+- **tích hợp kết quả thuật toán vào app**;
+- testing/deployment;
+- báo cáo/slide.
+
+Phần thuật toán liên quan tổng cộng khoảng **1.25 điểm** trong rubric, nên module TF-IDF/Cosine Similarity hiện tại là một artifact quan trọng, không được xóa nếu không có phương án thay thế tốt hơn.
+
+Không ưu tiên SEO/email/project entity chỉ vì các draft cũ từng nhắc; giáo viên-refined rubric hiện tại không bắt buộc các mục đó.
+
+---
+
+# 3. PRODUCT FRAMING CẦN GIỮ KHI BẢO VỆ
+
+Mục tiêu sản phẩm:
+
+```text
+Video + kịch bản
+        ↓
+AI tạo nội dung theo nền tảng
+        ↓
+người dùng duyệt/chỉnh sửa
+        ↓
+chọn nền tảng + thời gian
+        ↓
+scheduler / publishing
+        ↓
+theo dõi trạng thái / lỗi / kết quả
+```
+
+Auth/RBAC là phần hỗ trợ quản lý hệ thống, không được trình bày như mục tiêu chính của đề tài.
+
+Câu framing an toàn:
+
+> Mục tiêu chính của đề tài vẫn là hỗ trợ nhà sáng tạo nội dung giảm thời gian chuẩn bị nội dung và đăng video lên nhiều nền tảng. Các phần tài khoản, phân quyền, cơ sở dữ liệu, scheduler và task state là lớp hỗ trợ để quy trình này rõ ràng, an toàn và có thể theo dõi/đánh giá được.
+
+---
+
+# 4. SO SÁNH BẢN CŨ TRƯỚC KLCN VÀ BẢN HIỆN TẠI
+
+## Bản cũ
+
+```text
+Excel + Video
+   ↓
+Gemini
+   ↓
+Playwright engine
+   ↓
+Upload/Publish
+```
+
+Đặc điểm:
+- Excel gần như là nguồn dữ liệu chính;
+- trạng thái chủ yếu nằm trong RAM/log terminal;
+- không có user/RBAC đầy đủ;
+- không có ContentVersion;
+- không có approval workflow rõ;
+- không có PublishTask bền;
+- không có worker/state machine bền;
+- không có thuật toán quality riêng;
+- setup phụ thuộc môi trường máy dev.
+
+## Bản hiện tại
+
+```text
+User / RBAC
+      ↓
+Product + MediaAsset
+      ↓
+ContentItem + ContentVersion
+      ↓
+AIRequest → Gemini → GeneratedContent
+      ↓
+TF-IDF/Cosine Quality Analysis
+      ↓
+Human Review / Approve
+      ↓
+Schedule + ScheduleTarget
+      ↓
+PublishTask durable queue
+      ↓
+Worker
+      ↓
+Publishing Gateway
+      ↓
+Official API / Assisted / Browser Automation
+      ↓
+PublishAttempt / PublishResult / ActivityLog
+```
+
+Tức là project đã chuyển từ **tool automation** sang **hệ thống có persistence, workflow, state machine, algorithm, testability và deployment workflow**.
+
+---
+
+# 5. KIẾN TRÚC TARGET HIỆN TẠI
+
+```text
+User
+ ↓
+Web Dashboard
+ ↓
+FastAPI / Application Layer
+ ↓
+Product + Content Services
+ ↓
+PostgreSQL
+ ↓
+Scheduler
+ ↓
+DatabasePublishQueue (PublishTask)
+ ↓
+PublishWorker
+ ↓
+Publishing Gateway
+ ├─ Official API adapter        (Tuần 7 mở rộng)
+ ├─ Assisted adapter            (baseline đã có)
+ └─ Browser Automation adapter  (baseline đã có)
+        ↓
+Platform
+        ↓
+PublishAttempt / PublishResult / ActivityLog / Metrics
+```
+
+Nguyên tắc:
+- scheduler quyết định **khi nào**;
+- worker quyết định **task nào và vòng đời retry/recovery**;
+- gateway/adapter quyết định **đăng bằng cách nào**.
+
+Không để dashboard gọi trực tiếp Playwright trong kiến trúc KLCN mới.
+
+---
+
+# 6. DATABASE / PERSISTENCE
+
+Alembic revisions:
+
+1. `a488ab672eba_initial_klcn_schema.py`
+2. `c9f42a1e7b11_add_content_quality_results.py`
+3. `f2d8a4b7c901_add_schedule_publish_targets.py`
+
+Schema hiện tại: **19 bảng**.
+
+Các domain chính:
+- roles
+- permissions
+- role_permissions
+- users
+- products
+- media_assets
+- content_items
+- content_versions
+- ai_requests
+- generated_contents
+- content_quality_results
+- platform_accounts
+- schedules
+- schedule_targets
+- publish_tasks
+- publish_attempts
+- publish_results
+- activity_logs
+- các bảng hỗ trợ còn lại trong schema initial
+
+PostgreSQL là target persistence chính.
+
+### Trạng thái xác minh DB
+- Migration SQLite thật: PASS
+- SQLite schema sau migration: **19 bảng**
+- PostgreSQL Alembic SQL compile offline: PASS
+- **Chưa chạy provisioning live PostgreSQL trên máy dev hiện tại** vì máy dev chưa có PostgreSQL server live.
+
+Không được báo cáo rằng PostgreSQL live đã được kiểm chứng trên máy dev.
+
+---
+
+# 7. AUTH / RBAC
+
+Đã có:
+- login
+- logout
+- change password
+- signed Starlette session cookie
+- Argon2 password hashing
+- session invalidation khi đổi password
+- role + permission
+- bootstrap/seed RBAC
+
+Roles:
+- ADMIN
+- EDITOR
+- PUBLISHER
+- VIEWER
+
+Permissions chính:
+- content.read
+- content.write
+- content.approve
+- ai.generate
+- publish.read
+- publish.execute
+- platform.manage
+- settings.manage
+- users.manage
+- reports.read
+
+Compatibility:
+- `AUTH_ENFORCE=false` mặc định cho source/team setup chưa provision PostgreSQL.
+- Sau `Setup_Database.bat` thành công, có thể bật `AUTH_ENFORCE=true`.
+
+Security boundary:
+- Publisher chỉ schedule được PlatformAccount của chính user đó.
+- Admin có thể thao tác cross-user.
+
+---
+
+# 8. PRODUCT / MEDIA / CONTENT DOMAIN
+
+Đã có:
+- Product CRUD
+- MediaAsset
+- ContentItem
+- ContentVersion
+- version history
+- approval
+- edit lock
+- ActivityLog
+
+Workflow nội dung:
+
+```text
+DRAFT
+→ GENERATED
+→ VALIDATED
+→ NEEDS_REVIEW
+→ APPROVED
+→ SCHEDULED
+→ PUBLISHED
+```
+
+Invariant:
+- nội dung đã APPROVED mà sửa → quay về NEEDS_REVIEW;
+- SCHEDULED/PUBLISHED bị khóa khỏi edit theo flow hiện tại;
+- AI output không publish ngay, phải qua review.
+
+---
+
+# 9. EXCEL IMPORT
+
+Workbook hiện tại:
+- `danh_sach_video.xlsx`
+- Sheet1
+- columns:
+  - `File Video`
+  - `Kịch bản`
+
+Mapping hiện tại:
+- Product.name = filename stem
+- Product.sku = NULL
+- provenance lưu trong source_data
+- MediaAsset kind=video nếu có file
+- Excel chỉ là **import source**, không phải runtime database
+
+Importer có idempotency:
+- import lần đầu → tạo record
+- import lại cùng dữ liệu → không duplicate
+
+API:
+- `POST /api/import/excel`
+
+---
+
+# 10. PERSISTENT AI PIPELINE
+
+Flow:
+
+```text
+Product / ContentItem
+      ↓
+AIRequest = PROCESSING
+      ↓
+Gemini
+      ↓
+GeneratedContent
+      ↓
+ContentVersion
+      ↓
+Quality Evaluation
+      ↓
+NEEDS_REVIEW
+```
+
+APIs:
+- `POST /api/products/{product_id}/ai-generate`
+- `POST /api/contents/{content_item_id}/ai-generate`
+- `GET /api/contents/{content_item_id}/ai-requests`
+
+Legacy:
+- `/api/generate-content` vẫn giữ compatibility.
+
+AIRequest lưu:
+- model
+- rendered prompt
+- prompt hash
+- timestamps
+- latency
+- attempts
+- tokens
+- optional estimated cost
+- error/status
+
+Terminal states:
+- SUCCESS
+- FAILED
+- STOPPED
+- PERSISTENCE_FAILED
+
+Prompt markers:
+- `{video_script}`
+- `{product_name}`
+- `{product_description}`
+- `{sku}`
+- `{video_filename}`
+
+Không tự bịa dữ liệu product còn thiếu.
+
+---
+
+# 11. GEMINI RESILIENCE
+
+Đã xử lý:
+- explicit HTTP timeout
+- disable hidden SDK retries
+- outer attempt timeout
+- retry classification
+- model fallback
+- process-wide model cooldown
+- Smart Batch transient skip
+- không publish video thiếu AI content
+
+Model order hiện tại:
+1. `gemini-3.5-flash`
+2. `gemini-3.1-flash-lite`
+3. `gemini-3.8-flash`
+
+Env:
+- `GEMINI_MODEL`
+- `GEMINI_FALLBACK_MODEL`
+- `GEMINI_TERTIARY_MODEL`
+- `GEMINI_MODEL_COOLDOWN_SECONDS`
+
+Error classes/semantics:
+- AUTH_OR_PERMISSION
+- MODEL_UNAVAILABLE
+- RATE_LIMIT
+- PROVIDER_TEMPORARY
+- REQUEST_REJECTED
+- TIMEOUT
+- INVALID_RESPONSE
+- PROVIDER_ERROR
+
+Smart Batch:
+- transient AI failure chỉ skip video đó;
+- auth/request rejection có thể fail cả batch;
+- không đưa video thiếu content xuống publishing;
+- batch partial hiện báo **completed_with_errors**, không còn giả báo clean completed.
+
+Lưu ý:
+- rate limit hiện đã xử lý 429 + cooldown/retry;
+- chưa có proactive token bucket/RPM limiter riêng.
+
+---
+
+# 12. CONTENT QUALITY ALGORITHM
+
+Đây là phần phục vụ trực tiếp rubric thuật toán.
+
+Module:
+- `core/content_quality/`
+
+Thuật toán:
+- text preprocessing/tokenization
+- TF
+- smoothed IDF
+- TF-IDF vector
+- cosine similarity
+
+Tên:
+- `TFIDF_COSINE_CONTENT_RELEVANCE`
+- version baseline: `1.0`
+
+Quality score:
+- relevance: 70%
+- keyword coverage: 20%
+- platform compliance: 10%
+
+Nếu không có keyword:
+- không cho điểm giả;
+- normalize lại trọng số active.
+
+Status:
+- PASS
+- NEEDS_REVIEW
+
+Precision của framing:
+- đây là **lexical/textual relevance**;
+- không gọi quá mức là deep semantic similarity.
+
+Persistence:
+- `content_quality_results`
+- lưu theo ContentVersion
+- algorithm/version
+- relevance
+- keyword coverage
+- platform compliance
+- overall
+- status
+- evidence/details
+- actor/time
+- SHA-256 evaluation key chống duplicate cùng input/config
+
+APIs:
+- `POST /api/content-quality/evaluate`
+- `POST /api/contents/{id}/quality-check`
+- `GET /api/contents/{id}/quality-results`
+
+Tự động:
+- AI generation success → best-effort quality evaluation
+- quality error không được biến AI SUCCESS thành AI failure
+
+UI:
+- card/modal có Content Quality Analysis
+- Relevance / Keywords / Platform / Overall
+- sửa content → score bị đánh dấu stale, cần đánh giá lại
+
+---
+
+# 13. PUBLISHTASK LIFECYCLE
+
+Package:
+- `core/publishing/`
+
+State:
+- PENDING
+- PROCESSING
+- RETRYING
+- PUBLISHED
+- FAILED
+- AUTH_REQUIRED
+- USER_ACTION_REQUIRED
+
+Đã có:
+- create
+- list/detail
+- claim
+- retry
+- failed
+- published
+- auth-required
+- user-action-required
+- resume
+- stale recovery
+
+Behavior:
+- chỉ tạo task từ content APPROVED/SCHEDULED
+- active PlatformAccount
+- đúng một current ContentVersion
+- idempotency key
+- snapshot content version + body + platform + mode + media/video path + schedule metadata
+- claim bằng conditional SQL update
+- increment attempt count
+- lock worker
+- tạo PublishAttempt
+- exponential retry backoff
+- stale PROCESSING → WORKER_INTERRUPTED → RETRYING/FAILED
+- published result và task state transactional
+- Content → PUBLISHED khi phù hợp
+- Schedule aggregate status
+
+---
+
+# 14. SCHEDULER + SCHEDULETARGET
+
+Mới thêm:
+- `ScheduleTarget`
+
+Một Schedule có thể target nhiều PlatformAccount:
+
+```text
+Schedule 21:00
+├─ YouTube account
+├─ TikTok account
+└─ Meta account
+```
+
+Scheduler:
+- chỉ dispatch schedule đến hạn;
+- claim `SCHEDULED → DISPATCHING` bằng conditional UPDATE;
+- chống hai scheduler dispatch cùng lịch;
+- tạo các target task all-or-nothing transaction;
+- target thứ N lỗi → rollback toàn bộ target task của schedule đó.
+
+Status Schedule:
+- SCHEDULED
+- DISPATCHING
+- QUEUED
+- PROCESSING
+- BLOCKED
+- COMPLETED
+- FAILED
+
+APIs:
+- create schedule
+- list schedule
+- detail schedule
+- dispatch due
+- runtime status/tick
+
+---
+
+# 15. DATABASE-BACKED DURABLE QUEUE
+
+Current queue:
+- `DatabasePublishQueue`
+- dùng PublishTask rows làm durable queue.
+
+Lý do chưa ép Redis/Celery:
+- state/attempt/retry/locks đã nằm trong DB;
+- phù hợp quy mô đồ án;
+- giảm thêm infrastructure khi PostgreSQL live dev chưa provision;
+- queue abstraction riêng nên sau này đổi Redis/Celery mà không đổi state machine/gateway.
+
+Không được nói “Redis/Celery đã triển khai” — hiện chưa.
+
+---
+
+# 16. PUBLISHWORKER
+
+`PublishWorker`:
+- claim task
+- build PublishJob
+- gọi PublishingGateway
+- map outcome về state
+
+Outcomes:
+- PUBLISHED
+- RETRY
+- FAILED
+- AUTH_REQUIRED
+- USER_ACTION_REQUIRED
+
+Worker:
+- hỗ trợ run once
+- run until idle
+- stale recovery
+- worker_id/lock ownership
+
+Retry:
+- persistent next_attempt_at
+- exponential backoff
+
+---
+
+# 17. PUBLISHING GATEWAY
+
+Baseline đã có:
+- `PublishingGateway`
+- `AssistedPublishingAdapter`
+- `BrowserAutomationAdapter`
+
+Target modes:
+1. OFFICIAL_API
+2. ASSISTED
+3. BROWSER_AUTOMATION
+
+Hiện:
+- Assisted baseline đã có
+- Browser Automation baseline đã có
+- Official API adapters chưa triển khai đầy đủ — **Tuần 7**
+
+Browser adapter:
+- wrap lại engine Playwright cũ;
+- không rewrite wholesale engine;
+- task đến hạn thì default publish-now;
+- native platform scheduling chỉ opt-in.
+
+Legacy engines đã được sửa để propagate exception lên Gateway, tránh worker hiểu nhầm lỗi là thành công.
+
+---
+
+# 18. CAPTCHA / 2FA / AUTH CLASSIFICATION
+
+Không bypass CAPTCHA/2FA.
+
+Classification:
+- CAPTCHA / verification / 2FA / checkpoint → USER_ACTION_REQUIRED
+- login/session expired/auth issue → AUTH_REQUIRED
+- network/timeout/browser temporary → RETRY
+- unknown automation contract error → FAILED
+
+Mục tiêu:
+```text
+task
+→ user intervention state
+→ user xử lý
+→ resume
+```
+
+Tuần 7/8 cần mở rộng circuit breaker/session health theo PlatformAccount.
+
+---
+
+# 19. PUBLISHING RUNTIME + SAFETY FLAGS
+
+Config:
+- `PUBLISH_RUNTIME_ENABLED=false`
+- `PUBLISH_EXECUTION_ENABLED=false`
+- interval/stale/max tasks per tick config
+
+Safety:
+- runtime thread mặc định OFF;
+- real publishing execution có kill switch riêng;
+- bật DB/auth không đồng nghĩa tự đăng thật.
+
+Sau Database Setup:
+- AUTH_ENFORCE có thể bật true
+- PUBLISH_RUNTIME_ENABLED có thể bật true
+- **PUBLISH_EXECUTION_ENABLED vẫn false**
+
+Không tự bật real execution nếu chưa có explicit decision/test.
+
+---
+
+# 20. UI REDESIGN
+
+UI đã chuyển từ glassmorphism nặng sang:
+- simple surfaces
+- elevated cards
+- shadow nhẹ
+- ít blur
+- hierarchy rõ hơn
+- dark/light giữ lại
+- teal/coral giảm chói
+
+Commit:
+- `2494aa5 Redesign UI with simple elevated cards`
+
+---
+
+# 21. VIDEO GRID + DETAIL MODAL
+
+Không còn render hàng loạt full-form dài xuống trang.
+
+Hiện:
+- video hiển thị dạng grid card nhỏ
+- card có:
+  - tên file
+  - lịch
+  - selected platforms
+  - tổng trạng thái
+  - progress
+  - checkbox
+  - nút xem chi tiết
+
+Click → modal detail:
+- script
+- per-platform content
+- quality analysis
+- schedule
+- selected platforms
+- per-platform progress
+- error
+- overall status
+
+Live batch progress telemetry:
+- video_start
+- platform_start
+- platform_success
+- platform_error
+- video_done
+
+Backend batch status có per-video/per-platform state.
+
+Chrome headless render đã được test:
+- 10 video
+- viewport 1440
+- khoảng 5 card/hàng
+- modal open/close đúng
+- body scroll lock
+- không page JS error
+
+Lưu ý:
+- batch progress legacy hiện vẫn là RAM state;
+- durable historical progress nên chuyển sang Schedule/PublishTask trong dashboard Tuần 9.
+
+---
+
+# 22. YOUTUBE COMPLETED CHECK STATUS FIX
+
+Bug cũ:
+- text `Đã kiểm tra xong. Không phát hiện vấn đề nào.`
+- bị classifier hiểu là vẫn “đang kiểm tra” vì chứa chữ `kiểm tra`
+- gây loop chờ giả.
+
+Fix commit:
+- `288a99a Fix YouTube completed checks detection`
+
+Classifier:
+- copyright marker ưu tiên
+- complete
+- checking
+- unknown
+
+Đã unit test.
+Chưa được khẳng định live production resolved nếu không có một live run mới xác nhận.
+
+---
+
+# 23. SELF-HEALING / LOCATOR SUPPORT
+
+Project trước KLCN đã có self-healing locator experiment/support:
+- role
+- text
+- aria-label
+- region
+- geometry/candidate scoring
+- stricter policy cho destructive controls
+
+Không mở rộng tự động quá mức.
+Publish/Post/Submit cần confidence cao hơn.
+
+Không để self-healing bypass CAPTCHA/2FA hoặc click destructive control mơ hồ.
+
+---
+
+# 24. TEAM SETUP — MÁY THÀNH VIÊN
+
+Commit:
+- `27b26e9 Add reproducible team setup workflow`
+
+Files:
+- `Setup_AutoPost.bat`
+- `Start_AutoPost.bat`
+- `TEAM_SETUP.md`
+- `tools/team_environment.py`
+- `requirements.lock.txt`
+
+Flow:
+```text
+clone repo
+→ Setup_AutoPost.bat
+→ tạo .venv
+→ install dependency
+→ pip check
+→ tạo .env local
+→ preflight
+→ Start_AutoPost.bat
+```
+
+Setup:
+- tìm Python 3.9–3.12
+- khuyên 3.11
+- không hardcode user path
+- tạo project-local `.venv`
+- cài requirements/lock
+- Playwright là dependency chính thức
+- tạo session secret riêng
+- tạo runtime dirs
+- check Chrome
+- check Gemini
+- check browser profile
+- check DB nếu DB-backed features bật
+
+Start:
+- luôn dùng `.venv`
+- preflight trước khi boot
+- không còn phụ thuộc `C:\Users\jony\...`
+
+Verified:
+- Setup script chạy thật thành công trên máy dev
+- Start check-only chạy đúng
+- `.venv` do setup tạo đã chạy full regression suite
+
+Secrets luôn local/gitignored:
+- .env
+- .venv
+- browser_profile*
+- core/ai_settings.json
+- cookies/session
+- API keys
+
+---
+
+# 25. DATABASE SETUP CHO TEAM
+
+Commit:
+- `be7910b Add PostgreSQL team database setup`
+
+Files:
+- `Setup_Database.bat`
+- `tools/database_setup.py`
+- tests DB setup
+
+Flow full persistent test:
+
+```text
+Setup_AutoPost.bat
+→ cài PostgreSQL Server
+→ Setup_Database.bat
+→ Start_AutoPost.bat
+```
+
+Setup_Database:
+- không tự cài PostgreSQL;
+- check PostgreSQL reachable;
+- nếu chưa có → blocker, không sửa .env;
+- dùng psycopg, không yêu cầu user tự gõ SQL;
+- provision role `autopost`;
+- provision database `autopost_pro`;
+- random app DB password;
+- PostgreSQL admin password không lưu;
+- app DB credential chỉ lưu local .env gitignored;
+- Alembic upgrade head;
+- verify current revision == migration head;
+- seed RBAC;
+- tạo AutoPost ADMIN đầu tiên;
+- ADMIN password Argon2 hashed;
+- sau DB + migration + ADMIN success:
+  - AUTH_ENFORCE=true
+  - PUBLISH_RUNTIME_ENABLED=true
+  - PUBLISH_EXECUTION_ENABLED=false
+
+Recovery:
+- nếu migration đã xong nhưng tạo ADMIN lỗi:
+  - giữ DATABASE_URL đã xác minh;
+  - ép auth/runtime/execution về false;
+  - run setup lần sau tiếp tục được.
+
+Start preflight:
+- không chỉ SELECT 1;
+- check `alembic_version`;
+- stale migration → chặn startup và yêu cầu Setup_Database.
+
+Verified:
+- check-only missing PostgreSQL → exit 2
+- setup missing PostgreSQL → exit 21
+- .env byte-for-byte không đổi ở missing PostgreSQL path
+- provisioning helpers/unit tests PASS
+- ADMIN bootstrap/auth test bằng CSDL tạm PASS
+- SQLite migration thật PASS
+- PostgreSQL migration SQL offline PASS
+
+Chưa verified:
+- actual PostgreSQL server provisioning live trên máy dev.
+
+---
+
+# 26. CURRENT TEST STATUS
+
+Tại checkpoint sau Database Setup:
+
+**109/109 automated tests PASS**
+
+Test files hiện có gồm:
+- test_auth.py
+- test_content_domain.py
+- test_excel_import.py
+- test_publish_tasks.py
+- test_smart_batch_resilience.py
+- test_youtube_check_status.py
+- test_ai_pipeline.py
+- test_content_quality.py
+- test_db_schema.py
+- test_publishing_runtime.py
+- test_publish_schedule_api.py
+- test_batch_progress.py
+- test_team_environment.py
+- test_team_setup_contract.py
+- test_database_setup.py
+- test_locator_healer.py
+
+Ngoài test:
+- Python compileall: PASS
+- `import main`: PASS
+- `pip check`: PASS
+- `git diff --check`: PASS
+- SQLite Alembic upgrade: PASS
+- PostgreSQL Alembic offline SQL compile: PASS
+
+Không fabricate E2E publishing success numbers cho báo cáo nếu chưa chạy thí nghiệm thật.
+
+---
+
+# 27. EXACT COMMIT CHAIN KLCN
+
+Theo thứ tự:
+
+- `c1bf686` — Checkpoint local changes before KLCN refactor
+- `82fa9f2` — Add KLCN PostgreSQL persistence foundation
+- `e46d34e` — Add KLCN authentication and RBAC
+- `4882de4` — Fix startup without PostgreSQL in compatibility mode
+- `7d35bda` — Handle existing AutoPost server gracefully
+- `772f687` — Sync KLCN system analysis and design docs
+- `714546f` — Add Product Media and Content domain baseline
+- `f8429a2` — Add idempotent Excel import pipeline
+- `ee13b49` — Add persistent AI generation pipeline
+- `9b8407e` — Add persistent publish task lifecycle
+- `92ee9e4` — Improve Gemini resilience and model fallback
+- `b6ba640` — Harden smart batch against Gemini overload
+- `147c956` — Add Gemini model cooldown across batch requests
+- `288a99a` — Fix YouTube completed checks detection
+- `9b222fd` — Add TF-IDF content quality scoring
+- `2494aa5` — Redesign UI with simple elevated cards
+- `e3a4596` — Add compact video grid and live progress modal
+- `866248f` — Complete durable publishing runtime
+- `27b26e9` — Add reproducible team setup workflow
+- `be7910b` — Add PostgreSQL team database setup
+
+Current HEAD trước commit handoff:
+- `be7910b`
+
+---
+
+# 28. TEAM QA / PHÂN CÔNG TEST
+
+Developer tests hiện tại không đồng nghĩa Phong nhận luôn QA của Sơn.
+
+Phân tách hợp lý:
+
+### Phong / development
+- unit test
+- integration test
+- regression test
+- architecture
+- core implementation
+
+### Sơn / QA
+- test plan
+- manual functional test
+- E2E test
+- setup trên máy độc lập
+- login/session/browser scenarios
+- CAPTCHA/2FA user-intervention test
+- cross-machine test
+- evidence/screenshots
+- metrics
+- experiment Week 10/11
+- test report
+
+Sơn nên clone source mới trên máy khác, chạy:
+- Setup_AutoPost
+- Setup_Database nếu full persistent
+- Start
+- test theo test cases độc lập.
+
+---
+
+# 29. DEMO / PRESENTATION SAFE SCRIPT
+
+Demo ngắn 3–5 phút nên theo:
+
+1. GitHub / branch hiện tại
+2. Excel + video input
+3. Product/Media/Content models
+4. persistent AI pipeline
+5. ContentVersion + Human Review
+6. Quality Analysis TF-IDF/Cosine
+7. Schedule/PublishTask states
+8. Worker/retry/recovery
+9. Grid + modal progress UI
+10. test suite
+
+Câu trạng thái an toàn:
+
+> Hiện em đã có phần quản lý dữ liệu, nhập Excel, lưu lịch sử AI, version nội dung và quality scoring. Publishing đã có Schedule, PublishTask, retry, stale-task recovery, Worker và Publishing Gateway baseline. Browser Automation cũ được bọc qua adapter thay vì viết lại. Team Setup và Database Setup cho phép thành viên khác dựng môi trường độc lập để QA. Phần tiếp theo là hoàn thiện Platform Adapter theo ba mode, session/account health và E2E intervention.
+
+DB caveat:
+
+> Cấu trúc, migration và setup workflow PostgreSQL đã có; migration được kiểm tra bằng SQLite và PostgreSQL offline compile. PostgreSQL server live trên máy phát triển hiện chưa provision, nên nhóm chưa coi đó là live PostgreSQL validation.
+
+---
+
+# 30. ROADMAP TỪ CHECKPOINT NÀY
+
+## Tuần 7 — NEXT
+
+Ưu tiên:
+
+1. **PlatformAccount session/credential management**
+2. **Publishing Gateway đủ 3 mode**
+   - OFFICIAL_API
+   - ASSISTED
+   - BROWSER_AUTOMATION
+3. **Account-level session health**
+4. **Circuit breaker theo PlatformAccount**
+   - session expired
+   - CAPTCHA
+   - 2FA/checkpoint
+5. pause các task cùng account khi account bị BLOCKED
+6. resume sau user intervention
+7. official API adapters nếu authorization thực tế cho phép
+8. API/UI status cho PlatformAccount health
+
+Không bypass CAPTCHA/2FA.
+
+## Tuần 8
+
+- Assisted flow rõ ràng
+- Playwright controlled
+- selector fallback
+- logging/evidence
+- session recovery
+- platform-specific adapter polish
+
+## Tuần 9
+
+- Dashboard persistent
+- approval queue
+- calendar
+- Schedule/PublishTask status
+- dùng DB state thay batch-state RAM
+- statistics cards
+
+## Tuần 10
+
+- E2E
+- CAPTCHA/2FA intervention
+- cross-machine QA
+- setup reliability
+- failure/retry/recovery test evidence
+
+## Tuần 11
+
+- experiment
+- success rate
+- latency
+- retry
+- AI cost
+- publishing mode comparison
+- manual vs system processing time
+- Quality score vs human rating
+- không fabricate số liệu
+
+## Tuần 12
+
+- report
+- slide
+- packaging/installer polish
+- demo build
+
+---
+
+# 31. INSTALLER / EXE DIRECTION
+
+Chưa build installer chính thức ngay.
+
+Target cuối:
+
+```text
+AutoPost-Pro-Setup.exe
+→ bundled runtime/dependencies
+→ system preflight
+→ local data dirs
+→ database bootstrap
+→ first-run wizard
+→ AI key
+→ accounts/session setup
+→ AutoPost Pro.exe
+```
+
+Không bundle:
+- browser profile của dev
+- cookies
+- Gemini key
+- platform login
+- secrets
+
+Mốc hợp lý prototype installer:
+- sau Tuần 9–10 khi architecture ổn định hơn.
+
+Team setup hiện tại là baseline để tái sử dụng logic preflight trong installer sau này.
+
+---
+
+# 32. IMPORTANT DO-NOT-DO LIST
+
+Agent tiếp theo cần giữ các ranh giới sau:
+
+1. Không xóa/đổi Playwright engine wholesale nếu chưa có lý do và migration path.
+2. Không bypass CAPTCHA/2FA.
+3. Không tự động bật real publishing execution.
+4. Không commit .env/API key/cookies/browser profiles.
+5. Không hardcode path theo máy Jony.
+6. Không coi Excel là runtime DB.
+7. Không publish AI output trực tiếp trước human review.
+8. Không gọi TF-IDF cosine là deep semantic similarity.
+9. Không nói Redis/Celery đã triển khai.
+10. Không nói live PostgreSQL đã validated nếu chưa chạy live.
+11. Không fabricate experiment metrics.
+12. Không xóa browser profiles (~9GB trước đây) nếu user chưa explicit cho phép.
+13. Không làm dangerous machine operations.
+14. Không đổi current KLCN branch sang experiment branch khi chưa explicit.
+15. Không làm cho Setup/Database setup âm thầm cài software hệ thống.
+
+---
+
+# 33. OLD BROWSER PROFILE NOTE
+
+Trước đây đã đo approximate:
+- browser_profile ~6128.94 MB
+- browser_profile_kenh_2 ~3020.38 MB
+- browser_profile_kenh_3 ~89.23 MB
+- browser_profile_kenh_4 ~48.6 MB
+
+Tổng khoảng 9.3GB.
+
+Các folder này local/gitignored.
+Không delete nếu user chưa yêu cầu rõ.
+
+---
+
+# 34. FILES QUAN TRỌNG CHO AGENT MỚI
+
+Đọc trước khi sửa:
+
+- `docs/KLCN_SYSTEM_ANALYSIS_DESIGN_SYNC.md`
+- file handoff này
+- `TEAM_SETUP.md`
+- `.env.example`
+- `core/db/models.py`
+- `core/domain_states.py`
+- `core/ai_pipeline/service.py`
+- `core/content_quality/`
+- `core/publishing/service.py`
+- `core/publishing/scheduler.py`
+- `core/publishing/queue.py`
+- `core/publishing/worker.py`
+- `core/publishing/gateway.py`
+- `core/publishing/browser_adapter.py`
+- `core/publishing/runtime.py`
+- `core/publishing/schedule_router.py`
+- `tools/team_environment.py`
+- `tools/database_setup.py`
+- `tests/`
+
+---
+
+# 35. QUICK CHECK COMMANDS
+
+PowerShell không dùng `&&` trong môi trường hiện tại. Dùng `;` + `$LASTEXITCODE`.
+
+Python dev known:
+`C:\Users\jony\AppData\Local\Programs\Python\Python39\python.exe`
+
+Team workflow ưu tiên:
+`\.venv\Scripts\python.exe`
+
+Full tests:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+```
+
+Compile:
+
+```powershell
+.\.venv\Scripts\python.exe -m compileall -q core engines main.py tests tools migrations
+```
+
+Dependency:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip check
+```
+
+Team setup:
+```text
+Setup_AutoPost.bat
+Start_AutoPost.bat
+```
+
+Full persistent setup:
+```text
+Setup_AutoPost.bat
+Setup_Database.bat
+Start_AutoPost.bat
+```
+
+---
+
+# 36. CURRENT DEFINITION OF DONE
+
+Tại checkpoint này, các milestone sau được coi là DONE baseline:
+
+- PostgreSQL persistence foundation
+- Auth/RBAC
+- Product/Media/Content domain
+- idempotent Excel import
+- persistent AI pipeline
+- Gemini resilience/fallback/cooldown
+- ContentVersion workflow
+- TF-IDF/Cosine quality algorithm + persistence + UI integration
+- PublishTask lifecycle
+- retry/backoff
+- stale/crash recovery
+- ScheduleTarget
+- due scheduler
+- database-backed queue
+- PublishWorker
+- Publishing Gateway baseline
+- Assisted adapter baseline
+- BrowserAutomation adapter baseline
+- exception propagation from legacy engines
+- UI elevated-card redesign
+- compact video grid
+- detail progress modal
+- batch partial-error status
+- YouTube completed-check classifier fix
+- reproducible Team Setup
+- Database Setup workflow
+- dependency lock/preflight
+- 109 automated tests baseline
+
+Chưa DONE:
+- Official API adapters
+- complete PlatformAccount health/session circuit breaker
+- DB-backed dashboard/calendar
+- full E2E publishing experiment
+- live PostgreSQL provisioning validation on current dev machine
+- official deployment installer
+- Week 11 experiment metrics
+- final report/slides
+
+---
+
+# 37. FIRST TASK FOR NEXT CHAT/AGENT
+
+Nếu user nói “tiếp tục lấy điểm” hoặc “tiếp tục roadmap”, bắt đầu từ **Tuần 7 PlatformAccount / Publishing Gateway**.
+
+Recommended first batch:
+
+```text
+PlatformAccount health
+├─ ACTIVE
+├─ AUTH_REQUIRED
+├─ USER_ACTION_REQUIRED
+├─ BLOCKED
+└─ DISABLED
+
++
+account-level circuit breaker
++
+pause/resume pending tasks by account
++
+session health endpoint
++
+Gateway mode routing tests
+```
+
+Không nhảy sang installer hoặc polish nhỏ nếu user không đổi ưu tiên.
+
+---
+
+**END OF AUTHORITATIVE HANDOFF — 2026-09-20**
