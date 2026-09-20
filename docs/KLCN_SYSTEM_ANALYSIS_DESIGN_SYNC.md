@@ -938,6 +938,26 @@ Muc dich kien truc la tach ba trach nhiem:
 
 Do do thay doi Playwright/CDP/Official API sau nay khong can viet lai scheduler va state machine.
 
+### Team reproducibility / deployment baseline
+
+De thanh vien khac co the kiem thu doc lap tren may rieng, source workflow da co baseline:
+
+`clone repo -> Setup_AutoPost.bat -> Start_AutoPost.bat`
+
+- `Setup_AutoPost.bat` tim Python 3.9-3.12 ma khong hard-code user/path cua may phat trien;
+- tao `.venv` rieng cho project;
+- uu tien cai `requirements.lock.txt` da duoc regression-test, fallback ve `requirements.txt` neu lock file khong ton tai;
+- Playwright la runtime dependency chinh thuc;
+- `pip check` duoc chay sau setup;
+- tao `.env` local neu chua co va sinh `AUTH_SESSION_SECRET` rieng, khong commit secret;
+- preflight phan biet blocker/warning/info cho Python dependency, Chrome, Gemini key, browser profile va PostgreSQL;
+- Chrome/Gemini/profile thieu khong chan dashboard khoi dong; tinh nang tuong ung moi bi gioi han;
+- PostgreSQL chi la startup blocker khi user bat auth enforcement hoac durable publishing runtime;
+- `Start_AutoPost.bat` chi dung Python trong `.venv`, khong con phu thuoc environment cua mot thanh vien cu the;
+- browser profile/cookie/API key van phai tao rieng tren tung may va duoc gitignore.
+
+Baseline nay da duoc kiem tra bang mot `.venv` moi do chinh setup script tao, sau do import app, `pip check` va full regression suite. Day la bang chung cho muc kiem thu/khai trien va cung tao nen de Son thuc hien QA/E2E tren mot moi truong doc lap.
+
 ## 20. Cau hoi hoi dong co the hoi
 
 ### Tai sao khong dung Excel lam database?
@@ -1011,3 +1031,4 @@ Khi file Word master duoc dua vao workspace, can dong bo cac muc sau tu tai lieu
 9. Publishing Gateway + 3 modes.
 10. Implementation status va roadmap.
 11. Content Quality Algorithm: TF-IDF, cosine similarity, quality score, experiment va UI integration.
+12. Deployment/test reproducibility: Team Setup, dependency lock, preflight va quy trinh QA tren may thanh vien khac.

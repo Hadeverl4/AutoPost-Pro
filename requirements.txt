@@ -6,6 +6,7 @@ google-genai
 pandas
 openpyxl
 python-multipart
+playwright>=1.50,<2.0
 sqlalchemy>=2.0,<2.1
 alembic>=1.13,<2.0
 psycopg[binary]>=3.2,<4.0
