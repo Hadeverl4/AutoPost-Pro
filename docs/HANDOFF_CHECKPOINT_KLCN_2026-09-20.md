@@ -1749,4 +1749,320 @@ Uu tien probe read-only/controlled. Chi tich hop Official API that khi platform 
 
 ---
 
+# 41. SESSION CHECKPOINT — SUPPORT CENTER / GUEST AUTH / ROLE PORTALS
+
+Source milestone:
+
+- commit: `2ba814a Add guest support center and role portals`;
+- da push `origin/klcn-refactor`;
+- QA artifact duoc build tu working tree sach o chinh commit `2ba814a`.
+
+## Yeu cau nguoi dung da chot
+
+User thuong co hai cach dung app:
+
+1. dung AutoPost nhu hien tai ma **khong can dang nhap**;
+2. tuy chon tao tai khoan de mo Support Center va chat voi CSKH.
+
+He thong bo sung giao dien rieng cho:
+
+- `USER`;
+- `SUPPORT` / CSKH;
+- `TECHNICIAN` / Ky thuat vien;
+- `ADMIN`.
+
+Module nay la **operational extension**, khong thay the workflow loi cua KLCN:
+
+`AI -> Review -> Schedule -> Publish -> Monitor`.
+
+## Guest access va Auth boundary
+
+Config moi:
+
+- `GUEST_TOOL_ACCESS_ENABLED=true` mac dinh.
+
+Khi guest mode bat:
+
+- dashboard `/` van mo khong can login;
+- legacy tool endpoints cho video/AI/batch/profile/settings van dung duoc nhu truoc;
+- Support/persistent/admin APIs van strict account/RBAC;
+- dashboard co nut `Dang nhap / Ho tro`, nhung login la optional cho user thuong.
+
+Khi guest mode tat:
+
+- `/` quay ve strict auth redirect;
+- legacy tool API quay ve auth/permission enforcement.
+
+`AUTH_ENFORCE=true` khong con duoc mo ta la “toan bo app bat buoc login”. Nghia dung la persistent/support/admin route enforce account; legacy tool access van phu thuoc `GUEST_TOOL_ACCESS_ENABLED`.
+
+## Auth / role baseline moi
+
+Legacy KLCN roles duoc giu de tuong thich:
+
+- `ADMIN`;
+- `EDITOR`;
+- `PUBLISHER`;
+- `VIEWER`.
+
+Operational roles bo sung:
+
+- `USER`: tao/xem ticket cua chinh minh, gui customer message;
+- `SUPPORT`: doc ticket, reply, assign, escalate, resolve, internal note;
+- `TECHNICIAN`: doc ticket ky thuat, reply, internal note, technical status update;
+- `ADMIN`: all permissions.
+
+Public registration:
+
+- `POST /api/auth/register`;
+- client **khong** duoc chon role;
+- moi public account luon tao role `USER`;
+- password van Argon2 hash;
+- registration thanh cong tao session ngay.
+
+Public session API:
+
+- `GET /api/auth/session`;
+- tra authenticated false neu chua login/invalid session.
+
+Staff account `SUPPORT` / `TECHNICIAN` do Admin tao.
+
+## Support persistence
+
+Models moi:
+
+### `SupportTicket`
+
+- UUID id;
+- creator/assignee;
+- subject;
+- category;
+- priority;
+- status;
+- `escalated_to_role`;
+- optional `related_entity_type/id`;
+- `diagnostic_context` JSON;
+- resolved/closed timestamps.
+
+### `SupportMessage`
+
+- UUID id;
+- ticket;
+- sender;
+- visibility `CUSTOMER` / `INTERNAL`;
+- body;
+- created_at.
+
+Migration:
+
+- `d91a7c5e4b20_add_support_center.py`;
+- down revision: `b7e31f4a920d`.
+
+Migration chain hien tai:
+
+`a488ab672eba -> c9f42a1e7b11 -> f2d8a4b7c901 -> b7e31f4a920d -> d91a7c5e4b20`
+
+Single Alembic head:
+
+- `d91a7c5e4b20`.
+
+Schema validation:
+
+- temp SQLite real `upgrade head`: PASS;
+- **21 tables** tinh ca `alembic_version`;
+- `support_tickets`: PASS;
+- `support_messages`: PASS;
+- PostgreSQL offline SQL compile: PASS cho ca hai bang moi.
+
+Khong duoc noi da live-validate PostgreSQL tren dev machine.
+
+## Support API
+
+Prefix:
+
+- `/api/support`.
+
+Routes:
+
+- `GET /tickets`;
+- `POST /tickets`;
+- `GET /tickets/{ticket_id}`;
+- `POST /tickets/{ticket_id}/messages`;
+- `POST /tickets/{ticket_id}/assign`;
+- `POST /tickets/{ticket_id}/escalate`;
+- `PUT /tickets/{ticket_id}/status`;
+- `GET /staff`.
+
+Ticket states:
+
+- `OPEN`;
+- `IN_PROGRESS`;
+- `WAITING_USER`;
+- `ESCALATED`;
+- `FIX_IN_PROGRESS`;
+- `FIX_READY`;
+- `VERIFYING`;
+- `RESOLVED`;
+- `CLOSED`.
+
+Categories baseline:
+
+- `GENERAL_HELP`;
+- `ACCOUNT_SESSION`;
+- `AI_GENERATION`;
+- `SCHEDULER`;
+- `PUBLISHING`;
+- `PLATFORM_UI_CHANGED`;
+- `SELECTOR_FAILURE`;
+- `SYSTEM_LOGIC`;
+- `PERFORMANCE`;
+- `OTHER`.
+
+## Privacy / visibility rule
+
+- `CUSTOMER`: user va staff thay;
+- `INTERNAL`: chi `SUPPORT / TECHNICIAN / ADMIN` thay;
+- neu USER co tinh gui visibility `INTERNAL`, server ep ve `CUSTOMER`;
+- user khac khong doc duoc ticket cua user hien tai;
+- Technician khong doc duoc ticket escalate rieng cho `ADMIN`;
+- action support duoc ghi `ActivityLog`.
+
+Ticket detail query dung `populate_existing=True` de response chat sau commit khong tra relationship cache cu.
+
+## Escalation workflow
+
+```text
+USER
+  -> OPEN + public chat
+
+SUPPORT
+  -> IN_PROGRESS / WAITING_USER
+  -> public reply / internal note
+  -> assign
+  -> ESCALATED -> TECHNICIAN / ADMIN
+
+TECHNICIAN
+  -> FIX_IN_PROGRESS
+  -> FIX_READY
+  -> VERIFYING
+  -> RESOLVED
+
+USER/SUPPORT
+  -> CLOSED
+```
+
+Technician chi duoc technical-state update, khong duoc dung workflow status cua CSKH nhu `WAITING_USER`.
+
+## UI rieng theo role
+
+Pages:
+
+- `/login`: Login + Register USER + Continue as Guest;
+- `/support`: User Support portal;
+- `/staff/support`: CSKH portal;
+- `/staff/technical`: Technician portal;
+- `/admin`: Admin console;
+- `/`: dashboard chinh voi account-aware header controls.
+
+Backend route gate:
+
+- `/support`: USER or ADMIN;
+- `/staff/support`: SUPPORT or ADMIN;
+- `/staff/technical`: TECHNICIAN or ADMIN;
+- `/admin`: ADMIN.
+
+Khong chi dua vao frontend hide/show.
+
+UI implementation:
+
+- `web/portal.css` shared role UI;
+- `web/support_portal.js` ticket/chat/polling/assign/escalate/status;
+- `web/admin_portal.js` users/roles/account status/support overview;
+- poll support ~3.5s, REST-based baseline;
+- user-provided text duoc escape truoc khi render;
+- ticket create thu diagnostic context gom page, user-agent, timestamp va runtime info neu doc duoc.
+
+## Validation authoritative
+
+Focused gate gan feature:
+
+- Auth/Support/Guest/UI/schema/packaging: **39/39 PASS**;
+- post-final-message change gate: **26/26 PASS**.
+
+Full regression final:
+
+- **147/147 PASS**.
+
+Static/runtime source checks:
+
+- `git diff --check`: PASS;
+- `node --check web/script.js`: PASS;
+- `node --check web/support_portal.js`: PASS;
+- `node --check web/admin_portal.js`: PASS;
+- compileall: PASS;
+- `import main` -> `SUPPORT_FINAL_MAIN_IMPORT_OK`;
+- `pip check` -> no broken requirements;
+- Alembic single head -> `d91a7c5e4b20`.
+
+Synthetic `RuntimeError("synthetic platform error")` trong batch regression la intentional test path va test van PASS.
+
+## Clean QA Test Build — Support Center milestone
+
+Artifact:
+
+- `artifacts/test/AutoPost-Pro-Test-2ba814a.exe`;
+- size: **87,394,811 bytes / 83.35 MB**;
+- SHA-256:
+  - `96730306AB8777031A5778A9104DB76CF7894C3CECD5E47FAE47E65D0DE0311B`.
+
+Pipeline PASS du **6/6 gate**:
+
+1. full regression **147/147 PASS**;
+2. source compile/import smoke PASS;
+3. PyInstaller one-file build PASS;
+4. frozen import/resource smoke PASS;
+5. frozen HTTP startup/dashboard/login smoke PASS;
+6. SHA-256 + artifact info PASS.
+
+Frozen proof:
+
+- `frozen=True`;
+- `psycopg_impl=binary`;
+- required role/login/support web resources bundled;
+- `/api/runtime-info` PASS;
+- dashboard `/` HTML PASS;
+- `/login` Login/Register HTML PASS;
+- FastAPI startup PASS tren temporary port `65045`;
+- temporary writable app-data root PASS.
+
+Artifact duoc build tu working tree sach o source commit `2ba814a`. `artifacts/` van gitignore, khong commit EXE vao repo.
+
+PyInstaller co warning ve optional hidden imports (`pysqlite2`, `MySQLdb`, `psycopg2`) va mot collect warning dau cho `psycopg_binary`, nhung frozen smoke xac nhan runtime dung `psycopg_impl=binary`; cac warning nay khong lam build gate fail.
+
+## Safety / caveat
+
+- Support ticket/chat persistence can PostgreSQL;
+- dev machine chua live PostgreSQL validation;
+- Guest tool van chay khong login khi guest mode true;
+- login/register page co the render trong compatibility mode, nhung register/chat persistent can database;
+- `PUBLISH_EXECUTION_ENABLED=false` van la default safe state;
+- feature nay khong mo browser login va khong dang bai that;
+- Browser Automation qua worker/gateway moi van chua live E2E;
+- Official API van fail-safe placeholder;
+- CAPTCHA/2FA khong bypass.
+
+## Next recommended batch sau Support Center
+
+Quay lai thesis core roadmap, khong de Support Center lan sang requirement chinh:
+
+```text
+Session health evidence/probe
++ UI PlatformAccount health
++ DB-backed task/schedule status
++ controlled adapter E2E
+```
+
+Uu tien read-only/controlled probes va evidence cho Week 7-10. Support Center chi la extension van hanh giup user bao loi va team triage khi logic/selector/session/platform UI thay doi.
+
+---
+
 **END OF AUTHORITATIVE HANDOFF — 2026-09-20**
