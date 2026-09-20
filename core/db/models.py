@@ -19,7 +19,12 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from core.db.base import Base
-from core.domain_states import ContentStatus, PublishingMode, PublishTaskStatus
+from core.domain_states import (
+    ContentStatus,
+    PlatformAccountStatus,
+    PublishingMode,
+    PublishTaskStatus,
+)
 
 
 def new_uuid() -> uuid.UUID:
@@ -300,7 +305,28 @@ class PlatformAccount(TimestampMixin, Base):
     )
     credential_ref: Mapped[Optional[str]] = mapped_column(Text)
     session_ref: Mapped[Optional[str]] = mapped_column(Text)
-    status: Mapped[str] = mapped_column(String(32), nullable=False, default="ACTIVE", index=True)
+    status: Mapped[str] = mapped_column(
+        String(32),
+        nullable=False,
+        default=PlatformAccountStatus.ACTIVE.value,
+        server_default=PlatformAccountStatus.ACTIVE.value,
+        index=True,
+    )
+    health_reason: Mapped[Optional[str]] = mapped_column(Text)
+    health_details: Mapped[Dict[str, Any]] = mapped_column(
+        JSON,
+        nullable=False,
+        default=dict,
+    )
+    consecutive_failures: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+    )
+    health_checked_at: Mapped[Optional[datetime]] = mapped_column(
+        DateTime(timezone=True)
+    )
+    blocked_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
 
     user: Mapped[User] = relationship(back_populates="platform_accounts")
     publish_tasks: Mapped[List["PublishTask"]] = relationship(back_populates="platform_account")

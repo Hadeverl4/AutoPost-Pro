@@ -6,7 +6,12 @@ from sqlalchemy.orm import Session
 
 from core.db.base import Base
 from core.db.models import ContentItem, PlatformAccount, Product, PublishTask, Role, User
-from core.domain_states import ContentStatus, PublishingMode, PublishTaskStatus
+from core.domain_states import (
+    ContentStatus,
+    PlatformAccountStatus,
+    PublishingMode,
+    PublishTaskStatus,
+)
 
 
 EXPECTED_TABLES = {
@@ -66,6 +71,9 @@ class DatabaseSchemaTests(unittest.TestCase):
         self.assertIsNotNone(task.id)
         self.assertEqual(content.status, ContentStatus.DRAFT.value)
         self.assertEqual(account.publishing_mode, PublishingMode.ASSISTED.value)
+        self.assertEqual(account.status, PlatformAccountStatus.ACTIVE.value)
+        self.assertEqual(account.health_details, {})
+        self.assertEqual(account.consecutive_failures, 0)
         self.assertEqual(task.status, PublishTaskStatus.PENDING.value)
         self.assertEqual(task.attempt_count, 0)
         self.assertEqual(task.max_attempts, 3)

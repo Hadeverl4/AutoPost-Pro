@@ -50,3 +50,8 @@ class PublishScheduleCreateRequest(BaseModel):
 
 class PublishingRuntimeTickRequest(BaseModel):
     execute_tasks: bool = False
+
+
+class PlatformAccountHealthActionRequest(BaseModel):
+    note: Optional[str] = Field(default=None, max_length=1000)
+    details: Dict[str, Any] = Field(default_factory=dict)

@@ -19,7 +19,7 @@ from core.db.models import (
     PublishTask,
     Schedule,
 )
-from core.domain_states import ContentStatus, PublishTaskStatus
+from core.domain_states import ContentStatus, PlatformAccountStatus, PublishTaskStatus
 
 
 TERMINAL_STATUSES = {
@@ -154,7 +154,7 @@ def create_publish_task(
         ContentStatus.SCHEDULED.value,
     }:
         raise ValueError("Content must be approved before a publish task can be created.")
-    if account.status != "ACTIVE":
+    if account.status != PlatformAccountStatus.ACTIVE.value:
         raise ValueError("Platform account is not active.")
     if schedule is not None and schedule.content_item_id != content.id:
         raise ValueError("Schedule does not belong to this content item.")
@@ -273,6 +273,9 @@ def claim_next_task(
         select(PublishTask.id)
         .where(
             PublishTask.status.in_(CLAIMABLE_STATUSES),
+            PublishTask.platform_account.has(
+                PlatformAccount.status == PlatformAccountStatus.ACTIVE.value
+            ),
             or_(PublishTask.next_attempt_at.is_(None), PublishTask.next_attempt_at <= current_time),
             PublishTask.attempt_count < PublishTask.max_attempts,
         )
@@ -288,6 +291,9 @@ def claim_next_task(
             PublishTask.id == candidate_id,
             PublishTask.status.in_(CLAIMABLE_STATUSES),
             PublishTask.attempt_count < PublishTask.max_attempts,
+            PublishTask.platform_account.has(
+                PlatformAccount.status == PlatformAccountStatus.ACTIVE.value
+            ),
         )
         .values(
             status=PublishTaskStatus.PROCESSING.value,
@@ -538,6 +544,13 @@ def resume_waiting_task(
 ) -> PublishTask:
     if task.status not in WAITING_USER_STATUSES:
         raise ValueError("Only a task waiting for authentication/user action can be resumed.")
+    if (
+        task.platform_account is not None
+        and task.platform_account.status != PlatformAccountStatus.ACTIVE.value
+    ):
+        raise ValueError(
+            "Platform account circuit is not active; resume the platform account first."
+        )
     if task.attempt_count >= task.max_attempts:
         task.status = PublishTaskStatus.FAILED.value
         task.last_error = "Maximum publish attempts reached before resume."

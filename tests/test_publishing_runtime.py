@@ -21,17 +21,23 @@ from core.db.models import (
     ScheduleTarget,
     User,
 )
-from core.domain_states import ContentStatus, PublishingMode, PublishTaskStatus
+from core.domain_states import (
+    ContentStatus,
+    PlatformAccountStatus,
+    PublishingMode,
+    PublishTaskStatus,
+)
 from core.publishing.browser_adapter import BrowserAutomationAdapter, classify_browser_error
 from core.publishing.gateway import (
     AdapterNotConfiguredError,
     AssistedPublishingAdapter,
+    OfficialApiPublishingAdapter,
     PublishJob,
     PublishOutcome,
     PublishOutcomeKind,
     PublishingGateway,
 )
-from core.publishing.runtime import PublishingRuntime
+from core.publishing.runtime import PublishingRuntime, build_default_gateway
 from core.publishing.scheduler import create_schedule, dispatch_due_schedules, get_schedule
 from core.publishing.service import create_publish_task
 from core.publishing.worker import PublishWorker
@@ -326,6 +332,14 @@ class WorkerExecutionTests(PublishingRuntimeFixture):
                 for row in existing:
                     self.db.delete(row)
                 self.db.commit()
+                account = self.db.get(PlatformAccount, self.youtube.id)
+                account.status = PlatformAccountStatus.ACTIVE.value
+                account.health_reason = None
+                account.health_details = {}
+                account.consecutive_failures = 0
+                account.health_checked_at = None
+                account.blocked_at = None
+                self.db.commit()
 
                 task = create_publish_task(
                     self.db,
@@ -413,6 +427,31 @@ class PublishingGatewayTests(unittest.TestCase):
 
         self.assertEqual(outcome.kind, PublishOutcomeKind.USER_ACTION_REQUIRED)
         self.assertEqual(outcome.error_code, "USER_ACTION_REQUIRED")
+
+    def test_default_gateway_routes_all_three_publishing_modes(self):
+        gateway = build_default_gateway()
+
+        assisted = gateway.resolve(
+            self._job(mode=PublishingMode.ASSISTED.value)
+        )
+        official = gateway.resolve(
+            self._job(mode=PublishingMode.OFFICIAL_API.value)
+        )
+        browser = gateway.resolve(
+            self._job(mode=PublishingMode.BROWSER_AUTOMATION.value)
+        )
+
+        self.assertIsInstance(assisted, AssistedPublishingAdapter)
+        self.assertIsInstance(official, OfficialApiPublishingAdapter)
+        self.assertIsInstance(browser, BrowserAutomationAdapter)
+
+    def test_official_api_placeholder_fails_safe_without_network_call(self):
+        outcome = OfficialApiPublishingAdapter().publish(
+            self._job(mode=PublishingMode.OFFICIAL_API.value)
+        )
+
+        self.assertEqual(outcome.kind, PublishOutcomeKind.FAILED)
+        self.assertEqual(outcome.error_code, "OFFICIAL_API_NOT_CONFIGURED")
 
     def test_browser_adapter_maps_youtube_payload_without_launching_browser(self):
         calls = []

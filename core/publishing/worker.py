@@ -4,7 +4,16 @@ from typing import Any, Callable, Dict, List, Optional
 
 from sqlalchemy.orm import Session
 
-from core.domain_states import PublishTaskStatus
+from core.domain_states import (
+    PlatformAccountStatus,
+    PublishingMode,
+    PublishTaskStatus,
+)
+from core.publishing.account_health import (
+    mark_account_healthy,
+    mark_account_intervention_required,
+    register_retryable_failure,
+)
 from core.publishing.gateway import (
     AdapterNotConfiguredError,
     PublishJob,
@@ -31,12 +40,14 @@ class PublishWorker:
         worker_id: Optional[str] = None,
         queue: Optional[DatabasePublishQueue] = None,
         base_retry_delay_seconds: int = 30,
+        account_failure_threshold: int = 3,
     ):
         self.session_factory = session_factory
         self.gateway = gateway
         self.queue = queue or DatabasePublishQueue()
         self.worker_id = worker_id or "{}-{}".format(socket.gethostname(), uuid.uuid4().hex[:8])
         self.base_retry_delay_seconds = max(1, int(base_retry_delay_seconds))
+        self.account_failure_threshold = max(1, int(account_failure_threshold))
 
     def _job_from_task(self, task) -> PublishJob:
         account = task.platform_account
@@ -124,7 +135,7 @@ class PublishWorker:
         if outcome.kind == PublishOutcomeKind.PUBLISHED:
             verification = dict(outcome.verification_data or {})
             verification.setdefault("worker_id", self.worker_id)
-            return mark_published(
+            published = mark_published(
                 db,
                 None,
                 task,
@@ -132,8 +143,41 @@ class PublishWorker:
                 external_url=outcome.external_url,
                 verification_data=verification,
             )
+            account = published.platform_account
+            if account is not None:
+                mark_account_healthy(
+                    db,
+                    account,
+                    details={"worker_id": self.worker_id},
+                )
+            return get_publish_task(db, published.id)
 
         if outcome.kind == PublishOutcomeKind.RETRY:
+            account = task.platform_account
+            if account is not None:
+                opened = register_retryable_failure(
+                    db,
+                    account,
+                    reason=outcome.message or "Transient publishing failure.",
+                    details={
+                        "worker_id": self.worker_id,
+                        "error_code": outcome.error_code,
+                        **evidence,
+                    },
+                    threshold=self.account_failure_threshold,
+                    exclude_task_id=task.id,
+                    commit=False,
+                )
+                if opened:
+                    evidence["account_status"] = account.status
+                    evidence["account_failure_count"] = account.consecutive_failures
+                    return mark_user_action_required(
+                        db,
+                        None,
+                        task,
+                        "Platform account circuit breaker opened after repeated transient failures.",
+                        evidence,
+                    )
             return mark_retryable_failure(
                 db,
                 None,
@@ -145,6 +189,20 @@ class PublishWorker:
             )
 
         if outcome.kind == PublishOutcomeKind.AUTH_REQUIRED:
+            account = task.platform_account
+            if account is not None:
+                mark_account_intervention_required(
+                    db,
+                    account,
+                    status=PlatformAccountStatus.AUTH_REQUIRED,
+                    reason=outcome.message or "Platform authentication is required.",
+                    details={
+                        "worker_id": self.worker_id,
+                        **evidence,
+                    },
+                    exclude_task_id=task.id,
+                    commit=False,
+                )
             return mark_auth_required(
                 db,
                 None,
@@ -154,6 +212,23 @@ class PublishWorker:
             )
 
         if outcome.kind == PublishOutcomeKind.USER_ACTION_REQUIRED:
+            account = task.platform_account
+            if (
+                account is not None
+                and account.publishing_mode != PublishingMode.ASSISTED.value
+            ):
+                mark_account_intervention_required(
+                    db,
+                    account,
+                    status=PlatformAccountStatus.USER_ACTION_REQUIRED,
+                    reason=outcome.message or "User action is required to continue publishing.",
+                    details={
+                        "worker_id": self.worker_id,
+                        **evidence,
+                    },
+                    exclude_task_id=task.id,
+                    commit=False,
+                )
             return mark_user_action_required(
                 db,
                 None,

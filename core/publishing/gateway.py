@@ -158,3 +158,18 @@ class AssistedPublishingAdapter:
                 "task_id": job.task_id,
             },
         )
+
+
+class OfficialApiPublishingAdapter:
+    """Fail-safe placeholder until an authorized platform API is configured."""
+
+    def publish(self, job: PublishJob) -> PublishOutcome:
+        return PublishOutcome.failed(
+            "OFFICIAL_API_NOT_CONFIGURED",
+            "Official API publishing is not configured for this platform account.",
+            {
+                "adapter": "official_api",
+                "platform": job.platform,
+                "task_id": job.task_id,
+            },
+        )

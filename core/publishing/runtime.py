@@ -6,7 +6,11 @@ from core.config import Config
 from core.db.session import get_session_factory
 from core.domain_states import PublishingMode
 from core.publishing.browser_adapter import BrowserAutomationAdapter
-from core.publishing.gateway import AssistedPublishingAdapter, PublishingGateway
+from core.publishing.gateway import (
+    AssistedPublishingAdapter,
+    OfficialApiPublishingAdapter,
+    PublishingGateway,
+)
 from core.publishing.scheduler import dispatch_due_schedules
 from core.publishing.worker import PublishWorker
 
@@ -119,6 +123,10 @@ def build_default_gateway() -> PublishingGateway:
         AssistedPublishingAdapter(),
     )
     gateway.register(
+        PublishingMode.OFFICIAL_API.value,
+        OfficialApiPublishingAdapter(),
+    )
+    gateway.register(
         PublishingMode.BROWSER_AUTOMATION.value,
         BrowserAutomationAdapter(),
     )
@@ -130,6 +138,7 @@ def build_default_runtime() -> PublishingRuntime:
     worker = PublishWorker(
         session_factory=session_factory,
         gateway=build_default_gateway(),
+        account_failure_threshold=Config.PUBLISH_ACCOUNT_FAILURE_THRESHOLD,
     )
     return PublishingRuntime(
         worker=worker,

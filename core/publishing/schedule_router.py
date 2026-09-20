@@ -61,6 +61,16 @@ def schedule_payload(schedule):
                     if target.platform_account
                     else None
                 ),
+                "account_status": (
+                    target.platform_account.status
+                    if target.platform_account
+                    else None
+                ),
+                "health_reason": (
+                    target.platform_account.health_reason
+                    if target.platform_account
+                    else None
+                ),
                 "display_name": (
                     target.platform_account.display_name
                     if target.platform_account

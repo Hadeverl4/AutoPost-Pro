@@ -12,7 +12,7 @@ from core.db.models import (
     Schedule,
     ScheduleTarget,
 )
-from core.domain_states import ContentStatus
+from core.domain_states import ContentStatus, PlatformAccountStatus
 from core.publishing.service import create_publish_task
 
 
@@ -166,10 +166,59 @@ def dispatch_due_schedules(
     task_ids: List[str] = []
     dispatched = 0
     failed = 0
+    blocked = 0
     errors: List[Dict[str, str]] = []
 
     for schedule in schedules:
         schedule_task_ids: List[str] = []
+        unhealthy_targets = [
+            target
+            for target in schedule.targets
+            if target.platform_account is None
+            or target.platform_account.status != PlatformAccountStatus.ACTIVE.value
+        ]
+        if unhealthy_targets:
+            blocked_claim = db.execute(
+                update(Schedule)
+                .where(
+                    Schedule.id == schedule.id,
+                    Schedule.status == "SCHEDULED",
+                    Schedule.scheduled_for <= current_time,
+                )
+                .values(status="BLOCKED")
+                .execution_options(synchronize_session=False)
+            )
+            if blocked_claim.rowcount != 1:
+                db.rollback()
+                continue
+            schedule.status = "BLOCKED"
+            db.add(
+                ActivityLog(
+                    user_id=actor_id,
+                    entity_type="Schedule",
+                    entity_id=schedule.id,
+                    action="publish.schedule.blocked_account",
+                    level="WARN",
+                    message="Schedule blocked because a platform account circuit is open.",
+                    details={
+                        "platform_accounts": [
+                            {
+                                "id": str(target.platform_account_id),
+                                "status": (
+                                    target.platform_account.status
+                                    if target.platform_account
+                                    else "MISSING"
+                                ),
+                            }
+                            for target in unhealthy_targets
+                        ]
+                    },
+                )
+            )
+            db.commit()
+            blocked += 1
+            continue
+
         claimed = db.execute(
             update(Schedule)
             .where(
@@ -264,6 +313,7 @@ def dispatch_due_schedules(
         "due_count": len(schedules),
         "dispatched": dispatched,
         "failed": failed,
+        "blocked": blocked,
         "task_ids": task_ids,
         "errors": errors,
     }

@@ -916,12 +916,91 @@ Hai co moi mac dinh `false`:
 
 Ngay ca khi runtime duoc bat, browser automation van khong tu chay neu `PUBLISH_EXECUTION_ENABLED=false`. Day la kill switch rieng cho thao tac co side effect.
 
+### Trang thai baseline Tuan 7 - PlatformAccount health va circuit breaker
+
+PlatformAccount hien co them state machine suc khoe:
+
+`ACTIVE -> AUTH_REQUIRED / USER_ACTION_REQUIRED / BLOCKED / DISABLED -> ACTIVE`
+
+Y nghia:
+
+- `ACTIVE`: worker/scheduler duoc phep dung account;
+- `AUTH_REQUIRED`: session/login het han hoac can xac thuc lai;
+- `USER_ACTION_REQUIRED`: CAPTCHA/2FA/checkpoint hoac can user can thiep;
+- `BLOCKED`: circuit breaker mo sau nhieu loi tam thoi lien tiep;
+- `DISABLED`: user/admin chu dong tat account.
+
+PlatformAccount luu them:
+
+- `health_reason`;
+- `health_details`;
+- `consecutive_failures`;
+- `health_checked_at`;
+- `blocked_at`.
+
+Migration chain hien tai:
+
+`a488ab672eba -> c9f42a1e7b11 -> f2d8a4b7c901 -> b7e31f4a920d`
+
+Revision `b7e31f4a920d` chi bo sung health columns vao `platform_accounts`, nen tong so bang van la **19**.
+
+Circuit breaker baseline:
+
+- worker chi claim task neu PlatformAccount dang `ACTIVE`;
+- Browser Automation tra ve auth error -> account `AUTH_REQUIRED`;
+- CAPTCHA/2FA/checkpoint -> account `USER_ACTION_REQUIRED`;
+- retryable failure tang `consecutive_failures`; den nguong `PUBLISH_ACCOUNT_FAILURE_THRESHOLD` (default 3) -> `BLOCKED`;
+- khi circuit mo, cac task `PENDING/RETRYING` cua account do bi pause, worker khong claim them;
+- schedule den han nhung co target account khong ACTIVE chuyen `BLOCKED` thay vi tao task that bai;
+- resume account sau can thiep -> account ACTIVE, task dang doi ve `RETRYING` neu con attempt, schedule BLOCKED chua tao task co the quay lai `SCHEDULED`;
+- `DISABLED` phai qua enable, khong cho resume truc tiep;
+- Assisted Mode tra `USER_ACTION_REQUIRED` la hanh vi binh thuong cua mode, nen khong mo account circuit;
+- successful publish reset transient failure counter neu account van ACTIVE.
+
+API health baseline:
+
+- `GET /api/platform-accounts/health`;
+- `GET /api/platform-accounts/{id}/health`;
+- `POST /api/platform-accounts/{id}/resume`;
+- `POST /api/platform-accounts/{id}/disable`;
+- `POST /api/platform-accounts/{id}/enable`.
+
+RBAC:
+
+- `publish.read` de xem health;
+- `platform.manage` de resume/disable/enable;
+- non-admin chi xem/thao tac PlatformAccount cua chinh user;
+- Admin co the quan ly cross-user.
+
+Publishing Gateway da co route baseline cho du 3 mode:
+
+1. `ASSISTED`: tra user-action-required theo thiet ke;
+2. `BROWSER_AUTOMATION`: boc legacy Playwright engine;
+3. `OFFICIAL_API`: **fail-safe placeholder**, tra `OFFICIAL_API_NOT_CONFIGURED` va khong goi network neu chua co adapter duoc uy quyen.
+
+Khong duoc mo ta placeholder nay nhu official API integration da hoan tat.
+
+Validation baseline Tuan 7:
+
+- focused health/runtime suite: PASS;
+- full regression: **130/130 PASS**;
+- Alembic SQLite upgrade that: PASS, 19 bang, head `b7e31f4a920d`;
+- PostgreSQL offline migration compile: PASS;
+- compile/import/pip check/diff check: PASS.
+
+Chua live-validated:
+
+- session health probe tren tai khoan platform that;
+- Browser Automation E2E qua worker moi;
+- Official API publish that;
+- PostgreSQL live tren may dev.
+
 ### Buoc tiep theo
 
-- Tuan 7: mo rong Publishing Gateway theo 3 mode `OFFICIAL_API / ASSISTED / BROWSER_AUTOMATION`;
-- quan ly session/credential theo `PlatformAccount`;
-- bo sung Platform Adapter cho official API neu platform/authorization cho phep;
-- E2E voi browser profile da dang nhap, kiem tra CAPTCHA/2FA -> intervention state;
+- hoan thien session/account health probe theo tung platform ma khong bypass CAPTCHA/2FA;
+- noi UI/dashboard voi PlatformAccount health, resume/disable/enable va trang thai schedule/task ben;
+- bo sung Official API adapter that chi voi platform/authorization cho phep;
+- E2E co kiem soat voi browser profile da dang nhap, CAPTCHA/2FA -> intervention state;
 - dashboard approval/calendar/status se doc truc tiep Schedule/PublishTask thay vi chi dua vao batch state RAM.
 
 ## 19. Milestone da trien khai - Scheduler, Worker va Publishing Gateway

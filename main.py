@@ -35,6 +35,7 @@ from core.content_quality.router import router as content_quality_router
 from core.data_import.router import router as data_import_router
 from core.publishing.router import router as publishing_router
 from core.publishing.schedule_router import router as publishing_schedule_router
+from core.publishing.account_router import router as platform_account_health_router
 from core.publishing.runtime import get_default_runtime
 from core.config import Config, EXCEL_PATH, WEB_DIR
 from core.runtime_paths import APP_DATA_ROOT, config_path, is_frozen
@@ -92,6 +93,7 @@ app.include_router(content_quality_router)
 app.include_router(data_import_router)
 app.include_router(publishing_router)
 app.include_router(publishing_schedule_router)
+app.include_router(platform_account_health_router)
 
 BATCH_STATE = {
     "status": "idle",

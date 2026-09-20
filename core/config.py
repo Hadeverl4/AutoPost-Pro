@@ -69,3 +69,7 @@ class Config:
         1,
         int(os.environ.get("PUBLISH_MAX_TASKS_PER_TICK", "10")),
     )
+    PUBLISH_ACCOUNT_FAILURE_THRESHOLD = max(
+        1,
+        int(os.environ.get("PUBLISH_ACCOUNT_FAILURE_THRESHOLD", "3")),
+    )
