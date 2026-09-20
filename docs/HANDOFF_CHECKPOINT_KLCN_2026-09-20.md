@@ -11,9 +11,9 @@
 - Repo local: `C:\Users\jony\Documents\Automation Project`
 - Remote: `https://github.com/Hadeverl4/AutoPost-Pro.git`
 - Nhánh đang làm: `klcn-refactor`
-- Source/code checkpoint mới nhất: `34a37f2 Add platform account health circuit breaker`
-- Handoff được cập nhật sau source checkpoint này; commit handoff có thể nằm sau `34a37f2` nhưng không thay đổi runtime code.
-- Packaging checkpoint trước batch Tuần 7: `55f3246 Record clean QA test build artifact`.
+- Source/code checkpoint mới nhất: `a9ee294 Add persistent publishing health dashboard`
+- `origin/klcn-refactor` da dong bo tai `a9ee294` truoc khi ghi checkpoint #42.
+- Handoff checkpoint gan nhat truoc batch nay: `9b49256 Document support center checkpoint`.
 - Nhánh checkpoint trước KLCN:
   - `checkpoint/pre-klcn-2026-09-08`
   - commit `c1bf686 Checkpoint local changes before KLCN refactor`
@@ -30,7 +30,7 @@ Không merge ngược các nhánh experiment cũ vào `klcn-refactor` nếu chư
 - Trường: HUIT
 - Thời gian chính thức: **11/08/2026 → 03/11/2026**
 - Ngày checkpoint: **20/09/2026**
-- Tiến độ lịch: **Tuần 6 đã hoàn thiện phần lõi scheduler/task queue/retry/crash recovery; đang chuẩn bị sang Tuần 7.**
+- Tiến độ kỹ thuật: **baseline Tuần 7 đã có PlatformAccount health/circuit breaker, local evidence probe và persistent publishing dashboard; bước kế tiếp là controlled adapter evidence / Week 8.**
 
 Nhóm:
 - Mã Nhật Phong — 2001230662 — 14DHTH09
@@ -2062,6 +2062,307 @@ Session health evidence/probe
 ```
 
 Uu tien read-only/controlled probes va evidence cho Week 7-10. Support Center chi la extension van hanh giup user bao loi va team triage khi logic/selector/session/platform UI thay doi.
+
+---
+
+# 42. SESSION CHECKPOINT — LOCAL SESSION EVIDENCE + PERSISTENT PUBLISHING DASHBOARD
+
+Source milestone:
+
+- commit: `a9ee294 Add persistent publishing health dashboard`;
+- local va `origin/klcn-refactor` deu o `a9ee294` truoc khi sua handoff;
+- working tree sach truoc QA build.
+
+Batch nay tiep tuc roadmap thesis core sau Support Center:
+
+```text
+PlatformAccount local health evidence
+-> permission-gated persistent dashboard
+-> DB Schedule / PublishTask visibility
+-> owner scoping hardening
+-> safe runtime status
+```
+
+## Local PlatformAccount probe — READ-ONLY / SIDE-EFFECT-FREE
+
+Core:
+
+- `core/publishing/account_health.py`
+- function `probe_platform_account_local(account)`.
+
+Endpoint:
+
+- `GET /api/platform-accounts/{account_id}/probe`.
+
+Probe nay **khong phai live session check**. Contract bat buoc:
+
+- khong mo Chrome/browser;
+- khong doc/chinh sua cookie;
+- khong network access;
+- khong login platform;
+- khong publish;
+- `side_effect_free=true`;
+- `browser_opened=false`;
+- `network_accessed=false`;
+- `login_verified=false`.
+
+Readiness evidence theo mode:
+
+### Assisted
+
+- readiness: `READY_FOR_ASSISTED`.
+
+### Official API
+
+- co credential reference -> `CREDENTIAL_REFERENCE_PRESENT_UNVERIFIED`;
+- khong co -> `OFFICIAL_API_NOT_CONFIGURED`;
+- khong goi API network de xac minh credential.
+
+### Browser Automation
+
+- sanitize profile name truoc khi resolve local path;
+- chi kiem tra thu muc/profile marker cuc bo;
+- markers baseline gom `Local State`, `Default`, `First Run`;
+- co local evidence -> `PROFILE_PRESENT_UNVERIFIED`;
+- khong co -> `PROFILE_MISSING`;
+- **khong duoc dien giai `PROFILE_PRESENT_UNVERIFIED` la login con song**.
+
+Neu PlatformAccount dang unhealthy:
+
+- auth/user intervention/block -> readiness `INTERVENTION_REQUIRED`;
+- disabled -> `DISABLED`.
+
+Health API payload hien co them `local_probe` de UI hien evidence ma khong tu mo browser.
+
+## Persistent Publishing Dashboard
+
+Dashboard `/` co panel moi:
+
+- DOM id: `publishing-health-panel`;
+- hidden by default;
+- chi hien khi user da login va co permission `publish.read`.
+
+Panel doc persistent APIs:
+
+- `/api/platform-accounts/health`;
+- `/api/publish-schedules?limit=12`;
+- `/api/publish-tasks?limit=12`;
+- `/api/publishing-runtime`.
+
+Refresh baseline:
+
+- poll khoang **10 giay** khi panel duoc phep hien.
+
+Summary cards:
+
+- PlatformAccount count;
+- Schedule count;
+- PublishTask count;
+- worker/runtime state.
+
+Sections:
+
+- PlatformAccount Health;
+- Schedule;
+- PublishTask.
+
+UI ghi ro local probe limitation:
+
+> Probe cuc bo an toan: khong mo Chrome, khong goi nen tang va khong xac nhan phien dang nhap live. Trang thai profile co mat chi la bang chung cau hinh tren may.
+
+Rendering contract:
+
+- data moi tu API duoc render bang DOM `textContent`;
+- khong dung unsafe HTML cho persistent API values.
+
+## PlatformAccount actions tren dashboard
+
+Neu principal co `platform.manage`, UI co the:
+
+- disable account;
+- enable account;
+- resume blocked/intervention account;
+- chay local probe.
+
+Local probe alert hien ro:
+
+- readiness;
+- browser opened?;
+- network accessed?;
+- live login verified?.
+
+Dashboard **khong** cung cap nut runtime tick hoac bat publishing execution.
+
+`PUBLISH_EXECUTION_ENABLED=false` van la default safety gate.
+
+## PublishTask ownership hardening
+
+API baseline da duoc siết de tranh cross-user access:
+
+- Publisher chi list task thuoc account/content scope cua minh;
+- Publisher chi claim task cua minh;
+- Publisher khong doc task nguoi khac;
+- Publisher khong transition task nguoi khac;
+- Publisher khong tao task voi PlatformAccount cua user khac;
+- Admin co the doc/manage cross-user theo quyen;
+- Viewer co the read theo permission nhung khong claim.
+
+Regression moi:
+
+- `tests/test_publish_task_ownership_api.py`.
+
+## Schedule ownership hardening
+
+- Publisher khong list/read schedule cua Admin/user khac;
+- Publisher khong schedule vao PlatformAccount cua user khac;
+- Admin co the xem tat ca schedule owner;
+- Admin co the schedule cross-user khi role/permission cho phep;
+- viewer read-only;
+- unauthenticated persistent schedule API bi reject khi auth enforced.
+
+## Runtime status safety
+
+- persistent dashboard chi doc `/api/publishing-runtime`;
+- runtime status duoc redacted phu hop voi role;
+- runtime tick API la Admin-only trong regression;
+- dashboard khong expose runtime tick / execution-enable action.
+
+## UI / source files lien quan
+
+Milestone `a9ee294` chinh sua:
+
+- `core/publishing/account_health.py`;
+- `core/publishing/account_router.py`;
+- `core/publishing/router.py`;
+- `core/publishing/schedule_router.py`;
+- `core/publishing/scheduler.py`;
+- `core/publishing/service.py`;
+- `web/index.html`;
+- `web/script.js`;
+- `web/style.css`;
+- `tools/frozen_http_smoke.py`;
+- `tests/test_platform_account_health.py`;
+- `tests/test_platform_account_health_api.py`;
+- `tests/test_publish_schedule_api.py`;
+- `tests/test_publish_task_ownership_api.py`;
+- `tests/test_publishing_dashboard_ui.py`;
+- `tests/test_test_build_packaging.py`;
+- docs sync.
+
+## Validation authoritative
+
+Focused persistent-publishing suite:
+
+- **42/42 PASS**.
+
+Focused set gom:
+
+- PlatformAccount health;
+- health API;
+- schedule API;
+- PublishTask ownership API;
+- persistent dashboard UI contract;
+- Test Build packaging contract.
+
+Full source regression:
+
+- **164/164 PASS**.
+
+Static/runtime:
+
+- compileall: PASS;
+- `import main` -> `PERSISTENT_DASHBOARD_MAIN_IMPORT_OK`;
+- `pip check`: PASS, no broken requirements;
+- `node --check web/script.js`: PASS;
+- `git diff --check`: PASS.
+
+Synthetic `RuntimeError("synthetic platform error")` trong test batch progress la intentional regression path va test PASS.
+
+## Clean QA artifact — `a9ee294`
+
+Artifact hien tai:
+
+- `artifacts/test/AutoPost-Pro-Test-a9ee294.exe`;
+- size: **87,402,521 bytes / 83.35 MB**;
+- SHA-256:
+  - `E951022B1A5CD439FEE0A65B58BEE13D4222C2F7DEE107DD0E9E98CD54986BD2`;
+- `.sha256.txt` da duoc doi chieu va match hash;
+- `artifacts/` van gitignored.
+
+Build evidence:
+
+1. full regression trong build: **164/164 PASS**;
+2. source compile/import smoke: PASS;
+3. PyInstaller one-file EXE: build thanh cong;
+4. frozen import/resource smoke: PASS;
+5. frozen HTTP startup/dashboard/login smoke: PASS;
+6. SHA-256 + size: PASS.
+
+Frozen proof:
+
+- `frozen=True`;
+- `psycopg_impl=binary`;
+- temporary writable app-data root: PASS;
+- bundled web resource: PASS;
+- `/api/runtime-info`: PASS;
+- dashboard + **persistent publishing panel HTML**: PASS;
+- `/login` Login/Register HTML: PASS;
+- HTTP smoke FastAPI port: `52893`.
+
+### Packaging incident can ghi nho
+
+Lan chay `Build_Test_EXE.bat` nay:
+
+- test + PyInstaller build thanh cong;
+- pipeline bi exit `58` tai buoc copy artifact vi **artifact `a9ee294` cu dang duoc chinh process Test Build cu giu lock**;
+- process lock xac dinh chinh xac: `AutoPost-Pro-Test-a9ee294.exe`, PID `10596`;
+- chi dung dung QA test process do, khong dung process he thong/user khac;
+- copy EXE moi tu `dist/test/AutoPost_Pro_Test.exe` sang artifact thanh cong, size 1:1;
+- gate frozen smoke + HTTP smoke + hash duoc chay lai thu cong va deu PASS;
+- HTTP smoke moi de lai process QA PID `20996`; process nay da duoc dung sau khi evidence thu thap xong;
+- sau cleanup, process count cua artifact `a9ee294` = 0.
+
+Vi vay: **6 functional gates deu PASS**, nhung khong duoc mo ta la mot lan pipeline tu dong 6/6 lien mach; co mot artifact-lock recovery o giua.
+
+PyInstaller warning optional van ton tai:
+
+- `pysqlite2` missing;
+- `MySQLdb` missing;
+- `psycopg2` missing;
+- initial collect warning cho `psycopg_binary`.
+
+Frozen proof `psycopg_impl=binary` xac nhan backend binary thuc te duoc bundle va load thanh cong.
+
+## Chua live-validated / khong duoc overclaim
+
+- local probe **khong** xac minh live login/session;
+- chua mo browser de probe;
+- chua call platform network trong probe;
+- chua live Browser Automation E2E qua Worker/Gateway moi;
+- chua real post;
+- chua live PostgreSQL tren dev machine;
+- Official API van fail-safe placeholder;
+- chua co platform-specific read-only session verifier duoc authorization ro rang;
+- CAPTCHA/2FA khong bypass.
+
+## Next recommended batch
+
+Milestone local evidence + persistent status UI da co baseline. Huong tiep theo nen chuyen sang **Week 8 controlled adapter evidence**:
+
+```text
+BrowserAutomationAdapter controlled E2E harness
++ selector/error evidence capture
++ platform-specific session evidence neu co cach read-only an toan
++ CAPTCHA/2FA -> USER_ACTION_REQUIRED evidence
++ QA cases tren may rieng cua Son
+```
+
+Nguyen tac:
+
+- khong live post neu chua explicit authorize;
+- khong bypass CAPTCHA/2FA;
+- uu tien dry-run / mocked / controlled page evidence;
+- neu can live browser session thi user phai chu dong cho phep va su dung account test/authorized.
 
 ---
 
