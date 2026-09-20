@@ -11,10 +11,9 @@
 - Repo local: `C:\Users\jony\Documents\Automation Project`
 - Remote: `https://github.com/Hadeverl4/AutoPost-Pro.git`
 - Nhánh đang làm: `klcn-refactor`
-- HEAD: `be7910bef6c4560b9a08557337c237f66f82149d`
-- Commit hiện tại: `be7910b Add PostgreSQL team database setup`
-- `origin/klcn-refactor`: cùng commit với local
-- Working tree tại thời điểm tạo handoff: sạch
+- Source/code checkpoint mới nhất: `5739cd1 Add reproducible single-file QA test build`
+- Handoff được cập nhật sau source checkpoint này; commit handoff có thể nằm sau `5739cd1` nhưng không thay đổi runtime code.
+- Trước phiên packaging, checkpoint là `557aee1 Require handoff after every editing session`.
 - Nhánh checkpoint trước KLCN:
   - `checkpoint/pre-klcn-2026-09-08`
   - commit `c1bf686 Checkpoint local changes before KLCN refactor`
@@ -1203,6 +1202,12 @@ Không delete nếu user chưa yêu cầu rõ.
 - `core/publishing/schedule_router.py`
 - `tools/team_environment.py`
 - `tools/database_setup.py`
+- `core/runtime_paths.py`
+- `TEST_BUILD.md`
+- `AutoPost_Pro_Test.spec`
+- `Build_Test_EXE.bat`
+- `Setup_Build_Environment.bat`
+- `tools/frozen_http_smoke.py`
 - `tests/`
 
 ---
@@ -1248,6 +1253,12 @@ Setup_Database.bat
 Start_AutoPost.bat
 ```
 
+Test Build:
+```text
+Setup_Build_Environment.bat
+Build_Test_EXE.bat
+```
+
 ---
 
 # 36. CURRENT DEFINITION OF DONE
@@ -1281,7 +1292,11 @@ Tại checkpoint này, các milestone sau được coi là DONE baseline:
 - reproducible Team Setup
 - Database Setup workflow
 - dependency lock/preflight
-- 109 automated tests baseline
+- reproducible single-file QA Test Build baseline
+- frozen resource/runtime path separation
+- frozen import/resource/psycopg smoke
+- frozen HTTP startup + dashboard smoke
+- 119 automated tests baseline
 
 Chưa DONE:
 - Official API adapters
@@ -1289,7 +1304,9 @@ Chưa DONE:
 - DB-backed dashboard/calendar
 - full E2E publishing experiment
 - live PostgreSQL provisioning validation on current dev machine
-- official deployment installer
+- fully self-contained installer (Chrome/PostgreSQL bundling/first-run wizard)
+- live Browser Automation E2E from frozen EXE
+- live full persistent/RBAC flow from frozen EXE against PostgreSQL
 - Week 11 experiment metrics
 - final report/slides
 
@@ -1346,6 +1363,178 @@ Yêu cầu cụ thể:
 7. Nếu handoff và source code mâu thuẫn, source tại checkpoint Git mới nhất là sự thật kỹ thuật; sau đó phải sửa handoff ngay để khớp source.
 
 Mục tiêu của luật này là tránh mất context giữa các phiên/chat/agent và bảo đảm mọi lần tiếp tục đều bắt đầu từ đúng checkpoint thực tế.
+
+---
+
+# 39. SESSION CHECKPOINT — REPRODUCIBLE SINGLE-FILE QA TEST BUILD
+
+Quyet dinh san pham trong phien nay: ap dung **triet ly phat hanh Test Build giong Hyperix** cho AutoPost, nhung khong copy may moc kien truc Hyperix. Project co ba tang:
+
+```text
+DEV        = source + .venv
+TEST BUILD = single-file EXE cho Son/QA
+RELEASE    = installer chinh thuc lam sau
+```
+
+Muc tieu cua Test Build baseline: thanh vien QA co the nhan mot file EXE va chay dashboard/app ma **khong can cai Python, pip, .venv hay source dependency**.
+
+## Runtime path separation
+
+Da them `core/runtime_paths.py` de tach:
+
+- read-only resource root:
+  - source mode: repo root;
+  - frozen mode: PyInstaller `_MEIPASS`.
+- writable app-data root:
+  - source mode: repo root de giu compatibility;
+  - frozen mode: `%LOCALAPPDATA%\AutoPostPro`;
+  - test override: `AUTOPOST_DATA_DIR`.
+
+Frozen writable data gom:
+- local `.env` voi session secret random;
+- workbook local;
+- uploads/logs/screenshots;
+- AI/Telegram/profile/locator/error settings;
+- browser_profile* cua tung tester.
+
+Khong ghi profile/settings vao PyInstaller temp bundle.
+
+Da noi runtime path moi vao:
+- `core/config.py`;
+- `browser_setup.py`;
+- `core/batch_manager.py`;
+- `engines/base_engine.py`;
+- AI settings;
+- Telegram settings;
+- error tracker;
+- locator healer;
+- profile name/platform settings trong `main.py`.
+
+## Build isolation
+
+Runtime source:
+`.venv`
+
+Build tooling:
+`.build-venv`
+
+`requirements-build.txt` pin:
+`pyinstaller==6.16.0`
+
+`Setup_Build_Environment.bat` tao build env rieng, cai `requirements.lock.txt` + build dependency va chay `pip check`. PyInstaller khong duoc cai vao runtime `.venv`.
+
+## Single-file spec
+
+`AutoPost_Pro_Test.spec` tao:
+`AutoPost_Pro_Test.exe`
+
+Bundle:
+- web;
+- workbook template;
+- `.env.example`;
+- `alembic.ini`;
+- migrations;
+- Playwright package/runtime pieces;
+- psycopg/psycopg binary pieces.
+
+Artifact output duoc copy sang:
+`artifacts/test/AutoPost-Pro-Test-<git-sha>[-dirty].exe`
+
+`artifacts/` va `.build-venv/` duoc gitignore.
+
+## Build gates
+
+`Build_Test_EXE.bat` co 6 gate:
+
+1. full regression tests;
+2. compile + source import smoke;
+3. PyInstaller one-file build;
+4. frozen import/resource smoke;
+5. frozen HTTP startup/dashboard smoke;
+6. SHA-256 + artifact size.
+
+Frozen import/resource smoke xac minh:
+- frozen runtime import thanh cong;
+- web resource co trong bundle;
+- workbook resource co trong bundle/local data;
+- `psycopg.pq.__impl__ == binary`.
+
+`tools/frozen_http_smoke.py`:
+- chon localhost port tam;
+- dung app-data temp;
+- ep auth/runtime/execution ve safe state;
+- khong tu mo browser;
+- khoi dong chinh EXE;
+- GET `/api/runtime-info`;
+- xac minh `frozen=true` va dung data root;
+- GET dashboard `/` va xac minh HTML;
+- tu terminate process va cleanup temp data.
+
+`AUTOPOST_PORT` duoc them de HTTP smoke/test co the dung cong tu do; default van 8000.
+
+## Validation trong phien
+
+Full source regression sau thay doi:
+- **119/119 PASS**
+- compileall PASS
+- `import main` PASS
+- `pip check` PASS
+- `git diff --check` PASS
+
+Packaging proof tren working tree:
+- PyInstaller **6.16.0**
+- one-file build PASS
+- frozen import/resource smoke PASS
+- `psycopg_impl=binary`
+- HTTP runtime-info PASS
+- dashboard HTML PASS
+- size khoang **83.31 MB**
+
+Mot artifact dirty proof da duoc tao trong qua trinh phat trien:
+- `AutoPost-Pro-Test-557aee1-dirty.exe`
+- SHA-256 cua vong smoke day du: `A3AC85EBBD69740A28DC69F931C3DE917C8AAD223449BA1B2917C608D73467D3`
+
+Artifact dirty chi la proof-of-build trong phien, **khong phai ten artifact QA chinh thuc sau commit**.
+
+## Gioi han can noi dung
+
+Test Build baseline **khong can Python/pip** tren may tester, nhung chua self-contained 100%:
+
+- Chrome van can cho Browser Automation vi engine dung `channel="chrome"`;
+- PostgreSQL Server van can cho full persistent/RBAC test;
+- Gemini API key la cua tung tester;
+- platform login/browser profile la cua tung tester;
+- chua live E2E Browser Automation tu frozen EXE;
+- chua live full persistent/RBAC tu frozen EXE voi PostgreSQL;
+- build hien `console=True`, chua phai polished installer/windowed release;
+- khong bundle secret/cookie/profile cua dev.
+
+Huong packaging sau nay:
+- first-run wizard;
+- account/session health;
+- DB bootstrap tu app;
+- nghien cuu private/portable PostgreSQL hoac persistence packaging phu hop;
+- browser runtime rieng neu muon bo dependency Chrome;
+- icon/version metadata/windowed build;
+- code signing;
+- installer/update flow.
+
+Tai lieu van hanh: `TEST_BUILD.md`.
+
+## Next task sau packaging baseline
+
+Packaging baseline da du de tiep tuc QA artifact song song. **Khong de packaging lam lech roadmap KLCN.**
+
+Batch ky thuat tiep theo van la **Tuan 7 PlatformAccount / Session Health / Publishing Gateway**:
+
+```text
+PlatformAccount health
++ account-level circuit breaker
++ pause/resume task theo account
++ session health API
++ Gateway routing du 3 mode
++ tests
+```
 
 ---
 
