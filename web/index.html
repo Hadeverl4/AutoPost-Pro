@@ -161,6 +161,76 @@ Kịch bản video:
                 </div>
             </div>
         </section>
+
+        <section id="publishing-health-panel" class="panel publishing-health-panel glass" hidden>
+            <div class="publishing-health-header">
+                <div class="section-heading publishing-health-heading">
+                    <span class="section-index">03</span>
+                    <div>
+                        <h2>Trạng thái xuất bản bền</h2>
+                        <p>PlatformAccount, Schedule và PublishTask được đọc trực tiếp từ cơ sở dữ liệu.</p>
+                    </div>
+                </div>
+                <button id="btn-refresh-publishing-health" class="btn secondary" type="button">↻ Làm mới</button>
+            </div>
+
+            <div class="persistent-safety-note">
+                <strong>Probe cục bộ an toàn:</strong>
+                không mở Chrome, không gọi nền tảng và không xác nhận phiên đăng nhập live. Trạng thái “profile có mặt” chỉ là bằng chứng cấu hình trên máy.
+            </div>
+
+            <div id="publishing-health-summary" class="persistent-summary-grid">
+                <div class="persistent-summary-card">
+                    <span>Tài khoản nền tảng</span>
+                    <strong id="persistent-account-count">0</strong>
+                </div>
+                <div class="persistent-summary-card">
+                    <span>Lịch gần đây</span>
+                    <strong id="persistent-schedule-count">0</strong>
+                </div>
+                <div class="persistent-summary-card">
+                    <span>PublishTask gần đây</span>
+                    <strong id="persistent-task-count">0</strong>
+                </div>
+                <div class="persistent-summary-card">
+                    <span>Worker runtime</span>
+                    <strong id="persistent-runtime-state">OFF</strong>
+                </div>
+            </div>
+
+            <p id="publishing-health-message" class="persistent-status-message">Đang tải trạng thái persistent...</p>
+
+            <div class="persistent-section">
+                <div class="persistent-section-title">
+                    <div>
+                        <h3>PlatformAccount Health</h3>
+                        <p>Circuit breaker + local readiness evidence.</p>
+                    </div>
+                </div>
+                <div id="platform-health-list" class="platform-health-grid"></div>
+            </div>
+
+            <div class="persistent-two-column">
+                <div class="persistent-section">
+                    <div class="persistent-section-title">
+                        <div>
+                            <h3>Schedule</h3>
+                            <p>Lịch persistent gần nhất của tài khoản hiện tại.</p>
+                        </div>
+                    </div>
+                    <div id="schedule-status-list" class="persistent-list"></div>
+                </div>
+                <div class="persistent-section">
+                    <div class="persistent-section-title">
+                        <div>
+                            <h3>PublishTask</h3>
+                            <p>Hàng đợi persistent, retry và trạng thái can thiệp.</p>
+                        </div>
+                    </div>
+                    <div id="publish-task-status-list" class="persistent-list"></div>
+                </div>
+            </div>
+        </section>
         </main>
     </div>
 

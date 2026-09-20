@@ -14,6 +14,7 @@ from core.publishing.account_health import (
     enable_platform_account,
     get_platform_account,
     list_platform_accounts,
+    probe_platform_account_local,
     resume_platform_account,
 )
 from core.publishing.schemas import PlatformAccountHealthActionRequest
@@ -57,6 +58,7 @@ def account_health_payload(account: PlatformAccount):
         "health_checked_at": _iso(account.health_checked_at),
         "blocked_at": _iso(account.blocked_at),
         "updated_at": _iso(account.updated_at),
+        "local_probe": probe_platform_account_local(account),
     }
 
 
@@ -92,6 +94,25 @@ def account_health_detail(
         raise HTTPException(status_code=404, detail="Platform account not found.")
     _assert_account_access(account, principal)
     return {"success": True, "account": account_health_payload(account)}
+
+
+@router.get("/{account_id}/probe")
+def account_local_probe(
+    account_id: uuid.UUID,
+    principal: Optional[AuthPrincipal] = Depends(
+        require_permissions_if_enforced(PUBLISH_READ)
+    ),
+    db: Session = Depends(get_db),
+):
+    account = get_platform_account(db, account_id)
+    if account is None:
+        raise HTTPException(status_code=404, detail="Platform account not found.")
+    _assert_account_access(account, principal)
+    return {
+        "success": True,
+        "account_id": str(account.id),
+        "probe": probe_platform_account_local(account),
+    }
 
 
 @router.post("/{account_id}/resume")

@@ -86,10 +86,16 @@ def list_publish_tasks(
     status: Optional[str] = None,
     limit: int = 50,
     offset: int = 0,
+    user_id: Optional[uuid.UUID] = None,
 ) -> List[PublishTask]:
-    stmt = _task_query().order_by(PublishTask.created_at.desc()).limit(limit).offset(offset)
+    stmt = _task_query()
     if status:
         stmt = stmt.where(PublishTask.status == status.strip().upper())
+    if user_id is not None:
+        stmt = stmt.where(
+            PublishTask.platform_account.has(PlatformAccount.user_id == user_id)
+        )
+    stmt = stmt.order_by(PublishTask.created_at.desc()).limit(limit).offset(offset)
     return list(db.scalars(stmt).all())
 
 
@@ -267,11 +273,10 @@ def claim_next_task(
     db: Session,
     worker_id: str,
     now: Optional[datetime] = None,
+    user_id: Optional[uuid.UUID] = None,
 ) -> Optional[PublishTask]:
     current_time = now or _now()
-    candidate_id = db.scalar(
-        select(PublishTask.id)
-        .where(
+    candidate_stmt = select(PublishTask.id).where(
             PublishTask.status.in_(CLAIMABLE_STATUSES),
             PublishTask.platform_account.has(
                 PlatformAccount.status == PlatformAccountStatus.ACTIVE.value
@@ -279,15 +284,19 @@ def claim_next_task(
             or_(PublishTask.next_attempt_at.is_(None), PublishTask.next_attempt_at <= current_time),
             PublishTask.attempt_count < PublishTask.max_attempts,
         )
+    if user_id is not None:
+        candidate_stmt = candidate_stmt.where(
+            PublishTask.platform_account.has(PlatformAccount.user_id == user_id)
+        )
+    candidate_id = db.scalar(
+        candidate_stmt
         .order_by(PublishTask.next_attempt_at.asc(), PublishTask.created_at.asc())
         .limit(1)
     )
     if candidate_id is None:
         return None
 
-    result = db.execute(
-        update(PublishTask)
-        .where(
+    claim_stmt = update(PublishTask).where(
             PublishTask.id == candidate_id,
             PublishTask.status.in_(CLAIMABLE_STATUSES),
             PublishTask.attempt_count < PublishTask.max_attempts,
@@ -295,7 +304,12 @@ def claim_next_task(
                 PlatformAccount.status == PlatformAccountStatus.ACTIVE.value
             ),
         )
-        .values(
+    if user_id is not None:
+        claim_stmt = claim_stmt.where(
+            PublishTask.platform_account.has(PlatformAccount.user_id == user_id)
+        )
+    result = db.execute(
+        claim_stmt.values(
             status=PublishTaskStatus.PROCESSING.value,
             attempt_count=PublishTask.attempt_count + 1,
             locked_at=current_time,
@@ -577,17 +591,21 @@ def recover_stale_processing_tasks(
     db: Session,
     stale_after_seconds: int = 300,
     now: Optional[datetime] = None,
+    user_id: Optional[uuid.UUID] = None,
 ) -> Dict[str, int]:
     current_time = now or _now()
     cutoff = current_time - timedelta(seconds=max(30, int(stale_after_seconds)))
+    stale_stmt = _task_query().where(
+        PublishTask.status == PublishTaskStatus.PROCESSING.value,
+        PublishTask.locked_at.is_not(None),
+        PublishTask.locked_at <= cutoff,
+    )
+    if user_id is not None:
+        stale_stmt = stale_stmt.where(
+            PublishTask.platform_account.has(PlatformAccount.user_id == user_id)
+        )
     tasks = list(
-        db.scalars(
-            _task_query().where(
-                PublishTask.status == PublishTaskStatus.PROCESSING.value,
-                PublishTask.locked_at.is_not(None),
-                PublishTask.locked_at <= cutoff,
-            )
-        ).all()
+        db.scalars(stale_stmt).all()
     )
     recovered = 0
     failed = 0

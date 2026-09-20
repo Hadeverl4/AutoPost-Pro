@@ -1269,3 +1269,85 @@ Validation milestone:
 ### Scope caveat
 
 Support Center bo sung cho user management/RBAC, security va monitoring/error workflow, nhung **khong phai requirement loi bat buoc cua de cuong**. Khi bao cao, trinh bay no la module mo rong van hanh giup xu ly su co khi logic tool/selector/session/platform UI thay doi.
+
+## 23. PlatformAccount local health probe + persistent publishing dashboard
+
+Milestone nay quay lai truc Week 7-9 cua de tai: session/account health va monitoring persistent. Muc tieu la dua trang thai tu `PlatformAccount / Schedule / PublishTask` len dashboard ma khong bien mot phep kiem tra local thanh tuyen bo sai rang session platform dang login hop le.
+
+### Local health probe an toan
+
+Route:
+
+- `GET /api/platform-accounts/{account_id}/probe`.
+
+Probe chi doc:
+
+- circuit status da persist;
+- publishing mode;
+- co/khong `session_ref` hoac `credential_ref`;
+- voi Browser Automation: thu muc persistent profile va mot so marker local nhu `Local State`, `Default`, `First Run`.
+
+Probe **khong**:
+
+- mo Chrome;
+- doc/chinh sua cookie;
+- goi network den platform;
+- thuc hien login;
+- xac nhan login/session con hop le.
+
+Evidence tra ve luon ghi ro `browser_opened=false`, `network_accessed=false`, `login_verified=false`. Vi vay `PROFILE_PRESENT_UNVERIFIED` chi co nghia profile ton tai tren may, khong co nghia YouTube/TikTok/Facebook dang authenticated.
+
+Profile root dung cung `PROJECT_ROOT = APP_DATA_ROOT` voi Browser Automation hien tai, nen source mode va frozen EXE deu kiem tra cung writable runtime location ma engine se dung.
+
+### Owner isolation truoc khi noi UI
+
+De dashboard persistent khong lam lo du lieu giua cac tai khoan, API da duoc siết owner scope khi Auth dang enforced:
+
+- PlatformAccount: non-Admin chi xem/thao tac account cua chinh minh;
+- PublishTask list/detail/create/claim/transition/recover-stale: non-Admin chi tren account/content cua chinh minh;
+- Schedule list/detail/create/dispatch-due: non-Admin chi tren schedule do chinh user tao va target account cua chinh minh;
+- Admin van co cross-user scope;
+- service/worker internal goi voi `user_id=None`, nen durable worker van xu ly queue toan he thong nhu kien truc ban dau.
+
+`GET /api/publishing-runtime` duoc redacted cho non-Admin: chi tra runtime summary, khong tra `worker_id`, `last_result` hay `last_error` toan cuc. `POST /api/publishing-runtime/tick` chi Admin duoc phep khi Auth enforced; compatibility mode cu khi Auth tat van duoc giu.
+
+### Persistent dashboard
+
+Dashboard `/` co panel `Trạng thái xuất bản bền`, mac dinh hidden. Panel chi hien khi session co `publish.read` va doc:
+
+- `/api/platform-accounts/health`;
+- `/api/publish-schedules?limit=12`;
+- `/api/publish-tasks?limit=12`;
+- `/api/publishing-runtime`.
+
+Panel hien:
+
+- so PlatformAccount trong owner scope;
+- Schedule gan day;
+- PublishTask gan day, attempt/max-attempt va error state;
+- runtime RUNNING/STOPPED + EXEC ON/OFF;
+- local readiness evidence cua tung PlatformAccount.
+
+UI co nut `Probe cục bộ`, va neu role co `platform.manage` thi co cac action circuit `Tạm dừng / Bật lại / Resume`. Panel **khong co** nut `/api/publishing-runtime/tick` va khong co action bat `PUBLISH_EXECUTION_ENABLED`.
+
+Guest / `USER` / `SUPPORT` khong co `publish.read` thi panel khong hien, nen luong tool Guest va Support Center khong bi thay doi.
+
+### Security/monitoring rationale
+
+Milestone tach hai khai niem:
+
+1. **local readiness evidence**: co profile/config/circuit hay khong;
+2. **live session health**: chi co the xac nhan bang controlled platform-specific probe hoac lan publish that/sandbox sau nay.
+
+Dieu nay tranh false-positive “session healthy” chi vi thu muc profile ton tai. Controlled live probe van la cong viec tiep theo va se phai dung official/session endpoint neu co, hoac read-only Playwright navigation theo policy; gap CAPTCHA/2FA thi dung va yeu cau user intervention.
+
+Validation cua milestone:
+
+- focused ownership/probe/API/UI/runtime: **45/45 PASS**;
+- focused runtime-redaction/owner-boundary sau hardening: **25/25 PASS**;
+- full regression: **164/164 PASS**;
+- `node --check` cho `script.js`, Support va Admin portal: PASS;
+- compileall + `import main`: PASS (`PERSISTENT_HEALTH_MAIN_IMPORT_OK`);
+- `pip check`: no broken requirements;
+- `git diff --check`: PASS;
+- Alembic single head van la `d91a7c5e4b20`; batch nay khong them migration va schema van **21 tables**.

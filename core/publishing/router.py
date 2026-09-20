@@ -37,6 +37,25 @@ def _actor_id(principal: Optional[AuthPrincipal]):
     return principal.user_id if principal else None
 
 
+def _owner_id(principal: Optional[AuthPrincipal]):
+    if principal is None or principal.role_name == "ADMIN":
+        return None
+    return principal.user_id
+
+
+def _assert_task_access(task, principal: Optional[AuthPrincipal]) -> None:
+    if principal is None or principal.role_name == "ADMIN":
+        return
+    if (
+        task.platform_account is None
+        or task.platform_account.user_id != principal.user_id
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Publish task does not belong to the authenticated user.",
+        )
+
+
 def _iso(value):
     return value.isoformat() if value else None
 
@@ -93,22 +112,29 @@ def tasks(
     status_filter: Optional[str] = Query(default=None, alias="status"),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
-    _principal: Optional[AuthPrincipal] = Depends(require_permissions_if_enforced(PUBLISH_READ)),
+    principal: Optional[AuthPrincipal] = Depends(require_permissions_if_enforced(PUBLISH_READ)),
     db: Session = Depends(get_db),
 ):
-    items = list_publish_tasks(db, status=status_filter, limit=limit, offset=offset)
+    items = list_publish_tasks(
+        db,
+        status=status_filter,
+        limit=limit,
+        offset=offset,
+        user_id=_owner_id(principal),
+    )
     return {"success": True, "items": [task_payload(item) for item in items]}
 
 
 @router.get("/{task_id}")
 def task_detail(
     task_id: uuid.UUID,
-    _principal: Optional[AuthPrincipal] = Depends(require_permissions_if_enforced(PUBLISH_READ)),
+    principal: Optional[AuthPrincipal] = Depends(require_permissions_if_enforced(PUBLISH_READ)),
     db: Session = Depends(get_db),
 ):
     task = get_publish_task(db, task_id)
     if task is None:
         raise HTTPException(status_code=404, detail="Publish task not found.")
+    _assert_task_access(task, principal)
     return {"success": True, "task": task_payload(task)}
 
 
@@ -127,6 +153,26 @@ def add_task(
         raise HTTPException(status_code=404, detail="Platform account not found.")
     if req.schedule_id and schedule is None:
         raise HTTPException(status_code=404, detail="Schedule not found.")
+    if principal is not None and principal.role_name != "ADMIN":
+        if (
+            content.product is not None
+            and content.product.created_by_user_id is not None
+            and content.product.created_by_user_id != principal.user_id
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="Content item does not belong to the authenticated user.",
+            )
+        if account.user_id != principal.user_id:
+            raise HTTPException(
+                status_code=403,
+                detail="Platform account does not belong to the authenticated user.",
+            )
+        if schedule is not None and schedule.created_by_user_id != principal.user_id:
+            raise HTTPException(
+                status_code=403,
+                detail="Schedule does not belong to the authenticated user.",
+            )
     try:
         task = create_publish_task(
             db,
@@ -145,10 +191,10 @@ def add_task(
 @router.post("/claim")
 def claim_task(
     req: PublishTaskClaimRequest,
-    _principal: Optional[AuthPrincipal] = Depends(require_permissions_if_enforced(PUBLISH_EXECUTE)),
+    principal: Optional[AuthPrincipal] = Depends(require_permissions_if_enforced(PUBLISH_EXECUTE)),
     db: Session = Depends(get_db),
 ):
-    task = claim_next_task(db, req.worker_id)
+    task = claim_next_task(db, req.worker_id, user_id=_owner_id(principal))
     return {"success": True, "task": task_payload(task) if task else None}
 
 
@@ -162,6 +208,7 @@ def published(
     task = get_publish_task(db, task_id)
     if task is None:
         raise HTTPException(status_code=404, detail="Publish task not found.")
+    _assert_task_access(task, principal)
     try:
         task = mark_published(
             db,
@@ -186,6 +233,7 @@ def retry_task(
     task = get_publish_task(db, task_id)
     if task is None:
         raise HTTPException(status_code=404, detail="Publish task not found.")
+    _assert_task_access(task, principal)
     try:
         task = mark_retryable_failure(
             db,
@@ -210,6 +258,7 @@ def fail_task(
     task = get_publish_task(db, task_id)
     if task is None:
         raise HTTPException(status_code=404, detail="Publish task not found.")
+    _assert_task_access(task, principal)
     try:
         task = mark_failed(
             db,
@@ -234,6 +283,7 @@ def auth_required(
     task = get_publish_task(db, task_id)
     if task is None:
         raise HTTPException(status_code=404, detail="Publish task not found.")
+    _assert_task_access(task, principal)
     try:
         task = mark_auth_required(
             db,
@@ -257,6 +307,7 @@ def user_action_required(
     task = get_publish_task(db, task_id)
     if task is None:
         raise HTTPException(status_code=404, detail="Publish task not found.")
+    _assert_task_access(task, principal)
     try:
         task = mark_user_action_required(
             db,
@@ -279,6 +330,7 @@ def resume_task(
     task = get_publish_task(db, task_id)
     if task is None:
         raise HTTPException(status_code=404, detail="Publish task not found.")
+    _assert_task_access(task, principal)
     try:
         task = resume_waiting_task(db, _actor_id(principal), task)
     except ValueError as error:
@@ -289,7 +341,14 @@ def resume_task(
 @router.post("/recover-stale")
 def recover_stale(
     req: PublishTaskRecoveryRequest,
-    _principal: Optional[AuthPrincipal] = Depends(require_permissions_if_enforced(PUBLISH_EXECUTE)),
+    principal: Optional[AuthPrincipal] = Depends(require_permissions_if_enforced(PUBLISH_EXECUTE)),
     db: Session = Depends(get_db),
 ):
-    return {"success": True, **recover_stale_processing_tasks(db, req.stale_after_seconds)}
+    return {
+        "success": True,
+        **recover_stale_processing_tasks(
+            db,
+            req.stale_after_seconds,
+            user_id=_owner_id(principal),
+        ),
+    }

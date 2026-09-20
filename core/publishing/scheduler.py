@@ -40,10 +40,14 @@ def list_schedules(
     status: Optional[str] = None,
     limit: int = 50,
     offset: int = 0,
+    user_id: Optional[uuid.UUID] = None,
 ) -> List[Schedule]:
-    stmt = _schedule_query().order_by(Schedule.scheduled_for.desc()).limit(limit).offset(offset)
+    stmt = _schedule_query()
     if status:
         stmt = stmt.where(Schedule.status == status.strip().upper())
+    if user_id is not None:
+        stmt = stmt.where(Schedule.created_by_user_id == user_id)
+    stmt = stmt.order_by(Schedule.scheduled_for.desc()).limit(limit).offset(offset)
     return list(db.scalars(stmt).all())
 
 
@@ -149,15 +153,23 @@ def dispatch_due_schedules(
     actor_id: Optional[uuid.UUID] = None,
     now: Optional[datetime] = None,
     limit: int = 100,
+    restrict_created_by_user_id: Optional[uuid.UUID] = None,
 ) -> Dict[str, Any]:
     current_time = now or _now()
+    due_stmt = (
+        _schedule_query()
+        .where(
+            Schedule.status == "SCHEDULED",
+            Schedule.scheduled_for <= current_time,
+        )
+    )
+    if restrict_created_by_user_id is not None:
+        due_stmt = due_stmt.where(
+            Schedule.created_by_user_id == restrict_created_by_user_id
+        )
     schedules = list(
         db.scalars(
-            _schedule_query()
-            .where(
-                Schedule.status == "SCHEDULED",
-                Schedule.scheduled_for <= current_time,
-            )
+            due_stmt
             .order_by(Schedule.scheduled_for.asc())
             .limit(max(1, int(limit)))
         ).all()

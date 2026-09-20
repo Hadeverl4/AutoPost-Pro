@@ -19,6 +19,8 @@ from core.db.models import (
     MediaAsset,
     PlatformAccount,
     Product,
+    Schedule,
+    ScheduleTarget,
     User,
 )
 from core.db.session import get_db
@@ -113,10 +115,29 @@ class PublishScheduleApiTests(unittest.TestCase):
                 status="ACTIVE",
             )
             db.add_all([media, version, account, foreign_account])
+            db.flush()
+            foreign_schedule = Schedule(
+                content_item=content,
+                scheduled_for=datetime.now(timezone.utc) + timedelta(minutes=30),
+                timezone="Asia/Ho_Chi_Minh",
+                status="SCHEDULED",
+                created_by_user_id=admin.id,
+            )
+            db.add(foreign_schedule)
+            db.flush()
+            db.add(
+                ScheduleTarget(
+                    schedule_id=foreign_schedule.id,
+                    platform_account_id=foreign_account.id,
+                    max_attempts=3,
+                    target_options={},
+                )
+            )
             db.commit()
             self.content_id = str(content.id)
             self.account_id = str(account.id)
             self.foreign_account_id = str(foreign_account.id)
+            self.foreign_schedule_id = str(foreign_schedule.id)
 
         app = FastAPI()
         app.add_middleware(
@@ -279,6 +300,61 @@ class PublishScheduleApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 409, response.text)
         self.assertIn("does not belong", response.json()["detail"].lower())
+
+    def test_publisher_cannot_list_or_read_admin_owned_schedule(self):
+        self.assertEqual(
+            self.login(
+                "publisher@example.com",
+                "publisher-password-123",
+            ).status_code,
+            200,
+        )
+        listed = self.client.get("/api/publish-schedules")
+        self.assertEqual(listed.status_code, 200, listed.text)
+        ids = {item["id"] for item in listed.json()["items"]}
+        self.assertNotIn(self.foreign_schedule_id, ids)
+
+        detail = self.client.get(
+            "/api/publish-schedules/{}".format(self.foreign_schedule_id)
+        )
+        self.assertEqual(detail.status_code, 403, detail.text)
+
+    def test_admin_can_read_all_schedule_owners(self):
+        self.assertEqual(
+            self.login(
+                "admin@example.com",
+                "admin-password-123",
+            ).status_code,
+            200,
+        )
+        listed = self.client.get("/api/publish-schedules")
+        self.assertEqual(listed.status_code, 200, listed.text)
+        ids = {item["id"] for item in listed.json()["items"]}
+        self.assertIn(self.foreign_schedule_id, ids)
+
+    def test_publisher_runtime_status_is_redacted_and_runtime_tick_is_admin_only(self):
+        self.assertEqual(
+            self.login(
+                "publisher@example.com",
+                "publisher-password-123",
+            ).status_code,
+            200,
+        )
+        status = self.client.get("/api/publishing-runtime")
+        self.assertEqual(status.status_code, 200, status.text)
+        payload = status.json()
+        self.assertIn("running", payload)
+        self.assertIn("execution_enabled", payload)
+        self.assertNotIn("worker_id", payload)
+        self.assertNotIn("last_result", payload)
+        self.assertNotIn("last_error", payload)
+
+        tick = self.client.post(
+            "/api/publishing-runtime/tick",
+            json={"execute_tasks": False},
+        )
+        self.assertEqual(tick.status_code, 403, tick.text)
+        self.assertIn("administrators", tick.json()["detail"].lower())
 
     def test_admin_can_schedule_to_another_users_platform_account(self):
         self.assertEqual(

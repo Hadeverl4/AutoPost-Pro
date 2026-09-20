@@ -63,6 +63,18 @@ document.addEventListener('DOMContentLoaded', () => {
     const accountPortalLink = document.getElementById('account-portal-link');
     const accountUserChip = document.getElementById('account-user-chip');
     const accountLogout = document.getElementById('account-logout');
+    const publishingHealthPanel = document.getElementById('publishing-health-panel');
+    const refreshPublishingHealthButton = document.getElementById('btn-refresh-publishing-health');
+    const publishingHealthMessage = document.getElementById('publishing-health-message');
+    const persistentAccountCount = document.getElementById('persistent-account-count');
+    const persistentScheduleCount = document.getElementById('persistent-schedule-count');
+    const persistentTaskCount = document.getElementById('persistent-task-count');
+    const persistentRuntimeState = document.getElementById('persistent-runtime-state');
+    const platformHealthList = document.getElementById('platform-health-list');
+    const scheduleStatusList = document.getElementById('schedule-status-list');
+    const publishTaskStatusList = document.getElementById('publish-task-status-list');
+    let currentPublishingUser = null;
+    let persistentPublishingTimer = null;
 
     function portalForRole(role) {
         switch (String(role || '').toUpperCase()) {
@@ -74,6 +86,288 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    function hasPermission(user, permission) {
+        return Array.isArray(user?.permissions) && user.permissions.includes(permission);
+    }
+
+    function setPersistentPanelVisible(visible) {
+        if (!publishingHealthPanel) return;
+        publishingHealthPanel.hidden = !visible;
+        if (!visible && persistentPublishingTimer) {
+            clearInterval(persistentPublishingTimer);
+            persistentPublishingTimer = null;
+        }
+    }
+
+    function createStateChip(statusValue) {
+        const status = String(statusValue || 'UNKNOWN').toUpperCase();
+        const chip = document.createElement('span');
+        chip.className = 'persistent-state-chip';
+        chip.textContent = status;
+        if (['FAILED', 'AUTH_REQUIRED', 'USER_ACTION_REQUIRED', 'BLOCKED', 'DISABLED'].includes(status)) {
+            chip.classList.add('is-danger');
+        } else if (['PROCESSING', 'RETRYING', 'SCHEDULED', 'ESCALATED', 'VERIFYING'].includes(status)) {
+            chip.classList.add('is-warning');
+        }
+        return chip;
+    }
+
+    function createPersistentEmpty(message) {
+        const empty = document.createElement('p');
+        empty.className = 'persistent-empty';
+        empty.textContent = message;
+        return empty;
+    }
+
+    function formatPersistentDate(value) {
+        if (!value) return '—';
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) return String(value);
+        return date.toLocaleString('vi-VN');
+    }
+
+    async function fetchPersistentJson(url, options = {}) {
+        const response = await fetch(url, {
+            credentials: 'same-origin',
+            cache: 'no-store',
+            ...options,
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || data.success === false) {
+            throw new Error(data.detail || data.message || `HTTP ${response.status}`);
+        }
+        return data;
+    }
+
+    async function runPlatformHealthAction(account, action) {
+        if (!currentPublishingUser || !hasPermission(currentPublishingUser, 'platform.manage')) return;
+        const labels = {
+            disable: 'Tạm dừng tài khoản nền tảng này?',
+            enable: 'Bật lại tài khoản nền tảng này?',
+            resume: 'Resume circuit và các task đang chờ của tài khoản này?',
+        };
+        const confirmed = await showCustomConfirm(
+            'PlatformAccount Health',
+            labels[action] || 'Xác nhận thao tác tài khoản nền tảng?'
+        );
+        if (!confirmed) return;
+        try {
+            await fetchPersistentJson(`/api/platform-accounts/${account.id}/${action}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    note: 'Dashboard PlatformAccount health action',
+                    details: { source: 'publishing-health-ui' },
+                }),
+            });
+            await loadPersistentPublishingStatus(currentPublishingUser, { silent: true });
+        } catch (error) {
+            await showCustomAlert('Không thể cập nhật PlatformAccount', error.message || String(error));
+        }
+    }
+
+    async function runLocalAccountProbe(account) {
+        try {
+            const data = await fetchPersistentJson(`/api/platform-accounts/${account.id}/probe`);
+            const probe = data.probe || {};
+            const message = [
+                `Readiness: ${probe.readiness || 'UNKNOWN'}`,
+                probe.message || 'Không có ghi chú.',
+                `Browser opened: ${probe.browser_opened ? 'có' : 'không'}`,
+                `Network accessed: ${probe.network_accessed ? 'có' : 'không'}`,
+                `Login live verified: ${probe.login_verified ? 'có' : 'không'}`,
+            ].join('\n');
+            await showCustomAlert('Local Session Probe', message);
+            await loadPersistentPublishingStatus(currentPublishingUser, { silent: true });
+        } catch (error) {
+            await showCustomAlert('Local probe thất bại', error.message || String(error));
+        }
+    }
+
+    function renderPlatformHealth(accounts, user) {
+        if (!platformHealthList) return;
+        platformHealthList.replaceChildren();
+        if (!accounts.length) {
+            platformHealthList.appendChild(createPersistentEmpty('Chưa có PlatformAccount nào trong phạm vi tài khoản này.'));
+            return;
+        }
+
+        const canManage = hasPermission(user, 'platform.manage');
+        accounts.forEach(account => {
+            const card = document.createElement('article');
+            card.className = 'platform-health-card';
+
+            const header = document.createElement('div');
+            header.className = 'persistent-card-header';
+            const title = document.createElement('div');
+            title.className = 'persistent-card-title';
+            const name = document.createElement('strong');
+            name.textContent = account.display_name || account.platform || 'Platform account';
+            const platform = document.createElement('span');
+            platform.textContent = `${account.platform || 'unknown'} · ${account.publishing_mode || 'ASSISTED'}`;
+            title.append(name, platform);
+            header.append(title, createStateChip(account.status));
+
+            const probe = account.local_probe || {};
+            const meta = document.createElement('div');
+            meta.className = 'persistent-meta';
+            const rows = [
+                `Local readiness: ${probe.readiness || 'UNKNOWN'}`,
+                `Live login: ${probe.login_verified ? 'đã xác minh' : 'chưa xác minh'}`,
+                probe.profile_directory_present === undefined
+                    ? null
+                    : `Browser profile: ${probe.profile_directory_present ? 'có trên máy' : 'không tìm thấy'}`,
+                account.health_reason ? `Circuit: ${account.health_reason}` : 'Circuit: không có lỗi đang giữ',
+                `Health checked: ${formatPersistentDate(account.health_checked_at || probe.checked_at)}`,
+            ].filter(Boolean);
+            rows.forEach(value => {
+                const row = document.createElement('span');
+                row.textContent = value;
+                meta.appendChild(row);
+            });
+
+            const actions = document.createElement('div');
+            actions.className = 'persistent-card-actions';
+            const probeButton = document.createElement('button');
+            probeButton.type = 'button';
+            probeButton.className = 'btn secondary';
+            probeButton.textContent = 'Probe cục bộ';
+            probeButton.addEventListener('click', () => runLocalAccountProbe(account));
+            actions.appendChild(probeButton);
+
+            if (canManage) {
+                const status = String(account.status || '').toUpperCase();
+                const actionButton = document.createElement('button');
+                actionButton.type = 'button';
+                actionButton.className = status === 'ACTIVE' ? 'btn danger' : 'btn primary';
+                if (status === 'DISABLED') {
+                    actionButton.textContent = 'Bật lại';
+                    actionButton.addEventListener('click', () => runPlatformHealthAction(account, 'enable'));
+                } else if (['AUTH_REQUIRED', 'USER_ACTION_REQUIRED', 'BLOCKED'].includes(status)) {
+                    actionButton.textContent = 'Resume';
+                    actionButton.addEventListener('click', () => runPlatformHealthAction(account, 'resume'));
+                } else {
+                    actionButton.textContent = 'Tạm dừng';
+                    actionButton.addEventListener('click', () => runPlatformHealthAction(account, 'disable'));
+                }
+                actions.appendChild(actionButton);
+            }
+
+            card.append(header, meta, actions);
+            platformHealthList.appendChild(card);
+        });
+    }
+
+    function renderSchedules(schedules) {
+        if (!scheduleStatusList) return;
+        scheduleStatusList.replaceChildren();
+        if (!schedules.length) {
+            scheduleStatusList.appendChild(createPersistentEmpty('Chưa có Schedule persistent trong phạm vi hiện tại.'));
+            return;
+        }
+        schedules.forEach(schedule => {
+            const item = document.createElement('div');
+            item.className = 'persistent-list-item';
+            const primary = document.createElement('div');
+            primary.className = 'persistent-list-primary';
+            const title = document.createElement('strong');
+            const platforms = (schedule.targets || []).map(target => target.platform).filter(Boolean);
+            title.textContent = platforms.length
+                ? platforms.join(' · ')
+                : `Schedule ${String(schedule.id || '').slice(0, 8)}`;
+            const meta = document.createElement('span');
+            meta.textContent = `${formatPersistentDate(schedule.scheduled_for)} · ${(schedule.publish_tasks || []).length} task`;
+            primary.append(title, meta);
+            item.append(primary, createStateChip(schedule.status));
+            scheduleStatusList.appendChild(item);
+        });
+    }
+
+    function renderPublishTasks(tasks) {
+        if (!publishTaskStatusList) return;
+        publishTaskStatusList.replaceChildren();
+        if (!tasks.length) {
+            publishTaskStatusList.appendChild(createPersistentEmpty('Chưa có PublishTask persistent trong phạm vi hiện tại.'));
+            return;
+        }
+        tasks.forEach(task => {
+            const item = document.createElement('div');
+            item.className = 'persistent-list-item';
+            const primary = document.createElement('div');
+            primary.className = 'persistent-list-primary';
+            const title = document.createElement('strong');
+            title.textContent = `${task.platform || 'platform'} · ${task.publishing_mode || 'mode'}`;
+            const meta = document.createElement('span');
+            const errorSuffix = task.last_error ? ` · ${task.last_error}` : '';
+            meta.textContent = `Attempt ${task.attempt_count || 0}/${task.max_attempts || 0} · ${formatPersistentDate(task.updated_at)}${errorSuffix}`;
+            primary.append(title, meta);
+            item.append(primary, createStateChip(task.status));
+            publishTaskStatusList.appendChild(item);
+        });
+    }
+
+    async function loadPersistentPublishingStatus(user, options = {}) {
+        if (!publishingHealthPanel || !user || !hasPermission(user, 'publish.read')) {
+            setPersistentPanelVisible(false);
+            return;
+        }
+        currentPublishingUser = user;
+        setPersistentPanelVisible(true);
+        const { silent = false } = options;
+        if (!silent && publishingHealthMessage) {
+            publishingHealthMessage.classList.remove('is-error');
+            publishingHealthMessage.textContent = 'Đang đọc trạng thái persistent từ database...';
+        }
+        if (refreshPublishingHealthButton) refreshPublishingHealthButton.disabled = true;
+        try {
+            const [healthData, scheduleData, taskData, runtimeData] = await Promise.all([
+                fetchPersistentJson('/api/platform-accounts/health'),
+                fetchPersistentJson('/api/publish-schedules?limit=12'),
+                fetchPersistentJson('/api/publish-tasks?limit=12'),
+                fetchPersistentJson('/api/publishing-runtime'),
+            ]);
+            const accounts = healthData.items || [];
+            const schedules = scheduleData.items || [];
+            const tasks = taskData.items || [];
+            if (persistentAccountCount) persistentAccountCount.textContent = String(accounts.length);
+            if (persistentScheduleCount) persistentScheduleCount.textContent = String(schedules.length);
+            if (persistentTaskCount) persistentTaskCount.textContent = String(tasks.length);
+            if (persistentRuntimeState) {
+                const running = runtimeData.running ? 'RUNNING' : 'STOPPED';
+                const execution = runtimeData.execution_enabled ? 'EXEC ON' : 'EXEC OFF';
+                persistentRuntimeState.textContent = `${running} · ${execution}`;
+            }
+            renderPlatformHealth(accounts, user);
+            renderSchedules(schedules);
+            renderPublishTasks(tasks);
+            if (publishingHealthMessage) {
+                publishingHealthMessage.classList.remove('is-error');
+                publishingHealthMessage.textContent = `Cập nhật ${new Date().toLocaleTimeString('vi-VN')} · dữ liệu owner-scoped theo tài khoản đăng nhập.`;
+            }
+        } catch (error) {
+            console.warn('Không tải được persistent publishing status:', error);
+            if (publishingHealthMessage) {
+                publishingHealthMessage.classList.add('is-error');
+                publishingHealthMessage.textContent = `Không đọc được trạng thái persistent: ${error.message || error}`;
+            }
+        } finally {
+            if (refreshPublishingHealthButton) refreshPublishingHealthButton.disabled = false;
+        }
+    }
+
+    function startPersistentPublishingRefresh(user) {
+        if (persistentPublishingTimer) clearInterval(persistentPublishingTimer);
+        persistentPublishingTimer = setInterval(() => {
+            if (!document.hidden && currentPublishingUser) {
+                loadPersistentPublishingStatus(currentPublishingUser, { silent: true });
+            }
+        }, 10000);
+    }
+
+    refreshPublishingHealthButton?.addEventListener('click', () => {
+        if (currentPublishingUser) loadPersistentPublishingStatus(currentPublishingUser);
+    });
+
     async function loadAccountSession() {
         try {
             const response = await fetch('/api/auth/session', {
@@ -82,6 +376,8 @@ document.addEventListener('DOMContentLoaded', () => {
             });
             const data = await response.json().catch(() => ({}));
             if (!response.ok || !data.authenticated || !data.user) {
+                currentPublishingUser = null;
+                setPersistentPanelVisible(false);
                 accountLoginLink.hidden = false;
                 accountPortalLink.hidden = true;
                 accountUserChip.hidden = true;
@@ -98,8 +394,17 @@ document.addEventListener('DOMContentLoaded', () => {
             accountUserChip.textContent = data.user.full_name || data.user.email;
             accountUserChip.title = `${data.user.email} · ${data.user.role}`;
             accountLogout.hidden = false;
+            if (hasPermission(data.user, 'publish.read')) {
+                await loadPersistentPublishingStatus(data.user);
+                startPersistentPublishingRefresh(data.user);
+            } else {
+                currentPublishingUser = null;
+                setPersistentPanelVisible(false);
+            }
         } catch (error) {
             console.warn('Không đọc được trạng thái tài khoản; giữ Guest UI:', error);
+            currentPublishingUser = null;
+            setPersistentPanelVisible(false);
             accountLoginLink.hidden = false;
         }
     }

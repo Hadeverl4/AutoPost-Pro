@@ -36,7 +36,7 @@ def wait_json(url: str, timeout_seconds: float):
     raise RuntimeError("HTTP smoke timed out for {}: {}".format(url, last_error))
 
 
-def check_html(url: str) -> None:
+def check_html(url: str, required_text: str = "") -> None:
     with urllib.request.urlopen(url, timeout=2.0) as response:
         body = response.read().decode("utf-8", errors="replace")
         if response.status != 200:
@@ -44,6 +44,10 @@ def check_html(url: str) -> None:
         lowered = body.lower()
         if "<html" not in lowered and "<!doctype" not in lowered:
             raise RuntimeError("Dashboard response did not look like HTML.")
+        if required_text and required_text.lower() not in lowered:
+            raise RuntimeError(
+                "HTML response did not contain required marker: {}".format(required_text)
+            )
 
 
 def run_http_smoke(exe_path: Path, timeout_seconds: float = 30.0) -> int:
@@ -96,10 +100,10 @@ def run_http_smoke(exe_path: Path, timeout_seconds: float = 30.0) -> int:
                 )
             )
 
-        check_html(base_url + "/")
+        check_html(base_url + "/", required_text="publishing-health-panel")
         check_html(base_url + "/login")
         print("[HTTP-SMOKE] runtime-info OK")
-        print("[HTTP-SMOKE] dashboard HTML OK")
+        print("[HTTP-SMOKE] dashboard + persistent publishing panel HTML OK")
         print("[HTTP-SMOKE] login/register HTML OK")
         print("[HTTP-SMOKE] frozen=True")
         print("[HTTP-SMOKE] port={}".format(port))

@@ -1,6 +1,9 @@
 import unittest
 import uuid
+import os
+import tempfile
 from datetime import datetime, timedelta, timezone
+from unittest.mock import patch
 
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
@@ -22,7 +25,10 @@ from core.domain_states import (
     PublishingMode,
     PublishTaskStatus,
 )
-from core.publishing.account_health import resume_platform_account
+from core.publishing.account_health import (
+    probe_platform_account_local,
+    resume_platform_account,
+)
 from core.publishing.gateway import (
     AssistedPublishingAdapter,
     PublishOutcome,
@@ -287,6 +293,38 @@ class PlatformAccountHealthTests(unittest.TestCase):
         self.assertEqual(account.status, PlatformAccountStatus.ACTIVE.value)
         self.assertEqual(account.consecutive_failures, 0)
         self.assertIsNone(account.health_reason)
+
+    def test_local_probe_is_side_effect_free_and_does_not_claim_login_verification(self):
+        self.account.publishing_mode = PublishingMode.ASSISTED.value
+        assisted = probe_platform_account_local(self.account)
+        self.assertEqual(assisted["readiness"], "READY_FOR_ASSISTED")
+        self.assertTrue(assisted["side_effect_free"])
+        self.assertFalse(assisted["browser_opened"])
+        self.assertFalse(assisted["network_accessed"])
+        self.assertFalse(assisted["login_verified"])
+
+        self.account.publishing_mode = PublishingMode.OFFICIAL_API.value
+        self.account.credential_ref = None
+        official = probe_platform_account_local(self.account)
+        self.assertEqual(official["readiness"], "OFFICIAL_API_NOT_CONFIGURED")
+        self.assertFalse(official["login_verified"])
+
+    def test_browser_local_probe_only_checks_sanitized_profile_presence(self):
+        self.account.publishing_mode = PublishingMode.BROWSER_AUTOMATION.value
+        self.account.session_ref = "..\\unsafe\\qa-profile"
+        with tempfile.TemporaryDirectory() as temp_root:
+            profile_dir = os.path.join(temp_root, "qa-profile")
+            os.makedirs(os.path.join(profile_dir, "Default"))
+            with patch("core.publishing.account_health.PROJECT_ROOT", temp_root):
+                probe = probe_platform_account_local(self.account)
+
+        self.assertEqual(probe["profile_name"], "qa-profile")
+        self.assertTrue(probe["profile_directory_present"])
+        self.assertEqual(probe["readiness"], "PROFILE_PRESENT_UNVERIFIED")
+        self.assertIn("Default", probe["profile_markers_present"])
+        self.assertFalse(probe["browser_opened"])
+        self.assertFalse(probe["network_accessed"])
+        self.assertFalse(probe["login_verified"])
 
 
 if __name__ == "__main__":

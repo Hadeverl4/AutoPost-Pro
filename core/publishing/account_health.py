@@ -1,3 +1,4 @@
+import os
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -5,6 +6,7 @@ from typing import Any, Dict, List, Optional
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from core.config import PROJECT_ROOT
 from core.db.models import (
     ActivityLog,
     PlatformAccount,
@@ -12,7 +14,7 @@ from core.db.models import (
     Schedule,
     ScheduleTarget,
 )
-from core.domain_states import PlatformAccountStatus, PublishTaskStatus
+from core.domain_states import PlatformAccountStatus, PublishingMode, PublishTaskStatus
 from core.publishing.service import refresh_schedule_status
 
 
@@ -31,6 +33,130 @@ CLAIMABLE_TASK_STATUSES = {
     PublishTaskStatus.PENDING.value,
     PublishTaskStatus.RETRYING.value,
 }
+
+
+def _safe_profile_name(session_ref: Optional[str]) -> str:
+    """Mirror BrowserAutomationAdapter profile normalization without opening Chrome."""
+    profile = str(session_ref or "browser_profile").strip()
+    if os.path.sep in profile or "/" in profile or "\\" in profile:
+        profile = os.path.basename(profile.rstrip("/\\"))
+    return profile or "browser_profile"
+
+
+def probe_platform_account_local(account: PlatformAccount) -> Dict[str, Any]:
+    """Return side-effect-free local readiness evidence for one account.
+
+    This deliberately does not open a browser, touch cookies, call a platform,
+    or claim that a login session is valid.  It only inspects the persisted
+    circuit/configuration state and, for browser automation, whether the local
+    persistent-profile directory and a few non-secret profile markers exist.
+    """
+    checked_at = _now()
+    mode = str(account.publishing_mode or PublishingMode.ASSISTED.value).upper()
+    status = str(account.status or PlatformAccountStatus.ACTIVE.value).upper()
+    evidence: Dict[str, Any] = {
+        "probe_kind": "LOCAL_CONFIGURATION",
+        "checked_at": checked_at.isoformat(),
+        "side_effect_free": True,
+        "browser_opened": False,
+        "network_accessed": False,
+        "login_verified": False,
+        "account_status": status,
+        "publishing_mode": mode,
+        "session_reference_present": bool(account.session_ref),
+        "credential_reference_present": bool(account.credential_ref),
+    }
+
+    if status == PlatformAccountStatus.DISABLED.value:
+        evidence.update(
+            {
+                "readiness": "DISABLED",
+                "ready": False,
+                "message": "Platform account is disabled locally.",
+            }
+        )
+        return evidence
+
+    if status in {
+        PlatformAccountStatus.AUTH_REQUIRED.value,
+        PlatformAccountStatus.USER_ACTION_REQUIRED.value,
+        PlatformAccountStatus.BLOCKED.value,
+    }:
+        evidence.update(
+            {
+                "readiness": "INTERVENTION_REQUIRED",
+                "ready": False,
+                "message": account.health_reason
+                or "Platform account circuit requires user intervention.",
+            }
+        )
+        return evidence
+
+    if mode == PublishingMode.ASSISTED.value:
+        evidence.update(
+            {
+                "readiness": "READY_FOR_ASSISTED",
+                "ready": True,
+                "message": "Assisted mode is locally ready; final publishing still requires user action.",
+            }
+        )
+        return evidence
+
+    if mode == PublishingMode.OFFICIAL_API.value:
+        configured = bool(account.credential_ref)
+        evidence.update(
+            {
+                "readiness": (
+                    "CREDENTIAL_REFERENCE_PRESENT_UNVERIFIED"
+                    if configured
+                    else "OFFICIAL_API_NOT_CONFIGURED"
+                ),
+                "ready": configured,
+                "message": (
+                    "Credential reference is configured locally, but no external API call was made."
+                    if configured
+                    else "Official API credential reference is not configured."
+                ),
+            }
+        )
+        return evidence
+
+    if mode == PublishingMode.BROWSER_AUTOMATION.value:
+        profile_name = _safe_profile_name(account.session_ref)
+        profile_dir = os.path.join(PROJECT_ROOT, profile_name)
+        profile_exists = os.path.isdir(profile_dir)
+        marker_names = []
+        for marker in ("Local State", "Default", "First Run"):
+            if os.path.exists(os.path.join(profile_dir, marker)):
+                marker_names.append(marker)
+        evidence.update(
+            {
+                "profile_name": profile_name,
+                "profile_directory_present": profile_exists,
+                "profile_markers_present": marker_names,
+                "readiness": (
+                    "PROFILE_PRESENT_UNVERIFIED"
+                    if profile_exists
+                    else "PROFILE_MISSING"
+                ),
+                "ready": profile_exists,
+                "message": (
+                    "Browser profile exists locally; login validity was not checked."
+                    if profile_exists
+                    else "Browser profile directory is missing locally."
+                ),
+            }
+        )
+        return evidence
+
+    evidence.update(
+        {
+            "readiness": "UNSUPPORTED_MODE",
+            "ready": False,
+            "message": "Publishing mode is not recognized by the local probe.",
+        }
+    )
+    return evidence
 
 
 def _now() -> datetime:

@@ -122,6 +122,7 @@ class TestBuildContractTests(unittest.TestCase):
             encoding="utf-8"
         ).lower()
         self.assertIn('check_html(base_url + "/login")', http_smoke)
+        self.assertIn('required_text="publishing-health-panel"', http_smoke)
 
     def test_build_environment_is_separate_from_runtime_environment(self):
         text = (ROOT / "Setup_Build_Environment.bat").read_text(

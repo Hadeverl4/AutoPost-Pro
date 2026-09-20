@@ -132,6 +132,22 @@ class PlatformAccountHealthApiTests(unittest.TestCase):
         )
         self.assertEqual(foreign.status_code, 403, foreign.text)
 
+        probe = self.client.get(
+            "/api/platform-accounts/{}/probe".format(self.own_id)
+        )
+        self.assertEqual(probe.status_code, 200, probe.text)
+        evidence = probe.json()["probe"]
+        self.assertEqual(evidence["probe_kind"], "LOCAL_CONFIGURATION")
+        self.assertTrue(evidence["side_effect_free"])
+        self.assertFalse(evidence["browser_opened"])
+        self.assertFalse(evidence["network_accessed"])
+        self.assertFalse(evidence["login_verified"])
+
+        foreign_probe = self.client.get(
+            "/api/platform-accounts/{}/probe".format(self.foreign_id)
+        )
+        self.assertEqual(foreign_probe.status_code, 403, foreign_probe.text)
+
     def test_publisher_can_disable_and_enable_own_account(self):
         self.assertEqual(
             self.login(

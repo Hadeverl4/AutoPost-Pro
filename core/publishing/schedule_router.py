@@ -29,6 +29,22 @@ def _actor_id(principal: Optional[AuthPrincipal]):
     return principal.user_id if principal else None
 
 
+def _owner_id(principal: Optional[AuthPrincipal]):
+    if principal is None or principal.role_name == "ADMIN":
+        return None
+    return principal.user_id
+
+
+def _assert_schedule_access(schedule, principal: Optional[AuthPrincipal]) -> None:
+    if principal is None or principal.role_name == "ADMIN":
+        return
+    if schedule.created_by_user_id != principal.user_id:
+        raise HTTPException(
+            status_code=403,
+            detail="Schedule does not belong to the authenticated user.",
+        )
+
+
 def _iso(value):
     return value.isoformat() if value else None
 
@@ -101,7 +117,7 @@ def schedules(
     status_filter: Optional[str] = Query(default=None, alias="status"),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
-    _principal: Optional[AuthPrincipal] = Depends(
+    principal: Optional[AuthPrincipal] = Depends(
         require_permissions_if_enforced(PUBLISH_READ)
     ),
     db: Session = Depends(get_db),
@@ -111,6 +127,7 @@ def schedules(
         status=status_filter,
         limit=limit,
         offset=offset,
+        user_id=_owner_id(principal),
     )
     return {
         "success": True,
@@ -121,7 +138,7 @@ def schedules(
 @router.get("/api/publish-schedules/{schedule_id}")
 def schedule_detail(
     schedule_id: uuid.UUID,
-    _principal: Optional[AuthPrincipal] = Depends(
+    principal: Optional[AuthPrincipal] = Depends(
         require_permissions_if_enforced(PUBLISH_READ)
     ),
     db: Session = Depends(get_db),
@@ -129,6 +146,7 @@ def schedule_detail(
     schedule = get_schedule(db, schedule_id)
     if schedule is None:
         raise HTTPException(status_code=404, detail="Schedule not found.")
+    _assert_schedule_access(schedule, principal)
     return {"success": True, "schedule": schedule_payload(schedule)}
 
 
@@ -146,6 +164,17 @@ def add_schedule(
     content = db.get(ContentItem, req.content_item_id)
     if content is None:
         raise HTTPException(status_code=404, detail="Content item not found.")
+    if (
+        principal is not None
+        and principal.role_name != "ADMIN"
+        and content.product is not None
+        and content.product.created_by_user_id is not None
+        and content.product.created_by_user_id != principal.user_id
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Content item does not belong to the authenticated user.",
+        )
 
     targets = [
         {
@@ -184,26 +213,46 @@ def dispatch_due(
 ):
     return {
         "success": True,
-        **dispatch_due_schedules(db, actor_id=_actor_id(principal)),
+        **dispatch_due_schedules(
+            db,
+            actor_id=_actor_id(principal),
+            restrict_created_by_user_id=_owner_id(principal),
+        ),
     }
 
 
 @router.get("/api/publishing-runtime")
 def runtime_status(
-    _principal: Optional[AuthPrincipal] = Depends(
+    principal: Optional[AuthPrincipal] = Depends(
         require_permissions_if_enforced(PUBLISH_READ)
     ),
 ):
-    return {"success": True, **get_default_runtime().status()}
+    status = get_default_runtime().status()
+    if principal is not None and principal.role_name != "ADMIN":
+        status = {
+            "running": status.get("running", False),
+            "interval_seconds": status.get("interval_seconds"),
+            "stale_after_seconds": status.get("stale_after_seconds"),
+            "max_tasks_per_tick": status.get("max_tasks_per_tick"),
+            "execution_enabled": status.get("execution_enabled", False),
+            "last_tick_at": status.get("last_tick_at"),
+            "last_error_present": bool(status.get("last_error")),
+        }
+    return {"success": True, **status}
 
 
 @router.post("/api/publishing-runtime/tick")
 def runtime_tick(
     req: PublishingRuntimeTickRequest,
-    _principal: Optional[AuthPrincipal] = Depends(
+    principal: Optional[AuthPrincipal] = Depends(
         require_permissions_if_enforced(PUBLISH_EXECUTE)
     ),
 ):
+    if principal is not None and principal.role_name != "ADMIN":
+        raise HTTPException(
+            status_code=403,
+            detail="Publishing runtime control is restricted to administrators.",
+        )
     runtime = get_default_runtime()
     result = runtime.tick(execute_tasks=req.execute_tasks)
     return {
