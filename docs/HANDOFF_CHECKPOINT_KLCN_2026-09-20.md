@@ -1704,6 +1704,38 @@ Migration:
 
 `PUBLISH_EXECUTION_ENABLED` van mac dinh **false**. Phien nay khong dang bai that, khong mo login browser, khong bypass CAPTCHA/2FA.
 
+## Clean QA Test Build cho milestone Week 7
+
+Sau khi source `34a37f2` va handoff baseline `45202a7` duoc commit, pipeline Test Build duoc chay lai tu working tree sach.
+
+Artifact:
+
+- `artifacts/test/AutoPost-Pro-Test-45202a7.exe`
+- size: **83.32 MB**
+- SHA-256:
+  - `FD13FB1B5FD436C4D11119EDC148447FE1C17824AEB32FE8E0F9396445BFE061`
+
+Pipeline Week 7 artifact PASS du 6/6 gate:
+
+1. full regression **130/130 PASS**;
+2. source compile/import smoke PASS;
+3. PyInstaller one-file build PASS;
+4. frozen import/resource smoke PASS;
+5. frozen FastAPI runtime-info + dashboard HTML smoke PASS;
+6. SHA-256 artifact generation PASS.
+
+Frozen proof:
+
+- `frozen=True`;
+- `psycopg_impl=binary`;
+- bundled web/workbook resource PASS;
+- temporary writable app-data root PASS;
+- FastAPI startup PASS;
+- `/api/runtime-info` PASS;
+- dashboard `/` HTML PASS.
+
+Day la QA artifact tuong ung voi milestone PlatformAccount health/circuit breaker. Binary van nam trong `artifacts/` da gitignore, khong commit EXE vao source repo.
+
 ## Next recommended batch
 
 ```text
