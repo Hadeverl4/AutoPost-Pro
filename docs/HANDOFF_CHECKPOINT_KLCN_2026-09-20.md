@@ -1323,4 +1323,30 @@ Không nhảy sang installer hoặc polish nhỏ nếu user không đổi ưu ti
 
 ---
 
+# 38. LUẬT BẮT BUỘC VỀ HANDOFF SAU MỖI PHIÊN CHỈNH SỬA
+
+Đây là quy tắc vận hành bắt buộc cho toàn bộ project KLCN này:
+
+> **Mỗi phiên làm việc có chỉnh sửa source code, cấu hình, migration, test, tài liệu kỹ thuật, setup/deployment hoặc thay đổi kiến trúc/trạng thái project đều phải cập nhật lại handoff/checkpoint trước khi kết thúc phiên.**
+
+Yêu cầu cụ thể:
+
+1. Không kết thúc một phiên chỉnh sửa mà handoff vẫn mô tả trạng thái cũ.
+2. Sau khi code/test sạch và trước khi bàn giao, phải cập nhật file handoff authoritative này với:
+   - những gì vừa thay đổi;
+   - commit/checkpoint mới;
+   - test status mới;
+   - phần đã xác minh thật / chưa xác minh;
+   - rủi ro hoặc giới hạn còn lại;
+   - roadmap / first task tiếp theo.
+3. Nếu phiên chỉ phân tích/thảo luận và không thay đổi artifact/project state thì không bắt buộc tạo commit handoff mới; nhưng nếu quyết định đó làm thay đổi roadmap/kiến trúc/ưu tiên chính thức thì vẫn phải cập nhật handoff.
+4. Nếu có nhiều commit trong một phiên, handoff phải phản ánh trạng thái cuối cùng của toàn phiên, không chỉ commit đầu tiên.
+5. Handoff phải được commit/push cùng nhánh đang làm khi có quyền và Git ở trạng thái hợp lệ.
+6. Chat/agent mới phải đọc handoff trước khi tiếp tục chỉnh sửa.
+7. Nếu handoff và source code mâu thuẫn, source tại checkpoint Git mới nhất là sự thật kỹ thuật; sau đó phải sửa handoff ngay để khớp source.
+
+Mục tiêu của luật này là tránh mất context giữa các phiên/chat/agent và bảo đảm mọi lần tiếp tục đều bắt đầu từ đúng checkpoint thực tế.
+
+---
+
 **END OF AUTHORITATIVE HANDOFF — 2026-09-20**
