@@ -11,9 +11,9 @@
 - Repo local: `C:\Users\jony\Documents\Automation Project`
 - Remote: `https://github.com/Hadeverl4/AutoPost-Pro.git`
 - Nhánh đang làm: `klcn-refactor`
-- Source/code checkpoint mới nhất: `5739cd1 Add reproducible single-file QA test build`
-- Handoff được cập nhật sau source checkpoint này; commit handoff có thể nằm sau `5739cd1` nhưng không thay đổi runtime code.
-- Trước phiên packaging, checkpoint là `557aee1 Require handoff after every editing session`.
+- Source/code checkpoint mới nhất: `34a37f2 Add platform account health circuit breaker`
+- Handoff được cập nhật sau source checkpoint này; commit handoff có thể nằm sau `34a37f2` nhưng không thay đổi runtime code.
+- Packaging checkpoint trước batch Tuần 7: `55f3246 Record clean QA test build artifact`.
 - Nhánh checkpoint trước KLCN:
   - `checkpoint/pre-klcn-2026-09-08`
   - commit `c1bf686 Checkpoint local changes before KLCN refactor`
@@ -1200,6 +1200,9 @@ Không delete nếu user chưa yêu cầu rõ.
 - `core/publishing/browser_adapter.py`
 - `core/publishing/runtime.py`
 - `core/publishing/schedule_router.py`
+- `core/publishing/account_health.py`
+- `core/publishing/account_router.py`
+- `migrations/versions/b7e31f4a920d_add_platform_account_health.py`
 - `tools/team_environment.py`
 - `tools/database_setup.py`
 - `core/runtime_paths.py`
@@ -1296,11 +1299,19 @@ Tại checkpoint này, các milestone sau được coi là DONE baseline:
 - frozen resource/runtime path separation
 - frozen import/resource/psycopg smoke
 - frozen HTTP startup + dashboard smoke
-- 119 automated tests baseline
+- PlatformAccount health state baseline
+- account-level circuit breaker
+- pause/resume publish task theo PlatformAccount
+- blocked schedule recovery theo account health
+- PlatformAccount health API + RBAC ownership
+- Publishing Gateway routing baseline đủ 3 mode
+- Official API fail-safe placeholder (không gọi network)
+- 130 automated tests baseline
 
 Chưa DONE:
-- Official API adapters
-- complete PlatformAccount health/session circuit breaker
+- Official API adapter thật cho platform/authorization phù hợp
+- live session health probe / credential refresh theo từng platform
+- UI quản lý PlatformAccount health/resume/disable/enable
 - DB-backed dashboard/calendar
 - full E2E publishing experiment
 - live PostgreSQL provisioning validation on current dev machine
@@ -1314,27 +1325,24 @@ Chưa DONE:
 
 # 37. FIRST TASK FOR NEXT CHAT/AGENT
 
-Nếu user nói “tiếp tục lấy điểm” hoặc “tiếp tục roadmap”, bắt đầu từ **Tuần 7 PlatformAccount / Publishing Gateway**.
-
-Recommended first batch:
+Baseline control-plane Tuần 7 đã hoàn tất. Nếu user nói “tiếp tục lấy điểm” hoặc “tiếp tục roadmap”, tiếp tục **phần còn lại của Tuần 7 / cầu nối sang Tuần 8**:
 
 ```text
-PlatformAccount health
-├─ ACTIVE
-├─ AUTH_REQUIRED
-├─ USER_ACTION_REQUIRED
-├─ BLOCKED
-└─ DISABLED
+Platform session health probe
+├─ Browser/session profile presence + health evidence
+├─ no CAPTCHA/2FA bypass
+├─ read-only / controlled probe where possible
+└─ update PlatformAccount health state
 
 +
-account-level circuit breaker
+UI account health controls
 +
-pause/resume pending tasks by account
+DB-backed status presentation
 +
-session health endpoint
-+
-Gateway mode routing tests
+controlled E2E adapter tests
 ```
+
+Official API chỉ triển khai thật khi có API/authorization hợp lệ; placeholder hiện tại không được mô tả như integration hoàn chỉnh.
 
 Không nhảy sang installer hoặc polish nhỏ nếu user không đổi ưu tiên.
 
@@ -1557,16 +1565,155 @@ Tai lieu van hanh: `TEST_BUILD.md`.
 
 Packaging baseline da du de tiep tuc QA artifact song song. **Khong de packaging lam lech roadmap KLCN.**
 
-Batch ky thuat tiep theo van la **Tuan 7 PlatformAccount / Session Health / Publishing Gateway**:
+Batch PlatformAccount health/circuit breaker du kien o checkpoint packaging nay **da duoc trien khai sau do tai source checkpoint `34a37f2`**. Trang thai moi xem muc 40 ben duoi.
+
+---
+
+# 40. SESSION CHECKPOINT — WEEK 7 PLATFORMACCOUNT HEALTH / CIRCUIT BREAKER
+
+Source checkpoint:
+
+`34a37f2 Add platform account health circuit breaker`
+
+Muc tieu batch:
 
 ```text
 PlatformAccount health
-+ account-level circuit breaker
-+ pause/resume task theo account
-+ session health API
-+ Gateway routing du 3 mode
-+ tests
+-> worker claim gate
+-> account-level circuit breaker
+-> pause/resume sibling tasks
+-> blocked schedule recovery
+-> health API/RBAC
+-> Gateway route 3 mode
 ```
+
+## PlatformAccount health state
+
+State baseline:
+
+```text
+ACTIVE
+├─ session/login error -> AUTH_REQUIRED
+├─ CAPTCHA/2FA/checkpoint -> USER_ACTION_REQUIRED
+├─ repeated transient failure -> BLOCKED
+└─ user/admin disable -> DISABLED
+```
+
+Health fields moi tren `platform_accounts`:
+
+- `health_reason`;
+- `health_details`;
+- `consecutive_failures`;
+- `health_checked_at`;
+- `blocked_at`.
+
+Migration moi:
+
+`b7e31f4a920d_add_platform_account_health.py`
+
+Chain:
+
+`a488ab672eba -> c9f42a1e7b11 -> f2d8a4b7c901 -> b7e31f4a920d`
+
+Tong so bang van **19**.
+
+## Circuit breaker behavior
+
+- worker chi claim `PENDING/RETRYING` neu PlatformAccount `ACTIVE`;
+- auth/session error -> account `AUTH_REQUIRED`, sibling task claimable cung account bi pause;
+- CAPTCHA/2FA/checkpoint -> account `USER_ACTION_REQUIRED`, khong bypass;
+- transient failure tang failure counter;
+- den `PUBLISH_ACCOUNT_FAILURE_THRESHOLD` (default 3) -> account `BLOCKED`;
+- khi account circuit mo, task `PENDING/RETRYING` cua account bi pause;
+- schedule den han co target account khong ACTIVE -> `BLOCKED`, khong tao publish task;
+- transition schedule sang BLOCKED dung conditional update de giam duplicate transition khi co nhieu scheduler;
+- resume account -> ACTIVE, reset failure counter, waiting task -> RETRYING neu con attempt, schedule BLOCKED chua co task -> SCHEDULED khi tat ca target active;
+- account DISABLED phai enable, khong cho resume truc tiep;
+- khong cho resume account dang ACTIVE, tranh vo tinh requeue Assisted task dang doi user;
+- Assisted Mode user-action-required la behavior binh thuong, khong lam account unhealthy;
+- publish success reset transient failure counter neu account van ACTIVE.
+
+## Health API + RBAC
+
+Routes:
+
+- `GET /api/platform-accounts/health`;
+- `GET /api/platform-accounts/{account_id}/health`;
+- `POST /api/platform-accounts/{account_id}/resume`;
+- `POST /api/platform-accounts/{account_id}/disable`;
+- `POST /api/platform-accounts/{account_id}/enable`.
+
+Quyen:
+
+- read: `publish.read`;
+- mutate: `platform.manage`;
+- non-admin chi xem/thao tac account cua chinh minh;
+- Admin co the cross-user.
+
+Schedule payload hien expose them `account_status` va `health_reason`.
+
+## Publishing Gateway 3 mode
+
+Default Gateway route baseline:
+
+1. `ASSISTED` -> Assisted adapter;
+2. `BROWSER_AUTOMATION` -> BrowserAutomationAdapter;
+3. `OFFICIAL_API` -> OfficialApiPublishingAdapter **fail-safe placeholder**.
+
+Official API placeholder:
+
+- khong goi network;
+- tra `FAILED / OFFICIAL_API_NOT_CONFIGURED`;
+- muc dich la khong fake official API behavior khi chua co authorization/integration that.
+
+Khong duoc bao cao rang Official API publishing da hoan tat.
+
+## Validation
+
+Focused health/runtime regression:
+- **40/40 PASS** trong focused suite rong;
+- sau khi siết invariant, focused health/runtime: **23/23 PASS**.
+
+Full regression:
+- **130/130 PASS**.
+
+Static:
+- compileall PASS;
+- `import main` -> `WEEK7_MAIN_IMPORT_OK`;
+- `pip check` -> no broken requirements;
+- `git diff --check` PASS;
+- Alembic single head: `b7e31f4a920d`.
+
+Migration:
+- temp SQLite real `upgrade head`: PASS;
+- schema count: **19**;
+- 5 health columns: PASS;
+- current revision: `b7e31f4a920d`;
+- PostgreSQL offline SQL compile: PASS.
+
+## Chua live-validated / chua DONE
+
+- PostgreSQL live tren dev machine;
+- session health probe tren account platform that;
+- browser profile login/expiry probe theo tung platform;
+- Browser Automation E2E qua PublishWorker/Gateway moi;
+- Official API publish that;
+- UI account-health management;
+- DB-backed dashboard/calendar/status;
+- Week 11 experiment.
+
+`PUBLISH_EXECUTION_ENABLED` van mac dinh **false**. Phien nay khong dang bai that, khong mo login browser, khong bypass CAPTCHA/2FA.
+
+## Next recommended batch
+
+```text
+Session health evidence/probe
++ UI PlatformAccount health
++ DB-backed task/schedule status
++ controlled adapter E2E
+```
+
+Uu tien probe read-only/controlled. Chi tich hop Official API that khi platform va authorization cho phep.
 
 ---
 
