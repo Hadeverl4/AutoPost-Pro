@@ -136,7 +136,10 @@ def python_supported() -> bool:
     return MIN_PYTHON <= current < MAX_PYTHON_EXCLUSIVE
 
 
-def check_database(env_values: Dict[str, str]) -> Tuple[bool, Optional[str]]:
+def check_database(
+    env_values: Dict[str, str],
+    root: Optional[Path] = None,
+) -> Tuple[bool, Optional[str]]:
     database_required = (
         env_flag(env_values, "AUTH_ENFORCE", False)
         or env_flag(env_values, "PUBLISH_RUNTIME_ENABLED", False)
@@ -151,12 +154,40 @@ def check_database(env_values: Dict[str, str]) -> Tuple[bool, Optional[str]]:
     previous_timeout = os.environ.get("PGCONNECT_TIMEOUT")
     os.environ["PGCONNECT_TIMEOUT"] = "2"
     try:
-        from sqlalchemy import create_engine
+        from alembic.config import Config as AlembicConfig
+        from alembic.script import ScriptDirectory
+        from sqlalchemy import create_engine, inspect
 
         engine = create_engine(database_url, pool_pre_ping=True, future=True)
         try:
             with engine.connect() as connection:
                 connection.exec_driver_sql("SELECT 1")
+                inspector = inspect(connection)
+                tables = set(inspector.get_table_names(schema="public"))
+                if "alembic_version" not in tables:
+                    return False, (
+                        "PostgreSQL is reachable but the AutoPost schema is not migrated. "
+                        "Run Setup_Database.bat."
+                    )
+
+                migration_root = root or project_root()
+                alembic_config = AlembicConfig(str(migration_root / "alembic.ini"))
+                alembic_config.set_main_option(
+                    "script_location",
+                    str(migration_root / "migrations"),
+                )
+                expected = set(ScriptDirectory.from_config(alembic_config).get_heads())
+                current = set(
+                    str(item)
+                    for item in connection.exec_driver_sql(
+                        "SELECT version_num FROM alembic_version"
+                    ).scalars().all()
+                )
+                if current != expected:
+                    return False, (
+                        "PostgreSQL migration is not at head. Current={} Expected={}. "
+                        "Run Setup_Database.bat."
+                    ).format(sorted(current), sorted(expected))
         finally:
             engine.dispose()
         return True, None
@@ -240,7 +271,7 @@ def build_report(root: Path) -> Dict[str, object]:
             )
         )
 
-    database_ok, database_error = check_database(env_values)
+    database_ok, database_error = check_database(env_values, root=root)
     if not database_ok:
         blockers.append(
             "Database-backed features are enabled but PostgreSQL is unavailable: {}".format(

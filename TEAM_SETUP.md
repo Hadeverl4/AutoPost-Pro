@@ -74,9 +74,58 @@ Các chức năng persistent mới như User/RBAC, Product/Content persistence, 
 python -m alembic upgrade head
 ```
 
-Khi nhóm bắt đầu kiểm thử đầy đủ phần persistent, database sẽ được setup như một bước riêng. Không bật publishing execution trước khi database và platform session đã sẵn sàng.
+Để kiểm thử đầy đủ phần persistent/RBAC trên máy thành viên:
 
-## 6. Khởi động những lần sau
+1. Cài PostgreSQL Server và nhớ mật khẩu tài khoản quản trị `postgres`.
+2. Chạy `Setup_Database.bat`.
+3. Script sẽ:
+   - kiểm tra PostgreSQL có reachable hay không;
+   - nếu cần, hỏi mật khẩu quản trị PostgreSQL tại thời điểm setup nhưng **không lưu mật khẩu này**;
+   - tạo/cập nhật role riêng `autopost` và database `autopost_pro`;
+   - sinh mật khẩu database ứng dụng ngẫu nhiên và chỉ lưu trong `.env` local đã gitignore;
+   - chạy `alembic upgrade head`;
+   - xác minh revision hiện tại đúng migration head;
+   - seed RBAC;
+   - yêu cầu tạo tài khoản `ADMIN` AutoPost đầu tiên; password được hash bằng Argon2 trong database và không ghi plaintext vào `.env`;
+   - sau khi toàn bộ bước trên thành công mới bật `AUTH_ENFORCE=true` và `PUBLISH_RUNTIME_ENABLED=true`;
+   - luôn giữ `PUBLISH_EXECUTION_ENABLED=false` để không tự đăng bài thật chỉ vì vừa setup database.
+
+Sau đó chạy lại `Start_AutoPost.bat`. Preflight sẽ kiểm tra cả kết nối PostgreSQL **và migration revision** trước khi cho app khởi động.
+
+Nếu PostgreSQL chưa được cài/chưa chạy, `Setup_Database.bat` dừng ở blocker và không sửa `.env`.
+
+Có thể kiểm tra database mà không thay đổi gì bằng:
+
+```bat
+set AUTOPOST_DB_CHECK_ONLY=1
+Setup_Database.bat
+```
+
+Khi chưa chạy Database Setup, thành viên vẫn có thể dùng compatibility mode để test UI/AI/legacy automation. Không bật real publishing execution trước khi database và platform session đã sẵn sàng.
+
+## 6. Hai mức kiểm thử cho thành viên
+
+### Compatibility test
+
+```text
+Setup_AutoPost.bat
+→ Start_AutoPost.bat
+```
+
+Phù hợp để test UI, Excel, AI, Quality Analysis và browser automation cũ.
+
+### Full persistent test
+
+```text
+Setup_AutoPost.bat
+→ cài PostgreSQL Server
+→ Setup_Database.bat
+→ Start_AutoPost.bat
+```
+
+Phù hợp để test thêm Login/RBAC, persistent Product/Content, Schedule, PublishTask, worker state/retry/recovery và các API mới.
+
+## 7. Khởi động những lần sau
 
 Chỉ chạy:
 
@@ -88,7 +137,7 @@ Script Start luôn dùng `.venv` của project và chạy preflight trước khi
 
 Để chỉ kiểm tra Start/preflight mà không mở server (dùng cho kiểm thử setup), có thể đặt `AUTOPOST_START_CHECK_ONLY=1` trước khi gọi script.
 
-## 7. Ý nghĩa trạng thái preflight
+## 8. Ý nghĩa trạng thái preflight
 
 - `[BLOCKERS]`: app không nên Start; chạy lại setup hoặc sửa cấu hình được nêu.
 - `[WARNINGS]`: app vẫn Start được nhưng một nhóm chức năng chưa dùng được, ví dụ chưa có Chrome/Gemini/browser profile.

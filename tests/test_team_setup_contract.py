@@ -22,6 +22,20 @@ class TeamSetupContractTests(unittest.TestCase):
         self.assertIn("requirements.lock.txt", text)
         self.assertIn("tools\\team_environment.py --prepare", text)
 
+    def test_database_setup_uses_project_venv_and_never_enables_real_execution(self):
+        text = (ROOT / "Setup_Database.bat").read_text(encoding="utf-8").lower()
+        self.assertIn(".venv\\scripts\\python.exe", text)
+        self.assertIn("tools\\database_setup.py --setup", text)
+        self.assertIn("--enable-auth", text)
+        self.assertIn("--enable-runtime", text)
+        self.assertIn("enabledelayedexpansion", text)
+        self.assertIn('set "check_exit=!errorlevel!"', text)
+        self.assertNotIn("pip install postgresql", text)
+
+        tool = (ROOT / "tools" / "database_setup.py").read_text(encoding="utf-8").lower()
+        self.assertIn('"publish_execution_enabled": "false"', tool)
+        self.assertNotIn('"publish_execution_enabled": "true"', tool)
+
     def test_playwright_is_declared_runtime_dependency(self):
         requirements = (ROOT / "requirements.txt").read_text(encoding="utf-8").lower()
         self.assertIn("playwright", requirements)

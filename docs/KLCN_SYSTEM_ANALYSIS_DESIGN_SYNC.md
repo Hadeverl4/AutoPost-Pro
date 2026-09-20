@@ -958,6 +958,28 @@ De thanh vien khac co the kiem thu doc lap tren may rieng, source workflow da co
 
 Baseline nay da duoc kiem tra bang mot `.venv` moi do chinh setup script tao, sau do import app, `pip check` va full regression suite. Day la bang chung cho muc kiem thu/khai trien va cung tao nen de Son thuc hien QA/E2E tren mot moi truong doc lap.
 
+### Database setup cho full persistent test
+
+De thanh vien QA test day du Login/RBAC, persistent Content, Schedule, PublishTask va Worker, source co them flow:
+
+`Setup_AutoPost.bat -> cai PostgreSQL Server -> Setup_Database.bat -> Start_AutoPost.bat`
+
+- `Setup_Database.bat` khong tu cai PostgreSQL he thong va khong download software ngam;
+- neu PostgreSQL chua reachable, script dung o blocker va khong sua `.env`;
+- tool dung `psycopg` de provision role `autopost` + database `autopost_pro`, khong bat user tu go SQL;
+- mat khau PostgreSQL admin chi dung trong process setup va khong duoc luu;
+- mat khau role ung dung duoc sinh ngau nhien va chi luu trong `.env` local da gitignore;
+- migration chay bang Alembic va sau do doi chieu current revision voi migration head;
+- RBAC duoc seed va tao tai khoan ADMIN AutoPost dau tien; password app duoc Argon2 hash trong database, khong luu plaintext;
+- chi sau khi DB + migration + ADMIN deu hop le moi bat `AUTH_ENFORCE=true` va `PUBLISH_RUNTIME_ENABLED=true`;
+- `PUBLISH_EXECUTION_ENABLED` luon bi giu `false` trong setup database, nen full persistent test khong dong nghia voi cho phep app tu dang bai that;
+- Start preflight kiem tra ca PostgreSQL connectivity va migration revision, tranh truong hop server DB song nhung schema stale.
+
+Hai tang test nhom:
+
+1. compatibility test: UI / Excel / AI / Quality Analysis / legacy browser automation;
+2. full persistent test: bo sung Login/RBAC / persistence / Schedule / PublishTask / worker state-retry-recovery.
+
 ## 20. Cau hoi hoi dong co the hoi
 
 ### Tai sao khong dung Excel lam database?
@@ -1031,4 +1053,4 @@ Khi file Word master duoc dua vao workspace, can dong bo cac muc sau tu tai lieu
 9. Publishing Gateway + 3 modes.
 10. Implementation status va roadmap.
 11. Content Quality Algorithm: TF-IDF, cosine similarity, quality score, experiment va UI integration.
-12. Deployment/test reproducibility: Team Setup, dependency lock, preflight va quy trinh QA tren may thanh vien khac.
+12. Deployment/test reproducibility: Team Setup, Database Setup, dependency lock, preflight va quy trinh QA tren may thanh vien khac.

@@ -1,10 +1,12 @@
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from tools.team_environment import (
     build_report,
+    check_database,
     ensure_env_file,
     ensure_runtime_directories,
     parse_env_file,
@@ -69,6 +71,67 @@ class TeamEnvironmentPrepareTests(unittest.TestCase):
 
 
 class TeamEnvironmentReportTests(unittest.TestCase):
+    def test_database_preflight_rejects_stale_migration_revision(self):
+        class FakeResult:
+            def __init__(self, values=None):
+                self.values = values or []
+
+            def scalars(self):
+                return self
+
+            def all(self):
+                return list(self.values)
+
+        class FakeConnection:
+            def exec_driver_sql(self, statement):
+                if "version_num" in statement:
+                    return FakeResult(["old_revision"])
+                return FakeResult()
+
+        class ConnectionContext:
+            def __enter__(self):
+                return FakeConnection()
+
+            def __exit__(self, exc_type, exc, tb):
+                return False
+
+        class FakeEngine:
+            def connect(self):
+                return ConnectionContext()
+
+            def dispose(self):
+                return None
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            (root / "alembic.ini").write_text("[alembic]\n", encoding="utf-8")
+            (root / "migrations").mkdir()
+            env_values = {
+                "AUTH_ENFORCE": "true",
+                "PUBLISH_RUNTIME_ENABLED": "false",
+                "DATABASE_URL": "postgresql+psycopg://example",
+            }
+
+            with (
+                patch("sqlalchemy.create_engine", return_value=FakeEngine()),
+                patch(
+                    "sqlalchemy.inspect",
+                    return_value=SimpleNamespace(
+                        get_table_names=lambda schema=None: ["alembic_version"]
+                    ),
+                ),
+                patch(
+                    "alembic.script.ScriptDirectory.from_config",
+                    return_value=SimpleNamespace(get_heads=lambda: ["new_revision"]),
+                ),
+            ):
+                ok, error = check_database(env_values, root=root)
+
+            self.assertFalse(ok)
+            self.assertIn("not at head", error)
+            self.assertIn("old_revision", error)
+            self.assertIn("new_revision", error)
+
     def test_missing_optional_configuration_is_warning_not_start_blocker(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)

@@ -123,6 +123,7 @@ if "%CHECK_EXIT%"=="0" (
     echo   1. Chay Start_AutoPost.bat
     echo   2. Nhap Gemini API key trong Settings neu chua co
     echo   3. Tao browser profile rieng va tu dang nhap cac nen tang
+    echo   4. Neu can test full persistent/RBAC: cai PostgreSQL roi chay Setup_Database.bat
     echo.
     echo PostgreSQL va publishing worker mac dinh van OFF de an toan.
     echo Thanh vien co the test UI/AI/legacy automation truoc.
