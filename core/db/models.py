@@ -156,6 +156,9 @@ class ContentItem(TimestampMixin, Base):
     versions: Mapped[List["ContentVersion"]] = relationship(
         back_populates="content_item", cascade="all, delete-orphan"
     )
+    quality_results: Mapped[List["ContentQualityResult"]] = relationship(
+        back_populates="content_item", cascade="all, delete-orphan"
+    )
     ai_requests: Mapped[List["AIRequest"]] = relationship(back_populates="content_item")
     schedules: Mapped[List["Schedule"]] = relationship(back_populates="content_item")
     publish_tasks: Mapped[List["PublishTask"]] = relationship(back_populates="content_item")
@@ -184,6 +187,40 @@ class ContentVersion(Base):
     )
 
     content_item: Mapped[ContentItem] = relationship(back_populates="versions")
+    quality_results: Mapped[List["ContentQualityResult"]] = relationship(
+        back_populates="content_version", cascade="all, delete-orphan"
+    )
+
+
+class ContentQualityResult(Base):
+    __tablename__ = "content_quality_results"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=new_uuid)
+    content_item_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("content_items.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    content_version_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("content_versions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    evaluation_key: Mapped[str] = mapped_column(String(64), unique=True, nullable=False, index=True)
+    algorithm_name: Mapped[str] = mapped_column(String(128), nullable=False)
+    algorithm_version: Mapped[str] = mapped_column(String(32), nullable=False)
+    relevance_score: Mapped[Decimal] = mapped_column(Numeric(6, 2), nullable=False)
+    keyword_coverage: Mapped[Optional[Decimal]] = mapped_column(Numeric(6, 2))
+    platform_compliance: Mapped[Decimal] = mapped_column(Numeric(6, 2), nullable=False)
+    overall_score: Mapped[Decimal] = mapped_column(Numeric(6, 2), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    keywords: Mapped[List[str]] = mapped_column(JSON, nullable=False, default=list)
+    details: Mapped[Dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    created_by_user_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False, index=True
+    )
+
+    content_item: Mapped[ContentItem] = relationship(back_populates="quality_results")
+    content_version: Mapped[ContentVersion] = relationship(back_populates="quality_results")
 
 
 class AIRequest(Base):

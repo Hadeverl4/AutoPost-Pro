@@ -1244,6 +1244,111 @@ input[type="range"]:active::-webkit-slider-thumb {
     gap: 5px;
 }
 
+.quality-analysis {
+    margin: 14px 0;
+    padding: 14px;
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-md);
+    background: var(--input-bg);
+}
+
+.quality-analysis-header,
+.quality-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.quality-analysis-header strong {
+    display: block;
+    font-size: 0.95rem;
+}
+
+.quality-analysis-header > div > span {
+    display: block;
+    margin-top: 3px;
+    color: var(--text-muted);
+    font-size: 0.78rem;
+}
+
+.quality-status {
+    flex: 0 0 auto;
+    padding: 5px 9px;
+    border: 1px solid var(--glass-border);
+    border-radius: 999px;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+}
+
+.quality-status.pass {
+    color: var(--success);
+    border-color: color-mix(in srgb, var(--success) 48%, transparent);
+}
+
+.quality-status.needs-review,
+.quality-status.stale {
+    color: var(--warning);
+    border-color: color-mix(in srgb, var(--warning) 48%, transparent);
+}
+
+.quality-status.error {
+    color: var(--danger);
+    border-color: color-mix(in srgb, var(--danger) 48%, transparent);
+}
+
+.quality-status.loading {
+    color: var(--primary);
+}
+
+.quality-metrics {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    margin: 12px 0;
+}
+
+.quality-metrics > div {
+    min-width: 0;
+    padding: 9px 10px;
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-sm);
+    background: rgba(0, 0, 0, 0.08);
+}
+
+.quality-metrics span,
+.quality-metrics strong {
+    display: block;
+}
+
+.quality-metrics span {
+    margin-bottom: 3px;
+    color: var(--text-muted);
+    font-size: 0.72rem;
+}
+
+.quality-metrics strong {
+    font-size: 1rem;
+}
+
+.quality-controls .quality-keywords {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.quality-controls .quality-evaluate-btn {
+    flex: 0 0 auto;
+}
+
+.quality-hint {
+    margin: 9px 0 0;
+    color: var(--text-muted);
+    font-size: 0.76rem;
+    line-height: 1.45;
+}
+
 .script-input {
     color: var(--text-muted);
 }
@@ -1484,6 +1589,19 @@ input[type="range"]:active::-webkit-slider-thumb {
     }
 
     .action-buttons .btn {
+        width: 100%;
+    }
+
+    .quality-metrics {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .quality-controls {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .quality-controls .quality-evaluate-btn {
         width: 100%;
     }
 }

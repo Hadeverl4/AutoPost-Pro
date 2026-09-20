@@ -17,6 +17,7 @@ from core.ai_service import (
 from core.ai_settings import load_ai_settings
 from core.batch_control import BatchStoppedError
 from core.config import Config
+from core.content_quality.service import evaluate_content_version
 from core.db.models import (
     AIRequest,
     ActivityLog,
@@ -358,6 +359,38 @@ def _persist_success(
         db.refresh(version)
         db.refresh(generated)
         refreshed_content = get_content_for_ai(db, refreshed_content.id)
+        # Quality scoring is intentionally best-effort: an algorithm evaluation
+        # problem must not turn a valid AI generation into a failed AI request.
+        try:
+            evaluate_content_version(
+                db,
+                actor_id,
+                refreshed_content,
+                version=version,
+                keywords=None,
+                pass_threshold=60.0,
+            )
+        except Exception as quality_error:
+            # AI success was committed before quality scoring. Roll back only
+            # the quality transaction and keep that committed AI result valid.
+            db.rollback()
+            try:
+                _activity(
+                    db,
+                    actor_id,
+                    "ContentVersion",
+                    version.id,
+                    "content.quality.skipped",
+                    "Automatic content quality evaluation was skipped.",
+                    {"reason": str(quality_error)},
+                )
+                db.commit()
+            except Exception:
+                db.rollback()
+        refreshed_content = get_content_for_ai(db, refreshed_content.id)
+        request = db.get(AIRequest, request.id)
+        version = db.get(ContentVersion, version.id)
+        generated = db.get(GeneratedContent, generated.id)
         return PersistentGenerationOutcome(
             ai_request=request,
             content_item=refreshed_content,

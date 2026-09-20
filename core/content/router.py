@@ -51,6 +51,28 @@ def _iso(value):
     return value.isoformat() if value else None
 
 
+def quality_summary(result):
+    if result is None:
+        return None
+    return {
+        "id": str(result.id),
+        "algorithm_name": result.algorithm_name,
+        "algorithm_version": result.algorithm_version,
+        "relevance_score": float(result.relevance_score),
+        "keyword_coverage": (
+            float(result.keyword_coverage)
+            if result.keyword_coverage is not None
+            else None
+        ),
+        "platform_compliance": float(result.platform_compliance),
+        "overall_score": float(result.overall_score),
+        "status": result.status,
+        "keywords": result.keywords or [],
+        "details": result.details or {},
+        "created_at": _iso(result.created_at),
+    }
+
+
 def media_payload(asset):
     return {
         "id": str(asset.id),
@@ -67,6 +89,12 @@ def media_payload(asset):
 
 
 def version_payload(version):
+    latest_quality = None
+    if getattr(version, "quality_results", None):
+        latest_quality = max(
+            version.quality_results,
+            key=lambda item: item.created_at,
+        )
     return {
         "id": str(version.id),
         "content_item_id": str(version.content_item_id),
@@ -77,6 +105,7 @@ def version_payload(version):
         "is_current": version.is_current,
         "created_by_user_id": str(version.created_by_user_id) if version.created_by_user_id else None,
         "created_at": _iso(version.created_at),
+        "quality": quality_summary(latest_quality),
     }
 
 

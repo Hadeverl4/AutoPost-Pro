@@ -30,6 +30,7 @@ from core.auth.permissions import (
 from core.auth.router import router as auth_router
 from core.ai_pipeline.router import router as ai_pipeline_router
 from core.content.router import router as content_router
+from core.content_quality.router import router as content_quality_router
 from core.data_import.router import router as data_import_router
 from core.publishing.router import router as publishing_router
 from core.config import Config
@@ -83,6 +84,7 @@ app.add_middleware(
 app.include_router(auth_router)
 app.include_router(ai_pipeline_router)
 app.include_router(content_router)
+app.include_router(content_quality_router)
 app.include_router(data_import_router)
 app.include_router(publishing_router)
 

@@ -34,6 +34,7 @@ from core.db.models import (
     AIRequest,
     ActivityLog,
     ContentItem,
+    ContentQualityResult,
     ContentVersion,
     GeneratedContent,
     Product,
@@ -347,9 +348,38 @@ class PersistentAIPipelineServiceTests(unittest.TestCase):
         self.assertEqual(
             self.db.scalar(select(func.count()).select_from(ContentVersion)), 1
         )
+        self.assertEqual(
+            self.db.scalar(select(func.count()).select_from(ContentQualityResult)), 1
+        )
         actions = set(self.db.scalars(select(ActivityLog.action)).all())
         self.assertIn("ai.content.create", actions)
         self.assertIn("ai.generate.success", actions)
+        self.assertIn("content.quality.evaluate", actions)
+
+    def test_quality_failure_does_not_reclassify_committed_ai_success(self):
+        with patch(
+            "core.ai_pipeline.service.evaluate_content_version",
+            side_effect=RuntimeError("synthetic quality failure"),
+        ):
+            outcome = create_content_and_generate_for_product(
+                self.db,
+                None,
+                self.product,
+                "Prompt {video_script}",
+                generator=fake_success_generator,
+                ai_settings=self.settings(),
+            )
+
+        self.assertEqual(outcome.ai_request.status, "SUCCESS")
+        self.assertEqual(outcome.content_item.status, ContentStatus.NEEDS_REVIEW.value)
+        self.assertEqual(
+            self.db.scalar(select(func.count()).select_from(ContentVersion)), 1
+        )
+        self.assertEqual(
+            self.db.scalar(select(func.count()).select_from(ContentQualityResult)), 0
+        )
+        actions = set(self.db.scalars(select(ActivityLog.action)).all())
+        self.assertIn("content.quality.skipped", actions)
 
     def test_regeneration_creates_new_version_and_invalidates_approval(self):
         first = create_content_and_generate_for_product(

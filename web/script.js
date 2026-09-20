@@ -1363,6 +1363,137 @@ Kịch bản video:
         });
     }
 
+    function cardContentBody(card) {
+        return {
+            youtube: {
+                title: card.querySelector('.yt-title')?.value.trim() || '',
+                description: card.querySelector('.yt-desc')?.value.trim() || '',
+            },
+            tiktok: {
+                description: card.querySelector('.tt-desc')?.value.trim() || '',
+            },
+            facebook: {
+                description: card.querySelector('.fb-desc')?.value.trim() || '',
+            },
+            instagram: {
+                description: card.querySelector('.ig-desc')?.value.trim() || '',
+            },
+            x: {
+                description: card.querySelector('.x-desc')?.value.trim() || '',
+            },
+            threads: {
+                description: card.querySelector('.th-desc')?.value.trim() || '',
+            },
+        };
+    }
+
+    function cardQualityKeywords(card) {
+        const raw = card.querySelector('.quality-keywords')?.value || '';
+        return raw
+            .split(',')
+            .map(item => item.trim())
+            .filter(Boolean);
+    }
+
+    function renderCardQuality(card, quality) {
+        const panel = card.querySelector('.quality-analysis');
+        if (!panel) return;
+        const setMetric = (name, value) => {
+            const element = panel.querySelector(`[data-quality-metric="${name}"]`);
+            if (!element) return;
+            element.textContent = value === null || value === undefined
+                ? 'N/A'
+                : `${Number(value).toFixed(1)}`;
+        };
+
+        setMetric('relevance', quality.relevance_score);
+        setMetric('keywords', quality.keyword_coverage);
+        setMetric('platform', quality.platform_compliance);
+        setMetric('overall', quality.overall_score);
+
+        const status = panel.querySelector('.quality-status');
+        status.textContent = quality.status === 'PASS' ? 'PASS' : 'NEEDS REVIEW';
+        status.classList.remove('pass', 'needs-review', 'stale', 'loading', 'error');
+        status.classList.add(quality.status === 'PASS' ? 'pass' : 'needs-review');
+
+        const warnings = quality.details?.warnings || [];
+        const hint = panel.querySelector('.quality-hint');
+        hint.textContent = warnings.length
+            ? `Cảnh báo: ${warnings.join(', ')}`
+            : 'TF-IDF + Cosine Similarity · kết quả hỗ trợ bước duyệt nội dung.';
+        panel.dataset.qualityFresh = 'true';
+    }
+
+    function markCardQualityStale(card) {
+        const panel = card.querySelector('.quality-analysis');
+        if (!panel || panel.dataset.qualityFresh !== 'true') return;
+        panel.dataset.qualityFresh = 'false';
+        const status = panel.querySelector('.quality-status');
+        status.textContent = 'ĐÃ CHỈNH SỬA';
+        status.classList.remove('pass', 'needs-review', 'loading', 'error');
+        status.classList.add('stale');
+        const hint = panel.querySelector('.quality-hint');
+        hint.textContent = 'Nội dung đã thay đổi. Bấm “Đánh giá lại” để cập nhật điểm.';
+    }
+
+    async function evaluateCardQuality(card, video, options = {}) {
+        const panel = card?.querySelector('.quality-analysis');
+        if (!card || !panel) return null;
+        const sourceText = card.querySelector('.script-input')?.value.trim() || video?.script || '';
+        if (!sourceText) {
+            if (!options.silent) {
+                await showCustomAlert('Quality Analysis', 'Video chưa có kịch bản nguồn để đánh giá mức độ liên quan.');
+            }
+            return null;
+        }
+        if (!isCardGenerated(card)) {
+            if (!options.silent) {
+                await showCustomAlert('Quality Analysis', 'Hãy tạo hoặc nhập nội dung trước khi chạy đánh giá.');
+            }
+            return null;
+        }
+
+        const button = panel.querySelector('.quality-evaluate-btn');
+        const status = panel.querySelector('.quality-status');
+        const hint = panel.querySelector('.quality-hint');
+        button.disabled = true;
+        status.textContent = 'ĐANG TÍNH';
+        status.classList.remove('pass', 'needs-review', 'stale', 'error');
+        status.classList.add('loading');
+        hint.textContent = 'Đang vector hóa TF-IDF và tính cosine similarity...';
+
+        try {
+            const keywords = cardQualityKeywords(card);
+            const response = await fetch('/api/content-quality/evaluate', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    source_text: sourceText,
+                    body: cardContentBody(card),
+                    keywords: keywords.length ? keywords : null,
+                    pass_threshold: 60,
+                }),
+            });
+            const data = await response.json();
+            if (!response.ok || !data.success) {
+                throw new Error(data.detail || data.error || 'Không thể đánh giá nội dung.');
+            }
+            renderCardQuality(card, data.quality);
+            return data.quality;
+        } catch (error) {
+            status.textContent = 'LỖI';
+            status.classList.remove('pass', 'needs-review', 'stale', 'loading');
+            status.classList.add('error');
+            hint.textContent = error.message || 'Không thể tính điểm chất lượng.';
+            if (!options.silent) {
+                await showCustomAlert('Lỗi Quality Analysis', hint.textContent);
+            }
+            return null;
+        } finally {
+            button.disabled = false;
+        }
+    }
+
     btnAiGen.addEventListener('click', async () => {
         stopRequested = false;
         setProcessMode('ai');
@@ -1472,6 +1603,7 @@ Kịch bản video:
                             card.querySelector('.x-desc').value = resData.x?.description || '';
                             card.querySelector('.th-desc').value = resData.threads?.description || '';
                         }
+                        await evaluateCardQuality(card, videos[i], { silent: true });
                         setCardBorderState(card, "var(--success)");
                         successCount++;
                         success = true;
@@ -1599,6 +1731,27 @@ Kịch bản video:
                         </div>
                     </div>
 
+                    <div class="quality-analysis" data-quality-fresh="false">
+                        <div class="quality-analysis-header">
+                            <div>
+                                <strong>Content Quality Analysis</strong>
+                                <span>TF-IDF + Cosine Similarity</span>
+                            </div>
+                            <span class="quality-status">CHƯA ĐÁNH GIÁ</span>
+                        </div>
+                        <div class="quality-metrics">
+                            <div><span>Relevance</span><strong data-quality-metric="relevance">—</strong></div>
+                            <div><span>Keywords</span><strong data-quality-metric="keywords">—</strong></div>
+                            <div><span>Platform</span><strong data-quality-metric="platform">—</strong></div>
+                            <div><span>Overall</span><strong data-quality-metric="overall">—</strong></div>
+                        </div>
+                        <div class="quality-controls">
+                            <input class="quality-keywords" type="text" placeholder="Từ khóa mục tiêu, phân cách bằng dấu phẩy (tùy chọn)">
+                            <button type="button" class="btn secondary quality-evaluate-btn">Đánh giá lại</button>
+                        </div>
+                        <p class="quality-hint">Điểm hỗ trợ review; không tự động phê duyệt hoặc đăng nội dung.</p>
+                    </div>
+
                     <div class="form-group">
                         <label>Đăng lên các nền tảng:</label>
                         <div class="platforms-group" data-index="${index}">
@@ -1615,6 +1768,13 @@ Kịch bản video:
             const timeInput = card.querySelector('.time-input');
             enhanceDateTimeInput(timeInput);
             timeInput.addEventListener('change', () => refreshScheduleCardState(card));
+            card.querySelector('.quality-evaluate-btn').addEventListener('click', () => {
+                evaluateCardQuality(card, vid);
+            });
+            card.querySelector('.quality-keywords').addEventListener('input', () => markCardQualityStale(card));
+            card.querySelectorAll('.yt-title, .yt-desc, .tt-desc, .fb-desc, .ig-desc, .x-desc, .th-desc').forEach(field => {
+                field.addEventListener('input', () => markCardQualityStale(card));
+            });
             card.querySelectorAll('.platforms-group input[type="checkbox"]').forEach(checkbox => {
                 checkbox.addEventListener('change', () => refreshScheduleCardState(card));
             });
@@ -1697,6 +1857,7 @@ Kịch bản video:
             throw new Error(data.error || 'AI không trả về nội dung hợp lệ.');
         }
         fillEmptyContentForAuto(card, data.results[0]);
+        await evaluateCardQuality(card, video, { silent: true });
     }
 
     async function waitForBatchReset(btnStart, oldText) {

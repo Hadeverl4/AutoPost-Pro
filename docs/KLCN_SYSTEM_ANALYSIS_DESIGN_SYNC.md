@@ -69,10 +69,11 @@ Initial Alembic revision:
 
 `a488ab672eba_initial_klcn_schema.py`
 
-Schema baseline gom 16 bang:
+Initial schema baseline gom 16 bang. Migration `c9f42a1e7b11` bo sung bang thu 17 cho ket qua thuat toan danh gia noi dung:
 
 - RBAC: `users`, `roles`, `permissions`, `role_permissions`
 - Product/Content: `products`, `media_assets`, `content_items`, `content_versions`
+- Content quality: `content_quality_results`
 - AI tracking: `ai_requests`, `generated_contents`
 - Publishing: `platform_accounts`, `schedules`, `publish_tasks`, `publish_attempts`, `publish_results`
 - Audit: `activity_logs`
@@ -130,6 +131,8 @@ erDiagram
     PRODUCT ||--o{ MEDIA_ASSET : owns
     PRODUCT ||--o{ CONTENT_ITEM : generates
     CONTENT_ITEM ||--o{ CONTENT_VERSION : versions
+    CONTENT_ITEM ||--o{ CONTENT_QUALITY_RESULT : evaluated
+    CONTENT_VERSION ||--o{ CONTENT_QUALITY_RESULT : scores
     CONTENT_ITEM ||--o{ AI_REQUEST : requests
     AI_REQUEST ||--o{ GENERATED_CONTENT : returns
     CONTENT_ITEM ||--o{ SCHEDULE : scheduled
@@ -452,6 +455,7 @@ Thu tu freeze:
 6. ~~AI service refactor tren persistent domain baseline~~
 7. ~~AI usage tracking baseline~~
 8. ~~PublishTask service + transition/idempotency baseline~~
+8b. ~~TF-IDF/Cosine Content Quality scoring + persistence/UI integration baseline~~
 9. **Worker/queue integration + scheduler orchestration**
 10. Publishing Gateway
 11. Wrap Playwright engines thanh Adapter
@@ -698,6 +702,114 @@ Xem history AI chi can `content.read`.
 - AI output chi vao review workflow sau structured validation.
 - Legacy `/api/generate-content` duoc giu lai de compatibility, nhung KLCN persistent flow dung route moi.
 
+## 17.1. Milestone bo sung theo rubric - Content Quality Algorithm
+
+### Bai toan
+
+LLM co the tra dung schema va van tao noi dung troi chay nhung chua chac bam sat kich ban/nguon dau vao. De co mot buoc xu ly du lieu doc lap voi viec goi Gemini va de ho tro human review, he thong bo sung thuat toan danh gia muc do lien quan van ban.
+
+Day la **lexical relevance scoring**, khong tuyen bo la semantic embedding/deep semantic similarity.
+
+### Ky thuat chon
+
+1. Tokenize + normalize van ban nguon va noi dung sinh.
+2. Tinh Term Frequency (TF):
+
+`TF(t,d) = count(t,d) / |d|`
+
+3. Tinh smoothed Inverse Document Frequency (IDF) tren cap source/generated:
+
+`IDF(t) = ln((1 + N) / (1 + df(t))) + 1`
+
+4. Tao vector TF-IDF:
+
+`TFIDF(t,d) = TF(t,d) * IDF(t)`
+
+5. Tinh Cosine Similarity:
+
+`cos(A,B) = (A . B) / (||A|| * ||B||)`
+
+Ket qua cosine duoc quy doi ve `0..100`. He thong tinh rieng theo tung platform co noi dung va lay trung binh lam `relevance_score`.
+
+### Quality score tong hop
+
+Baseline dung trong so:
+
+- relevance: 70%
+- keyword coverage: 20%
+- internal platform compliance: 10%
+
+Neu input khong co keyword thi thanh phan keyword **khong duoc gan diem gia**; cac trong so con lai duoc normalize lai theo tong trong so dang active.
+
+`overall = sum(metric_i * normalized_weight_i)`
+
+Threshold baseline:
+
+- `overall >= 60`: `PASS`
+- `< 60`: `NEEDS_REVIEW`
+
+Ket qua chi ho tro nguoi dung review. No khong tu approve va khong tu publish.
+
+### Keyword coverage
+
+Neu co target keyword:
+
+`coverage = matched_keywords / total_keywords * 100`
+
+Keyword co the den tu request review hoac `Product.source_data.keywords/target_keywords`.
+
+### Platform compliance baseline
+
+Day la rule noi bo phuc vu review, khong duoc mo ta nhu mot bang gioi han chinh thuc co dinh cua cac nen tang. Baseline kiem tra co noi dung text va gioi han review noi bo; rule co the version hoa/mo rong sau nay.
+
+### Persistence va idempotency
+
+Bang `content_quality_results` luu theo tung `ContentVersion`:
+
+- algorithm name/version;
+- relevance score;
+- keyword coverage neu co;
+- platform compliance;
+- overall score;
+- status;
+- keywords/detail evidence;
+- actor/time.
+
+`evaluation_key` la SHA-256 cua version + source + body + keyword + threshold + algorithm version. Chay lai cung input/config tra lai ket qua cu thay vi tao record trung.
+
+### Tich hop vao workflow
+
+Persistent flow:
+
+`Gemini -> GeneratedContent -> ContentVersion -> Quality Evaluation -> NEEDS_REVIEW`
+
+- AI generation thanh cong se tu dong chay quality evaluation best-effort.
+- Loi quality evaluation khong bien mot AI request hop le thanh AI failure.
+- `GET /api/contents/{id}` nhung quality summary vao tung version.
+- `POST /api/contents/{id}/quality-check` cho phep danh gia lai va luu history.
+- `GET /api/contents/{id}/quality-results` tra history.
+
+Legacy batch UI cung dung cung mot implementation thuat toan qua:
+
+- `POST /api/content-quality/evaluate`
+- moi video card hien Relevance / Keywords / Platform / Overall;
+- tu dong danh gia sau khi AI sinh xong;
+- neu user sua title/caption, score duoc danh dau stale va can bam `Danh gia lai`.
+
+Nhu vay ket qua thuat toan khong chi nam trong test/API ma duoc tich hop truc tiep vao buoc review cua ung dung.
+
+### Anh xa vao thang diem de cuong
+
+- Lua chon ky thuat khoa hoc du lieu va giai thich ly do: TF-IDF + Cosine Similarity cho bai toan van ban, deterministic, explainable, khong can training dataset lon.
+- Cai dat thuat toan: code TF/IDF/vector/cosine tu Python, khong uy quyen phep tinh cho mot ML library black-box.
+- Tich hop ket qua: persistence theo ContentVersion + API + Quality Analysis tren UI review.
+
+### Gioi han va huong danh gia
+
+- TF-IDF cosine phan anh overlap/trong so tu vung, khong hieu dong nghia/sac thai sau nhu embedding model.
+- Score khong thay the human judgment.
+- Tuan 11 co the so sanh score voi human relevance rating tren bo du lieu thu nghiem de bao cao muc do phu hop va cac truong hop that bai.
+
 ## 18. Milestone da trien khai baseline - PublishTask lifecycle
 
 ### Muc tieu
@@ -823,12 +935,20 @@ Bang gia la external configuration co the thay doi theo model/thoi diem. He thon
 
 De dam bao human-in-the-loop. Structured validation chi xac nhan dung schema, khong dam bao noi dung marketing dung ngu canh/chat luong. Vi vay ket qua vao `NEEDS_REVIEW`, can approval truoc scheduling/publishing.
 
+### Tai sao chon TF-IDF + Cosine Similarity thay vi hoi quy/K-Means?
+
+Bai toan can do muc lien quan giua hai van ban, khong co bien muc tieu so de hoi quy va khong co nhu cau nghiep vu can chia cum. TF-IDF + cosine phu hop truc tiep voi dau vao text, chay local nhanh, deterministic, de giai thich va co the tich hop vao review ma khong phu thuoc them mot AI provider.
+
+### Quality score co thay nguoi dung quyet dinh noi dung nao duoc dang khong?
+
+Khong. Score la decision-support evidence. Content van vao `NEEDS_REVIEW`; user/editor sua, regenerate hoac approve. Dieu nay giu human-in-the-loop va cho phep phan tich false-positive/false-negative cua thuat toan trong phan thuc nghiem.
+
 ## 20. Tinh trang artifact can bo sung vao ban de cuong/bao cao Word
 
 Khi file Word master duoc dua vao workspace, can dong bo cac muc sau tu tai lieu nay:
 
 1. Architecture diagram.
-2. ERD 16 bang.
+2. ERD 17 bang (bao gom `content_quality_results`).
 3. Use-case by role.
 4. Content state machine.
 5. PublishTask state machine.
@@ -837,3 +957,4 @@ Khi file Word master duoc dua vao workspace, can dong bo cac muc sau tu tai lieu
 8. Retry/idempotency explanation.
 9. Publishing Gateway + 3 modes.
 10. Implementation status va roadmap.
+11. Content Quality Algorithm: TF-IDF, cosine similarity, quality score, experiment va UI integration.

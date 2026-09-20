@@ -13,6 +13,7 @@ EXPECTED_TABLES = {
     "activity_logs",
     "ai_requests",
     "content_items",
+    "content_quality_results",
     "content_versions",
     "generated_contents",
     "media_assets",

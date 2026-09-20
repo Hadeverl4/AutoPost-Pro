@@ -53,7 +53,9 @@ def _product_query():
         select(Product)
         .options(
             selectinload(Product.media_assets),
-            selectinload(Product.content_items).selectinload(ContentItem.versions),
+            selectinload(Product.content_items)
+            .selectinload(ContentItem.versions)
+            .selectinload(ContentVersion.quality_results),
         )
         .execution_options(populate_existing=True)
     )
@@ -64,7 +66,9 @@ def _content_query():
         select(ContentItem)
         .options(
             selectinload(ContentItem.product),
-            selectinload(ContentItem.versions),
+            selectinload(ContentItem.versions).selectinload(
+                ContentVersion.quality_results
+            ),
         )
         .execution_options(populate_existing=True)
     )
