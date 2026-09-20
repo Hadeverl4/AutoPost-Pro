@@ -48,3 +48,17 @@ class Config:
     BOOTSTRAP_ADMIN_EMAIL = os.environ.get("AUTOPOST_BOOTSTRAP_ADMIN_EMAIL", "")
     BOOTSTRAP_ADMIN_PASSWORD = os.environ.get("AUTOPOST_BOOTSTRAP_ADMIN_PASSWORD", "")
     BOOTSTRAP_ADMIN_NAME = os.environ.get("AUTOPOST_BOOTSTRAP_ADMIN_NAME", "Administrator")
+    PUBLISH_RUNTIME_ENABLED = env_flag("PUBLISH_RUNTIME_ENABLED", False)
+    PUBLISH_EXECUTION_ENABLED = env_flag("PUBLISH_EXECUTION_ENABLED", False)
+    PUBLISH_RUNTIME_INTERVAL_SECONDS = max(
+        1,
+        int(os.environ.get("PUBLISH_RUNTIME_INTERVAL_SECONDS", "5")),
+    )
+    PUBLISH_STALE_AFTER_SECONDS = max(
+        30,
+        int(os.environ.get("PUBLISH_STALE_AFTER_SECONDS", "300")),
+    )
+    PUBLISH_MAX_TASKS_PER_TICK = max(
+        1,
+        int(os.environ.get("PUBLISH_MAX_TASKS_PER_TICK", "10")),
+    )

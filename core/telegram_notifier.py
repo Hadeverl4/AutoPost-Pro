@@ -159,6 +159,12 @@ def build_batch_notification(
                 f"Minh da xu ly {video_count} video voi {success_count} buoc thanh cong. "
                 "Khong ghi nhan loi nao."
             )
+    elif status == "completed_with_errors":
+        title = "Chuoi hen lich da chay xong nhung co muc can kiem tra."
+        detail = (
+            f"Da ghi nhan {success_count} buoc thanh cong va {error_count} buoc loi.\n"
+            f"Chi tiet: {error_message or 'Co video bi bo qua hoac mot nen tang xu ly that bai.'}"
+        )
     else:
         title = "Chuoi hen lich vua gap su co."
         detail = (

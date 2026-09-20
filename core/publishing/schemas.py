@@ -33,3 +33,20 @@ class PublishTaskRecoveryRequest(BaseModel):
 class PublishTaskListResponse(BaseModel):
     success: bool = True
     items: List[Dict[str, Any]]
+
+
+class PublishScheduleTargetRequest(BaseModel):
+    platform_account_id: uuid.UUID
+    max_attempts: int = Field(default=3, ge=1, le=10)
+    target_options: Dict[str, Any] = Field(default_factory=dict)
+
+
+class PublishScheduleCreateRequest(BaseModel):
+    content_item_id: uuid.UUID
+    scheduled_for: datetime
+    timezone: str = Field(default="Asia/Ho_Chi_Minh", min_length=1, max_length=64)
+    targets: List[PublishScheduleTargetRequest] = Field(min_length=1, max_length=20)
+
+
+class PublishingRuntimeTickRequest(BaseModel):
+    execute_tasks: bool = False

@@ -304,6 +304,9 @@ class PlatformAccount(TimestampMixin, Base):
 
     user: Mapped[User] = relationship(back_populates="platform_accounts")
     publish_tasks: Mapped[List["PublishTask"]] = relationship(back_populates="platform_account")
+    schedule_targets: Mapped[List["ScheduleTarget"]] = relationship(
+        back_populates="platform_account", passive_deletes=True
+    )
 
 
 class Schedule(TimestampMixin, Base):
@@ -322,6 +325,42 @@ class Schedule(TimestampMixin, Base):
 
     content_item: Mapped[ContentItem] = relationship(back_populates="schedules")
     publish_tasks: Mapped[List["PublishTask"]] = relationship(back_populates="schedule")
+    targets: Mapped[List["ScheduleTarget"]] = relationship(
+        back_populates="schedule", cascade="all, delete-orphan"
+    )
+
+
+class ScheduleTarget(Base):
+    __tablename__ = "schedule_targets"
+    __table_args__ = (
+        UniqueConstraint(
+            "schedule_id",
+            "platform_account_id",
+            name="uq_schedule_target_account",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=new_uuid)
+    schedule_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("schedules.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    platform_account_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("platform_accounts.id", ondelete="RESTRICT"),
+        nullable=False,
+        index=True,
+    )
+    max_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    target_options: Mapped[Dict[str, Any]] = mapped_column(JSON, nullable=False, default=dict)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    schedule: Mapped[Schedule] = relationship(back_populates="targets")
+    platform_account: Mapped[PlatformAccount] = relationship(back_populates="schedule_targets")
 
 
 class PublishTask(TimestampMixin, Base):

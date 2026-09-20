@@ -34,6 +34,8 @@ from core.content.router import router as content_router
 from core.content_quality.router import router as content_quality_router
 from core.data_import.router import router as data_import_router
 from core.publishing.router import router as publishing_router
+from core.publishing.schedule_router import router as publishing_schedule_router
+from core.publishing.runtime import get_default_runtime
 from core.config import Config
 from core.models import (
     GenerateRequest,
@@ -88,6 +90,7 @@ app.include_router(content_router)
 app.include_router(content_quality_router)
 app.include_router(data_import_router)
 app.include_router(publishing_router)
+app.include_router(publishing_schedule_router)
 
 BATCH_STATE = {
     "status": "idle",
@@ -206,7 +209,7 @@ def set_batch_state(status: str, message: str):
         if status == "running":
             BATCH_STATE["started_at"] = now
             BATCH_STATE["finished_at"] = None
-        elif status in ["completed", "failed", "stopped", "idle"]:
+        elif status in ["completed", "completed_with_errors", "failed", "stopped", "idle"]:
             BATCH_STATE["finished_at"] = now
             if status in {"failed", "stopped"}:
                 for video in BATCH_STATE.get("videos", []):
@@ -237,10 +240,45 @@ def run_batch_with_state(task_func, *args):
     batch = args[0] if args else []
     last_video_info = get_last_scheduled_video_info(batch)
     try:
-        task_func(*args)
+        task_result = task_func(*args)
         if is_stop_requested():
             set_batch_state("stopped", "Tiến trình đã được dừng theo yêu cầu.")
             return
+
+        state_after_run = get_batch_state()
+        partial_videos = [
+            video
+            for video in state_after_run.get("videos", [])
+            if video.get("status") in {"completed_with_errors", "skipped_ai"}
+            or any(
+                platform.get("status") == "error"
+                for platform in (video.get("platforms") or {}).values()
+            )
+        ]
+        ai_failed_count = 0
+        if isinstance(task_result, dict):
+            try:
+                ai_failed_count = max(0, int(task_result.get("ai_failed_count") or 0))
+            except (TypeError, ValueError):
+                ai_failed_count = 0
+
+        affected_count = max(ai_failed_count, len(partial_videos))
+        if affected_count:
+            message = (
+                "Chuỗi hẹn lịch đã hoàn tất nhưng có {} video cần kiểm tra lại."
+                .format(affected_count)
+            )
+            set_batch_state("completed_with_errors", message)
+            send_telegram_message(
+                build_batch_notification(
+                    "completed_with_errors",
+                    started_at,
+                    message,
+                    last_video_info=last_video_info,
+                )
+            )
+            return
+
         set_batch_state("completed", "Chuỗi hẹn lịch đã hoàn tất.")
         send_telegram_message(build_batch_notification("completed", started_at, last_video_info=last_video_info))
     except BatchStoppedError:
@@ -357,6 +395,19 @@ async def log_runtime_startup():
         )
     if auth_status.get("warning"):
         print("[AUTH] WARNING: {}".format(auth_status["warning"]))
+    if Config.PUBLISH_RUNTIME_ENABLED:
+        runtime = get_default_runtime()
+        runtime.start()
+        print(
+            "[PUBLISH] Durable scheduler/worker runtime started | "
+            "execution_enabled={}".format(runtime.execution_enabled)
+        )
+
+
+@app.on_event("shutdown")
+async def stop_publishing_runtime():
+    if Config.PUBLISH_RUNTIME_ENABLED:
+        get_default_runtime().stop()
 
 @app.get("/", response_class=HTMLResponse)
 async def read_root(request: Request):

@@ -881,11 +881,64 @@ Khi thanh cong, `PublishTask=PUBLISHED` va `PublishResult` duoc ghi trong cung t
 - resume sau can thiep nguoi dung;
 - recover stale processing tasks.
 
-### Phan chua lam trong milestone nay
+### Trang thai sau khi hoan tat Tuan 6
 
-Service task da durable trong database, nhung chua noi Redis/Celery worker vao publishing engine cu. Day la buoc tiep theo cua Tuan 6: scheduler/worker se claim task va goi Publishing Gateway/adapter thay vi dashboard goi Playwright truc tiep.
+Milestone tiep theo da duoc noi vao flow:
 
-## 19. Cau hoi hoi dong co the hoi
+- `ScheduleTarget` chuan hoa quan he giua mot lich va cac `PlatformAccount` dich;
+- scheduler chi dispatch lich da den gio va claim `SCHEDULED -> DISPATCHING` bang conditional update de tranh hai scheduler tao task trung;
+- tat ca target cua cung mot schedule duoc tao trong mot transaction: mot target loi thi rollback ca batch task cua schedule do;
+- `DatabasePublishQueue` dung `PublishTask` lam durable queue, worker claim task va tao `PublishAttempt`;
+- `PublishWorker` chuyen ket qua adapter ve cac state `PUBLISHED/RETRYING/FAILED/AUTH_REQUIRED/USER_ACTION_REQUIRED`;
+- `PublishingGateway` tach worker khoi implementation cu, co adapter baseline cho Assisted Mode va Browser Automation;
+- Browser Automation adapter boc cac Playwright engine hien tai thay vi viet lai engine;
+- cac engine cu da propagate loi ra Gateway de worker khong danh dau thanh cong khi automation that bai;
+- payload task snapshot them media/video path va schedule metadata de worker khong phu thuoc vao Excel/runtime RAM;
+- schedule status duoc tong hop tu task con: `QUEUED/PROCESSING/BLOCKED/COMPLETED/FAILED`;
+- API co create/list/detail schedule, dispatch due va runtime status/tick;
+- RBAC: `publish.read` cho xem, `publish.execute` cho tao/dispatch; Publisher chi duoc schedule PlatformAccount cua chinh ho, Admin co the thao tac cross-user.
+
+### Lua chon queue cho pham vi hien tai
+
+Baseline Tuan 6 dung database-backed durable queue thay vi ep Redis/Celery vao ngay. Ly do:
+
+- state task, attempt, retry va lock da nam trong PostgreSQL domain model;
+- conditional claim + idempotency + stale-lock recovery da giai quyet cac yeu cau durability can cho do an;
+- giam them mot infrastructure dependency khi PostgreSQL production tren may dev chua provision;
+- `DatabasePublishQueue` la abstraction rieng, nen co the thay broker bang Redis/Celery sau nay ma khong doi service state machine, worker hay Publishing Gateway.
+
+### Safety gate cho runtime
+
+Hai co moi mac dinh `false`:
+
+- `PUBLISH_RUNTIME_ENABLED`: co khoi dong scheduler/worker loop nen hay khong;
+- `PUBLISH_EXECUTION_ENABLED`: co cho worker thuc thi adapter dang bai that hay khong.
+
+Ngay ca khi runtime duoc bat, browser automation van khong tu chay neu `PUBLISH_EXECUTION_ENABLED=false`. Day la kill switch rieng cho thao tac co side effect.
+
+### Buoc tiep theo
+
+- Tuan 7: mo rong Publishing Gateway theo 3 mode `OFFICIAL_API / ASSISTED / BROWSER_AUTOMATION`;
+- quan ly session/credential theo `PlatformAccount`;
+- bo sung Platform Adapter cho official API neu platform/authorization cho phep;
+- E2E voi browser profile da dang nhap, kiem tra CAPTCHA/2FA -> intervention state;
+- dashboard approval/calendar/status se doc truc tiep Schedule/PublishTask thay vi chi dua vao batch state RAM.
+
+## 19. Milestone da trien khai - Scheduler, Worker va Publishing Gateway
+
+Flow thuc thi moi:
+
+`APPROVED Content -> Schedule + ScheduleTarget -> due dispatcher -> PublishTask queue -> Worker -> Publishing Gateway -> Adapter -> PublishResult/Retry/User intervention`
+
+Muc dich kien truc la tach ba trach nhiem:
+
+1. scheduler quyet dinh **khi nao** task den han;
+2. worker quan ly **vong doi thuc thi/retry/recovery**;
+3. adapter quyet dinh **cach dang len tung platform**.
+
+Do do thay doi Playwright/CDP/Official API sau nay khong can viet lai scheduler va state machine.
+
+## 20. Cau hoi hoi dong co the hoi
 
 ### Tai sao khong dung Excel lam database?
 
@@ -943,12 +996,12 @@ Bai toan can do muc lien quan giua hai van ban, khong co bien muc tieu so de hoi
 
 Khong. Score la decision-support evidence. Content van vao `NEEDS_REVIEW`; user/editor sua, regenerate hoac approve. Dieu nay giu human-in-the-loop va cho phep phan tich false-positive/false-negative cua thuat toan trong phan thuc nghiem.
 
-## 20. Tinh trang artifact can bo sung vao ban de cuong/bao cao Word
+## 21. Tinh trang artifact can bo sung vao ban de cuong/bao cao Word
 
 Khi file Word master duoc dua vao workspace, can dong bo cac muc sau tu tai lieu nay:
 
 1. Architecture diagram.
-2. ERD 17 bang (bao gom `content_quality_results`).
+2. ERD 19 bang (bao gom `content_quality_results` va `schedule_targets`).
 3. Use-case by role.
 4. Content state machine.
 5. PublishTask state machine.

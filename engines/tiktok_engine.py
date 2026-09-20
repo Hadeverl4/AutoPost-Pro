@@ -499,6 +499,7 @@ class TikTokEngine(BaseEngine):
                 print(f"📸 Đã chụp ảnh màn hình lỗi tại: {screenshot_path}")
             except Exception as img_err:
                 print(f"⚠️ Không thể chụp ảnh màn hình: {img_err}")
+            raise
         finally:
             self.close_browser()
 

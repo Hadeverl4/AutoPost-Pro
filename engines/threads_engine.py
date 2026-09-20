@@ -553,6 +553,7 @@ class ThreadsEngine(BaseEngine):
                 print(f"📸 [Threads] Đã chụp ảnh màn hình lỗi tại: {screenshot_path}")
             except Exception as img_err:
                 pass
+            raise
         finally:
             self.close_browser()
 

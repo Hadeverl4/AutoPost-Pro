@@ -1,10 +1,12 @@
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from core.batch_manager import _run_platform_step
 from main import (
     get_batch_state,
     initialize_batch_progress,
+    run_batch_with_state,
     set_batch_state,
     update_batch_progress,
 )
@@ -127,6 +129,59 @@ class BatchProgressStateTests(unittest.TestCase):
         snapshot["videos"][0]["status"] = "tampered"
 
         self.assertEqual(get_batch_state()["videos"][0]["status"], "queued")
+
+    def test_batch_summary_reports_completed_with_errors_when_ai_skips_video(self):
+        batch = [
+            SimpleNamespace(
+                filename="video-a.mp4",
+                schedule_time="2099-01-01 12:00",
+                platforms=["youtube"],
+            )
+        ]
+        initialize_batch_progress(batch)
+        set_batch_state("running", "running")
+
+        with patch("main.send_telegram_message") as send_message:
+            run_batch_with_state(
+                lambda _batch: {
+                    "ready_count": 0,
+                    "ai_failed_count": 1,
+                    "ai_failures": [{"filename": "video-a.mp4"}],
+                },
+                batch,
+            )
+
+        state = get_batch_state()
+        self.assertEqual(state["status"], "completed_with_errors")
+        self.assertIsNotNone(state["finished_at"])
+        self.assertIn("1 video", state["message"])
+        send_message.assert_called_once()
+
+    def test_batch_summary_reports_completed_when_no_partial_error_exists(self):
+        batch = [
+            SimpleNamespace(
+                filename="video-a.mp4",
+                schedule_time="2099-01-01 12:00",
+                platforms=["youtube"],
+            )
+        ]
+        initialize_batch_progress(batch)
+        set_batch_state("running", "running")
+
+        with patch("main.send_telegram_message") as send_message:
+            run_batch_with_state(
+                lambda _batch: {
+                    "ready_count": 1,
+                    "ai_failed_count": 0,
+                    "ai_failures": [],
+                },
+                batch,
+            )
+
+        state = get_batch_state()
+        self.assertEqual(state["status"], "completed")
+        self.assertIsNotNone(state["finished_at"])
+        send_message.assert_called_once()
 
 
 class BatchManagerProgressCallbackTests(unittest.TestCase):

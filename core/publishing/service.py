@@ -12,6 +12,7 @@ from core.db.models import (
     ActivityLog,
     ContentItem,
     ContentVersion,
+    MediaAsset,
     PlatformAccount,
     PublishAttempt,
     PublishResult,
@@ -106,6 +107,20 @@ def _current_version(db: Session, content_id: uuid.UUID) -> ContentVersion:
     return versions[0]
 
 
+def _primary_video_asset(db: Session, content: ContentItem) -> Optional[MediaAsset]:
+    if content.product_id is None:
+        return None
+    return db.scalar(
+        select(MediaAsset)
+        .where(
+            MediaAsset.product_id == content.product_id,
+            MediaAsset.kind == "video",
+        )
+        .order_by(MediaAsset.created_at.asc())
+        .limit(1)
+    )
+
+
 def _build_idempotency_key(
     content: ContentItem,
     version: ContentVersion,
@@ -132,6 +147,7 @@ def create_publish_task(
     schedule: Optional[Schedule] = None,
     max_attempts: int = 3,
     payload: Optional[Dict[str, Any]] = None,
+    commit: bool = True,
 ) -> PublishTask:
     if content.status not in {
         ContentStatus.APPROVED.value,
@@ -155,6 +171,14 @@ def create_publish_task(
     task_payload.setdefault("content", dict(version.body or {}))
     task_payload.setdefault("platform", account.platform)
     task_payload.setdefault("publishing_mode", account.publishing_mode)
+    if schedule is not None:
+        task_payload.setdefault("scheduled_for", schedule.scheduled_for.isoformat())
+        task_payload.setdefault("schedule_timezone", schedule.timezone)
+    video_asset = _primary_video_asset(db, content)
+    if video_asset is not None:
+        task_payload.setdefault("media_asset_id", str(video_asset.id))
+        task_payload.setdefault("video_path", video_asset.file_path)
+        task_payload.setdefault("video_source_url", video_asset.source_url)
 
     task = PublishTask(
         schedule_id=schedule.id if schedule else None,
@@ -171,6 +195,11 @@ def create_publish_task(
     try:
         db.flush()
     except IntegrityError:
+        if not commit:
+            # The scheduler owns the outer transaction.  Let it roll back all
+            # target tasks together instead of preserving a partially queued
+            # schedule.
+            raise
         db.rollback()
         existing = db.scalar(select(PublishTask).where(PublishTask.idempotency_key == key))
         if existing is None:
@@ -178,7 +207,8 @@ def create_publish_task(
         return get_publish_task(db, existing.id)
 
     if schedule is not None:
-        schedule.status = "SCHEDULED"
+        if schedule.status != "DISPATCHING":
+            schedule.status = "SCHEDULED"
         content.status = ContentStatus.SCHEDULED.value
 
     _activity(
@@ -195,8 +225,42 @@ def create_publish_task(
             "idempotency_key": key,
         },
     )
-    db.commit()
+    if commit:
+        db.commit()
+        return get_publish_task(db, task.id)
+    db.flush()
     return get_publish_task(db, task.id)
+
+
+def refresh_schedule_status(db: Session, schedule_id: uuid.UUID) -> Optional[str]:
+    db.flush()
+    schedule = db.get(Schedule, schedule_id)
+    if schedule is None:
+        return None
+    statuses = list(
+        db.scalars(
+            select(PublishTask.status).where(PublishTask.schedule_id == schedule_id)
+        ).all()
+    )
+    if not statuses:
+        return schedule.status
+
+    status_set = set(statuses)
+    if all(status == PublishTaskStatus.PUBLISHED.value for status in statuses):
+        schedule.status = "COMPLETED"
+    elif (
+        all(status in TERMINAL_STATUSES for status in statuses)
+        and PublishTaskStatus.FAILED.value in status_set
+    ):
+        schedule.status = "FAILED"
+    elif status_set.intersection(WAITING_USER_STATUSES):
+        schedule.status = "BLOCKED"
+    elif PublishTaskStatus.PROCESSING.value in status_set:
+        schedule.status = "PROCESSING"
+    else:
+        schedule.status = "QUEUED"
+    db.flush()
+    return schedule.status
 
 
 def claim_next_task(
@@ -248,6 +312,8 @@ def claim_next_task(
         evidence={"worker_id": worker_id},
     )
     db.add(attempt)
+    if task.schedule_id:
+        refresh_schedule_status(db, task.schedule_id)
     db.commit()
     return get_publish_task(db, candidate_id)
 
@@ -344,17 +410,7 @@ def mark_published(
             content.status = ContentStatus.PUBLISHED.value
 
     if task.schedule_id:
-        schedule = db.get(Schedule, task.schedule_id)
-        if schedule is not None:
-            remaining = db.scalar(
-                select(PublishTask.id).where(
-                    PublishTask.schedule_id == schedule.id,
-                    PublishTask.id != task.id,
-                    PublishTask.status != PublishTaskStatus.PUBLISHED.value,
-                ).limit(1)
-            )
-            if remaining is None:
-                schedule.status = "COMPLETED"
+        refresh_schedule_status(db, task.schedule_id)
 
     db.commit()
     return get_publish_task(db, task.id)
@@ -389,6 +445,8 @@ def mark_retryable_failure(
     task.locked_at = None
     task.locked_by = None
     task.last_error = error_message
+    if task.schedule_id:
+        refresh_schedule_status(db, task.schedule_id)
     _activity(
         db,
         actor_id,
@@ -411,7 +469,7 @@ def mark_failed(
     error_message: str,
     evidence: Optional[Dict[str, Any]] = None,
 ) -> PublishTask:
-    return _finish_processing(
+    finished = _finish_processing(
         db,
         actor_id,
         task,
@@ -419,7 +477,12 @@ def mark_failed(
         error_code,
         error_message,
         evidence,
+        commit=False,
     )
+    if finished.schedule_id:
+        refresh_schedule_status(db, finished.schedule_id)
+    db.commit()
+    return get_publish_task(db, finished.id)
 
 
 def mark_auth_required(
@@ -429,7 +492,7 @@ def mark_auth_required(
     error_message: str,
     evidence: Optional[Dict[str, Any]] = None,
 ) -> PublishTask:
-    return _finish_processing(
+    finished = _finish_processing(
         db,
         actor_id,
         task,
@@ -437,7 +500,12 @@ def mark_auth_required(
         "AUTH_REQUIRED",
         error_message,
         evidence,
+        commit=False,
     )
+    if finished.schedule_id:
+        refresh_schedule_status(db, finished.schedule_id)
+    db.commit()
+    return get_publish_task(db, finished.id)
 
 
 def mark_user_action_required(
@@ -447,7 +515,7 @@ def mark_user_action_required(
     error_message: str,
     evidence: Optional[Dict[str, Any]] = None,
 ) -> PublishTask:
-    return _finish_processing(
+    finished = _finish_processing(
         db,
         actor_id,
         task,
@@ -455,7 +523,12 @@ def mark_user_action_required(
         "USER_ACTION_REQUIRED",
         error_message,
         evidence,
+        commit=False,
     )
+    if finished.schedule_id:
+        refresh_schedule_status(db, finished.schedule_id)
+    db.commit()
+    return get_publish_task(db, finished.id)
 
 
 def resume_waiting_task(
@@ -481,6 +554,8 @@ def resume_waiting_task(
         "Publish task resumed after user intervention.",
         {"status": task.status},
     )
+    if task.schedule_id:
+        refresh_schedule_status(db, task.schedule_id)
     db.commit()
     return get_publish_task(db, task.id)
 
@@ -520,6 +595,8 @@ def recover_stale_processing_tasks(
         task.locked_at = None
         task.locked_by = None
         task.last_error = attempt.error_message
+        if task.schedule_id:
+            refresh_schedule_status(db, task.schedule_id)
         _activity(
             db,
             None,

@@ -25,6 +25,7 @@ EXPECTED_TABLES = {
     "publish_tasks",
     "role_permissions",
     "roles",
+    "schedule_targets",
     "schedules",
     "users",
 }

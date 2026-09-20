@@ -700,6 +700,7 @@ class YouTubeEngine(BaseEngine):
                 print(f"📸 [YouTube] Đã chụp ảnh màn hình lỗi tại: {screenshot_path}")
             except Exception as img_err:
                 pass
+            raise
         finally:
             self.close_browser()
 

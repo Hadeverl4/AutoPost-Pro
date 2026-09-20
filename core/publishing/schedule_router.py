@@ -1,0 +1,203 @@
+import uuid
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy.orm import Session
+
+from core.auth.dependencies import require_permissions_if_enforced
+from core.auth.permissions import PUBLISH_EXECUTE, PUBLISH_READ
+from core.auth.service import AuthPrincipal
+from core.db.models import ContentItem
+from core.db.session import get_db
+from core.publishing.runtime import get_default_runtime
+from core.publishing.scheduler import (
+    create_schedule,
+    dispatch_due_schedules,
+    get_schedule,
+    list_schedules,
+)
+from core.publishing.schemas import (
+    PublishScheduleCreateRequest,
+    PublishingRuntimeTickRequest,
+)
+
+
+router = APIRouter(tags=["publishing-schedules"])
+
+
+def _actor_id(principal: Optional[AuthPrincipal]):
+    return principal.user_id if principal else None
+
+
+def _iso(value):
+    return value.isoformat() if value else None
+
+
+def schedule_payload(schedule):
+    return {
+        "id": str(schedule.id),
+        "content_item_id": str(schedule.content_item_id),
+        "scheduled_for": _iso(schedule.scheduled_for),
+        "timezone": schedule.timezone,
+        "status": schedule.status,
+        "created_by_user_id": (
+            str(schedule.created_by_user_id)
+            if schedule.created_by_user_id
+            else None
+        ),
+        "created_at": _iso(schedule.created_at),
+        "updated_at": _iso(schedule.updated_at),
+        "targets": [
+            {
+                "id": str(target.id),
+                "platform_account_id": str(target.platform_account_id),
+                "platform": (
+                    target.platform_account.platform
+                    if target.platform_account
+                    else None
+                ),
+                "publishing_mode": (
+                    target.platform_account.publishing_mode
+                    if target.platform_account
+                    else None
+                ),
+                "display_name": (
+                    target.platform_account.display_name
+                    if target.platform_account
+                    else None
+                ),
+                "max_attempts": target.max_attempts,
+                "target_options": target.target_options or {},
+            }
+            for target in schedule.targets
+        ],
+        "publish_tasks": [
+            {
+                "id": str(task.id),
+                "platform_account_id": str(task.platform_account_id),
+                "status": task.status,
+                "attempt_count": task.attempt_count,
+                "max_attempts": task.max_attempts,
+                "next_attempt_at": _iso(task.next_attempt_at),
+                "last_error": task.last_error,
+            }
+            for task in schedule.publish_tasks
+        ],
+    }
+
+
+@router.get("/api/publish-schedules")
+def schedules(
+    status_filter: Optional[str] = Query(default=None, alias="status"),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    _principal: Optional[AuthPrincipal] = Depends(
+        require_permissions_if_enforced(PUBLISH_READ)
+    ),
+    db: Session = Depends(get_db),
+):
+    items = list_schedules(
+        db,
+        status=status_filter,
+        limit=limit,
+        offset=offset,
+    )
+    return {
+        "success": True,
+        "items": [schedule_payload(item) for item in items],
+    }
+
+
+@router.get("/api/publish-schedules/{schedule_id}")
+def schedule_detail(
+    schedule_id: uuid.UUID,
+    _principal: Optional[AuthPrincipal] = Depends(
+        require_permissions_if_enforced(PUBLISH_READ)
+    ),
+    db: Session = Depends(get_db),
+):
+    schedule = get_schedule(db, schedule_id)
+    if schedule is None:
+        raise HTTPException(status_code=404, detail="Schedule not found.")
+    return {"success": True, "schedule": schedule_payload(schedule)}
+
+
+@router.post(
+    "/api/publish-schedules",
+    status_code=status.HTTP_201_CREATED,
+)
+def add_schedule(
+    req: PublishScheduleCreateRequest,
+    principal: Optional[AuthPrincipal] = Depends(
+        require_permissions_if_enforced(PUBLISH_EXECUTE)
+    ),
+    db: Session = Depends(get_db),
+):
+    content = db.get(ContentItem, req.content_item_id)
+    if content is None:
+        raise HTTPException(status_code=404, detail="Content item not found.")
+
+    targets = [
+        {
+            "platform_account_id": target.platform_account_id,
+            "max_attempts": target.max_attempts,
+            "target_options": target.target_options,
+        }
+        for target in req.targets
+    ]
+    try:
+        schedule = create_schedule(
+            db,
+            _actor_id(principal),
+            content,
+            req.scheduled_for,
+            targets,
+            timezone_name=req.timezone,
+            restrict_platform_accounts_to_user_id=(
+                principal.user_id
+                if principal is not None and principal.role_name != "ADMIN"
+                else None
+            ),
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=409, detail=str(error)) from error
+
+    return {"success": True, "schedule": schedule_payload(schedule)}
+
+
+@router.post("/api/publish-schedules/dispatch-due")
+def dispatch_due(
+    principal: Optional[AuthPrincipal] = Depends(
+        require_permissions_if_enforced(PUBLISH_EXECUTE)
+    ),
+    db: Session = Depends(get_db),
+):
+    return {
+        "success": True,
+        **dispatch_due_schedules(db, actor_id=_actor_id(principal)),
+    }
+
+
+@router.get("/api/publishing-runtime")
+def runtime_status(
+    _principal: Optional[AuthPrincipal] = Depends(
+        require_permissions_if_enforced(PUBLISH_READ)
+    ),
+):
+    return {"success": True, **get_default_runtime().status()}
+
+
+@router.post("/api/publishing-runtime/tick")
+def runtime_tick(
+    req: PublishingRuntimeTickRequest,
+    _principal: Optional[AuthPrincipal] = Depends(
+        require_permissions_if_enforced(PUBLISH_EXECUTE)
+    ),
+):
+    runtime = get_default_runtime()
+    result = runtime.tick(execute_tasks=req.execute_tasks)
+    return {
+        "success": True,
+        "execution_blocked": bool(req.execute_tasks and not runtime.execution_enabled),
+        **result,
+    }
