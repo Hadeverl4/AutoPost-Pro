@@ -69,11 +69,15 @@ document.addEventListener('DOMContentLoaded', () => {
     const persistentAccountCount = document.getElementById('persistent-account-count');
     const persistentScheduleCount = document.getElementById('persistent-schedule-count');
     const persistentTaskCount = document.getElementById('persistent-task-count');
+    const persistentAttentionCard = document.getElementById('persistent-attention-card');
+    const persistentAttentionCount = document.getElementById('persistent-attention-count');
     const persistentRuntimeState = document.getElementById('persistent-runtime-state');
+    const publishingAttentionList = document.getElementById('publishing-attention-list');
     const platformHealthList = document.getElementById('platform-health-list');
     const scheduleStatusList = document.getElementById('schedule-status-list');
     const publishTaskStatusList = document.getElementById('publish-task-status-list');
     let currentPublishingUser = null;
+    let currentPublishingRuntime = null;
     let persistentPublishingTimer = null;
 
     function portalForRole(role) {
@@ -93,6 +97,7 @@ document.addEventListener('DOMContentLoaded', () => {
     function setPersistentPanelVisible(visible) {
         if (!publishingHealthPanel) return;
         publishingHealthPanel.hidden = !visible;
+        if (!visible) currentPublishingRuntime = null;
         if (!visible && persistentPublishingTimer) {
             clearInterval(persistentPublishingTimer);
             persistentPublishingTimer = null;
@@ -141,6 +146,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
     async function runPlatformHealthAction(account, action) {
         if (!currentPublishingUser || !hasPermission(currentPublishingUser, 'platform.manage')) return;
+        if (
+            ['resume', 'enable'].includes(action)
+            && currentPublishingRuntime?.execution_enabled !== false
+        ) {
+            await showCustomAlert(
+                'Recovery đang bị khóa an toàn',
+                'Dashboard chỉ cho Resume/Enable khi đã xác nhận Worker execution đang OFF. Trạng thái hiện tại đang ON hoặc chưa xác minh, nên recovery bị khóa để tránh task chạy ngay sau thao tác.'
+            );
+            return;
+        }
         const labels = {
             disable: 'Tạm dừng tài khoản nền tảng này?',
             enable: 'Bật lại tài khoản nền tảng này?',
@@ -182,6 +197,198 @@ document.addEventListener('DOMContentLoaded', () => {
         } catch (error) {
             await showCustomAlert('Local probe thất bại', error.message || String(error));
         }
+    }
+
+    function latestTaskAttempt(task) {
+        if (task?.latest_attempt) return task.latest_attempt;
+        const attempts = Array.isArray(task?.attempts) ? task.attempts : [];
+        return attempts.length ? attempts[attempts.length - 1] : null;
+    }
+
+    async function runTaskResumeAction(task) {
+        if (!currentPublishingUser || !hasPermission(currentPublishingUser, 'publish.execute')) return;
+        if (currentPublishingRuntime?.execution_enabled !== false) {
+            await showCustomAlert(
+                'Recovery đang bị khóa an toàn',
+                'Dashboard chỉ cho Resume task khi đã xác nhận Worker execution đang OFF. Trạng thái hiện tại đang ON hoặc chưa xác minh, nên recovery bị khóa để tránh task chạy ngay sau thao tác.'
+            );
+            return;
+        }
+        const confirmed = await showCustomConfirm(
+            'Resume PublishTask',
+            'Chỉ resume sau khi nguyên nhân can thiệp đã được xử lý. Thao tác này chỉ đưa task về RETRYING; dashboard không tự chạy worker hay đăng bài.'
+        );
+        if (!confirmed) return;
+        try {
+            await fetchPersistentJson(`/api/publish-tasks/${task.id}/resume`, {
+                method: 'POST',
+            });
+            await loadPersistentPublishingStatus(currentPublishingUser, { silent: true });
+        } catch (error) {
+            await showCustomAlert('Không thể resume PublishTask', error.message || String(error));
+        }
+    }
+
+    function interventionGuidance(type, item, account = null) {
+        const status = String(item?.status || '').toUpperCase();
+        if (type === 'account') {
+            if (status === 'DISABLED') return 'Tài khoản đang tạm dừng. Chỉ bật lại khi bạn muốn tiếp tục hàng đợi.';
+            if (status === 'AUTH_REQUIRED') return 'Đăng nhập/xác minh lại tài khoản bên ngoài dashboard, sau đó Resume PlatformAccount.';
+            if (status === 'USER_ACTION_REQUIRED') return 'Hoàn tất CAPTCHA/2FA/checkpoint thủ công, sau đó Resume PlatformAccount.';
+            if (status === 'BLOCKED') return 'Circuit breaker đã mở sau lỗi lặp lại. Kiểm tra nguyên nhân trước khi Resume.';
+        }
+        if (type === 'task') {
+            const attempt = latestTaskAttempt(item) || {};
+            const category = String(attempt.evidence?.failure_category || '').toUpperCase();
+            if (status === 'FAILED' && category === 'SELECTOR_OR_UI_CONTRACT') {
+                return 'Task đã terminal do selector/UI contract. Cần sửa selector/adapter rồi tạo hoặc đặt lịch lại; không auto-resume.';
+            }
+            if (status === 'FAILED') {
+                return 'Task đã terminal. Xử lý nguyên nhân rồi tạo task/lịch mới thay vì tự động retry.';
+            }
+            if (status === 'RETRYING') {
+                return `Task đang chờ retry lúc ${formatPersistentDate(item.next_attempt_at)}. Theo dõi lỗi lặp lại/circuit breaker; dashboard không ép chạy sớm.`;
+            }
+            if (['AUTH_REQUIRED', 'USER_ACTION_REQUIRED'].includes(status)) {
+                const accountStatus = String(account?.status || item.platform_account_status || '').toUpperCase();
+                if (accountStatus === 'ACTIVE') {
+                    return 'PlatformAccount đang ACTIVE. Sau khi hoàn tất thao tác người dùng, có thể Resume riêng task này.';
+                }
+                return 'PlatformAccount đang chặn task. Xử lý đăng nhập/CAPTCHA/2FA trước, rồi Resume PlatformAccount để khôi phục các task liên quan.';
+            }
+        }
+        if (type === 'schedule') {
+            if (status === 'BLOCKED') return 'Một hoặc nhiều target account đang không ACTIVE. Khôi phục các PlatformAccount đó để schedule có thể quay về SCHEDULED.';
+            if (status === 'FAILED') return 'Schedule đã thất bại. Kiểm tra PublishTask/target liên quan trước khi tạo lịch mới.';
+        }
+        return 'Theo dõi evidence và trạng thái persistent trước khi thực hiện bước tiếp theo.';
+    }
+
+    function collectPublishingAttention(accounts, schedules, tasks) {
+        const items = [];
+        accounts.forEach(account => {
+            const status = String(account.status || '').toUpperCase();
+            if (['AUTH_REQUIRED', 'USER_ACTION_REQUIRED', 'BLOCKED', 'DISABLED'].includes(status)) {
+                items.push({ type: 'account', status, item: account });
+            }
+        });
+        tasks.forEach(task => {
+            const status = String(task.status || '').toUpperCase();
+            if (['AUTH_REQUIRED', 'USER_ACTION_REQUIRED', 'RETRYING', 'FAILED'].includes(status)) {
+                items.push({ type: 'task', status, item: task });
+            }
+        });
+        schedules.forEach(schedule => {
+            const status = String(schedule.status || '').toUpperCase();
+            if (['BLOCKED', 'FAILED'].includes(status)) {
+                items.push({ type: 'schedule', status, item: schedule });
+            }
+        });
+        return items;
+    }
+
+    function renderPublishingAttention(accounts, schedules, tasks, user) {
+        if (!publishingAttentionList) return 0;
+        publishingAttentionList.replaceChildren();
+        const attention = collectPublishingAttention(accounts, schedules, tasks);
+        if (!attention.length) {
+            publishingAttentionList.appendChild(
+                createPersistentEmpty('Không có trạng thái nào đang yêu cầu can thiệp thủ công.')
+            );
+            return 0;
+        }
+
+        const accountMap = new Map(accounts.map(account => [String(account.id), account]));
+        const canManage = hasPermission(user, 'platform.manage');
+        const canExecute = hasPermission(user, 'publish.execute');
+
+        attention.forEach(entry => {
+            const item = entry.item;
+            const card = document.createElement('article');
+            card.className = 'publishing-attention-item';
+
+            const header = document.createElement('div');
+            header.className = 'persistent-card-header';
+            const title = document.createElement('div');
+            title.className = 'persistent-card-title';
+            const strong = document.createElement('strong');
+            const subtitle = document.createElement('span');
+            let account = null;
+
+            if (entry.type === 'account') {
+                strong.textContent = item.display_name || item.platform || 'PlatformAccount';
+                subtitle.textContent = `ACCOUNT · ${item.platform || 'platform'} · ${item.publishing_mode || 'mode'}`;
+                account = item;
+            } else if (entry.type === 'task') {
+                strong.textContent = `PublishTask ${String(item.id || '').slice(0, 8)}`;
+                subtitle.textContent = `TASK · ${item.platform || 'platform'} · ${item.publishing_mode || 'mode'}`;
+                account = accountMap.get(String(item.platform_account_id || '')) || null;
+            } else {
+                strong.textContent = `Schedule ${String(item.id || '').slice(0, 8)}`;
+                subtitle.textContent = `SCHEDULE · ${formatPersistentDate(item.scheduled_for)}`;
+            }
+            title.append(strong, subtitle);
+            header.append(title, createStateChip(entry.status));
+
+            const meta = document.createElement('div');
+            meta.className = 'persistent-meta';
+            const metaRows = [];
+            if (entry.type === 'account') {
+                if (item.health_reason) metaRows.push(`Circuit: ${item.health_reason}`);
+                metaRows.push(`Failures: ${item.consecutive_failures || 0}`);
+            } else if (entry.type === 'task') {
+                const attempt = latestTaskAttempt(item) || {};
+                const evidence = attempt.evidence || {};
+                metaRows.push(`Account: ${item.platform_account_status || account?.status || 'UNKNOWN'}`);
+                if (attempt.error_code) metaRows.push(`Error code: ${attempt.error_code}`);
+                if (evidence.failure_category) metaRows.push(`Category: ${evidence.failure_category}`);
+                if (item.last_error || attempt.error_message) metaRows.push(`Error: ${item.last_error || attempt.error_message}`);
+            } else {
+                const blockedTargets = (item.targets || [])
+                    .filter(target => String(target.account_status || '').toUpperCase() !== 'ACTIVE')
+                    .map(target => `${target.platform || 'platform'}:${target.account_status || 'UNKNOWN'}`);
+                if (blockedTargets.length) metaRows.push(`Target: ${blockedTargets.join(' · ')}`);
+                metaRows.push(`Tasks: ${(item.publish_tasks || []).length}`);
+            }
+            metaRows.forEach(value => {
+                const row = document.createElement('span');
+                row.textContent = value;
+                meta.appendChild(row);
+            });
+
+            const guidance = document.createElement('p');
+            guidance.className = 'publishing-attention-guidance';
+            guidance.textContent = interventionGuidance(entry.type, item, account);
+
+            const actions = document.createElement('div');
+            actions.className = 'persistent-card-actions';
+            if (entry.type === 'account' && canManage) {
+                const actionButton = document.createElement('button');
+                actionButton.type = 'button';
+                actionButton.className = 'btn primary';
+                const action = entry.status === 'DISABLED' ? 'enable' : 'resume';
+                actionButton.textContent = action === 'enable' ? 'Bật lại account' : 'Resume account';
+                actionButton.addEventListener('click', () => runPlatformHealthAction(item, action));
+                actions.appendChild(actionButton);
+            } else if (
+                entry.type === 'task'
+                && canExecute
+                && ['AUTH_REQUIRED', 'USER_ACTION_REQUIRED'].includes(entry.status)
+                && String(item.platform_account_status || account?.status || '').toUpperCase() === 'ACTIVE'
+            ) {
+                const taskButton = document.createElement('button');
+                taskButton.type = 'button';
+                taskButton.className = 'btn primary';
+                taskButton.textContent = 'Resume task';
+                taskButton.addEventListener('click', () => runTaskResumeAction(item));
+                actions.appendChild(taskButton);
+            }
+
+            card.append(header, meta, guidance);
+            if (actions.childElementCount) card.appendChild(actions);
+            publishingAttentionList.appendChild(card);
+        });
+        return attention.length;
     }
 
     function renderPlatformHealth(accounts, user) {
@@ -298,8 +505,17 @@ document.addEventListener('DOMContentLoaded', () => {
             const title = document.createElement('strong');
             title.textContent = `${task.platform || 'platform'} · ${task.publishing_mode || 'mode'}`;
             const meta = document.createElement('span');
-            const errorSuffix = task.last_error ? ` · ${task.last_error}` : '';
-            meta.textContent = `Attempt ${task.attempt_count || 0}/${task.max_attempts || 0} · ${formatPersistentDate(task.updated_at)}${errorSuffix}`;
+            const latestAttempt = latestTaskAttempt(task) || {};
+            const evidence = latestAttempt.evidence || {};
+            const details = [
+                `Attempt ${task.attempt_count || 0}/${task.max_attempts || 0}`,
+                `Account ${task.platform_account_status || 'UNKNOWN'}`,
+                evidence.failure_category ? `Category ${evidence.failure_category}` : null,
+                latestAttempt.error_code ? `Code ${latestAttempt.error_code}` : null,
+                formatPersistentDate(task.updated_at),
+                task.last_error || latestAttempt.error_message || null,
+            ].filter(Boolean);
+            meta.textContent = details.join(' · ');
             primary.append(title, meta);
             item.append(primary, createStateChip(task.status));
             publishTaskStatusList.appendChild(item);
@@ -313,6 +529,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         currentPublishingUser = user;
         setPersistentPanelVisible(true);
+        currentPublishingRuntime = null;
         const { silent = false } = options;
         if (!silent && publishingHealthMessage) {
             publishingHealthMessage.classList.remove('is-error');
@@ -329,9 +546,15 @@ document.addEventListener('DOMContentLoaded', () => {
             const accounts = healthData.items || [];
             const schedules = scheduleData.items || [];
             const tasks = taskData.items || [];
+            currentPublishingRuntime = runtimeData;
             if (persistentAccountCount) persistentAccountCount.textContent = String(accounts.length);
             if (persistentScheduleCount) persistentScheduleCount.textContent = String(schedules.length);
             if (persistentTaskCount) persistentTaskCount.textContent = String(tasks.length);
+            const attentionCount = renderPublishingAttention(accounts, schedules, tasks, user);
+            if (persistentAttentionCount) persistentAttentionCount.textContent = String(attentionCount);
+            if (persistentAttentionCard) {
+                persistentAttentionCard.classList.toggle('is-alert', attentionCount > 0);
+            }
             if (persistentRuntimeState) {
                 const running = runtimeData.running ? 'RUNNING' : 'STOPPED';
                 const execution = runtimeData.execution_enabled ? 'EXEC ON' : 'EXEC OFF';
@@ -346,6 +569,7 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         } catch (error) {
             console.warn('Không tải được persistent publishing status:', error);
+            currentPublishingRuntime = null;
             if (publishingHealthMessage) {
                 publishingHealthMessage.classList.add('is-error');
                 publishingHealthMessage.textContent = `Không đọc được trạng thái persistent: ${error.message || error}`;

@@ -61,6 +61,8 @@ def _iso(value):
 
 
 def task_payload(task):
+    ordered_attempts = sorted(task.attempts, key=lambda row: row.attempt_number)
+    latest_attempt = ordered_attempts[-1] if ordered_attempts else None
     return {
         "id": str(task.id),
         "schedule_id": str(task.schedule_id) if task.schedule_id else None,
@@ -68,6 +70,12 @@ def task_payload(task):
         "platform_account_id": str(task.platform_account_id),
         "platform": task.platform_account.platform if task.platform_account else None,
         "publishing_mode": task.platform_account.publishing_mode if task.platform_account else None,
+        "platform_account_status": (
+            task.platform_account.status if task.platform_account else None
+        ),
+        "platform_account_health_reason": (
+            task.platform_account.health_reason if task.platform_account else None
+        ),
         "status": task.status,
         "attempt_count": task.attempt_count,
         "max_attempts": task.max_attempts,
@@ -90,8 +98,22 @@ def task_payload(task):
                 "error_message": item.error_message,
                 "evidence": item.evidence or {},
             }
-            for item in sorted(task.attempts, key=lambda row: row.attempt_number)
+            for item in ordered_attempts
         ],
+        "latest_attempt": (
+            {
+                "attempt_number": latest_attempt.attempt_number,
+                "status": latest_attempt.status,
+                "publishing_mode": latest_attempt.publishing_mode,
+                "started_at": _iso(latest_attempt.started_at),
+                "finished_at": _iso(latest_attempt.finished_at),
+                "error_code": latest_attempt.error_code,
+                "error_message": latest_attempt.error_message,
+                "evidence": latest_attempt.evidence or {},
+            }
+            if latest_attempt
+            else None
+        ),
         "result": (
             {
                 "status": task.result.status,

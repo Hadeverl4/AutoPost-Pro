@@ -1409,3 +1409,51 @@ Artifact ghi ro:
 Focused validation gom publishing runtime + evidence tool + locator healer: **27/27 PASS**.
 
 Milestone nay la **controlled adapter E2E evidence**, khong phai live platform E2E. Chua duoc suy dien rang session live, selector production, upload/post that hay Official API da duoc xac minh.
+
+## 25. Week 9 persistent publishing attention + safe recovery
+
+Dashboard persistent duoc nang tu passive monitoring thanh owner-scoped attention queue.
+
+Attention signal:
+
+- PlatformAccount: `AUTH_REQUIRED`, `USER_ACTION_REQUIRED`, `BLOCKED`, `DISABLED`;
+- PublishTask: `AUTH_REQUIRED`, `USER_ACTION_REQUIRED`, `RETRYING`, `FAILED`;
+- Schedule: `BLOCKED`, `FAILED`.
+
+PublishTask API payload co them:
+
+- `platform_account_status`;
+- `platform_account_health_reason`;
+- `latest_attempt` gom error/evidence cua attempt gan nhat.
+
+UI hien error code, normalized `failure_category`, account circuit state va guidance theo tung loai intervention.
+
+Recovery actions:
+
+- PlatformAccount Resume / Enable;
+- PublishTask Resume khi account da ACTIVE.
+
+UI **khong** goi worker, adapter hay runtime tick. Recovery guard fail-closed:
+
+- chi cho Resume/Enable khi dashboard da xac nhan `execution_enabled === false`;
+- execution ON hoac runtime state chua xac minh -> recovery bi khoa;
+- task `FAILED` khong auto-resume;
+- selector/UI contract failure yeu cau sua adapter/selector va tao/schedule lai.
+
+Controlled E2E cover hai recovery flow:
+
+1. synthetic CAPTCHA qua BrowserAutomationAdapter controlled stub
+   -> task/account `USER_ACTION_REQUIRED`
+   -> API expose latest attempt evidence
+   -> account Resume
+   -> waiting task `RETRYING`
+   -> khong chay worker lan hai;
+2. Assisted mode
+   -> task `USER_ACTION_REQUIRED`, account van `ACTIVE`
+   -> individual task Resume
+   -> task `RETRYING`
+   -> khong chay adapter.
+
+Tai lieu chi tiet: `docs/KLCN_WEEK9_PUBLISHING_ATTENTION_RECOVERY.md`.
+
+Milestone nay van la controlled/persistent-state evidence, khong phai live platform validation.

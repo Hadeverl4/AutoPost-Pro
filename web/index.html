@@ -192,6 +192,10 @@ Kịch bản video:
                     <span>PublishTask gần đây</span>
                     <strong id="persistent-task-count">0</strong>
                 </div>
+                <div id="persistent-attention-card" class="persistent-summary-card">
+                    <span>Tín hiệu cần xử lý</span>
+                    <strong id="persistent-attention-count">0</strong>
+                </div>
                 <div class="persistent-summary-card">
                     <span>Worker runtime</span>
                     <strong id="persistent-runtime-state">OFF</strong>
@@ -199,6 +203,16 @@ Kịch bản video:
             </div>
 
             <p id="publishing-health-message" class="persistent-status-message">Đang tải trạng thái persistent...</p>
+
+            <div class="persistent-section persistent-attention-section">
+                <div class="persistent-section-title">
+                    <div>
+                        <h3>Cần can thiệp / theo dõi</h3>
+                        <p>Ưu tiên trạng thái cần người dùng xử lý; dashboard chỉ đổi state an toàn, không tự chạy worker hay đăng bài.</p>
+                    </div>
+                </div>
+                <div id="publishing-attention-list" class="persistent-attention-list"></div>
+            </div>
 
             <div class="persistent-section">
                 <div class="persistent-section-title">

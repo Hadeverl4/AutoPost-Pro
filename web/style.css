@@ -387,7 +387,7 @@ body.settings-open {
 
 .persistent-summary-grid {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     gap: 12px;
     margin-bottom: 12px;
 }
@@ -395,6 +395,7 @@ body.settings-open {
 .persistent-summary-card,
 .persistent-section,
 .platform-health-card,
+.publishing-attention-item,
 .persistent-list-item {
     border: 1px solid var(--glass-border);
     background: color-mix(in srgb, var(--input-bg) 84%, transparent);
@@ -418,6 +419,15 @@ body.settings-open {
 .persistent-summary-card strong {
     color: var(--text-main);
     font-size: 1.15rem;
+}
+
+.persistent-summary-card.is-alert {
+    border-color: color-mix(in srgb, var(--danger) 56%, var(--glass-border));
+    background: color-mix(in srgb, var(--danger) 9%, var(--input-bg));
+}
+
+.persistent-summary-card.is-alert strong {
+    color: var(--danger);
 }
 
 .persistent-status-message {
@@ -454,6 +464,32 @@ body.settings-open {
     margin-top: 3px;
     color: var(--text-muted);
     font-size: 0.72rem;
+}
+
+.persistent-attention-section {
+    margin-bottom: 12px;
+    border-color: color-mix(in srgb, var(--warning) 34%, var(--glass-border));
+}
+
+.persistent-attention-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 10px;
+}
+
+.publishing-attention-item {
+    padding: 13px;
+    border-left: 3px solid color-mix(in srgb, var(--warning) 72%, var(--glass-border));
+    border-radius: var(--radius-md);
+}
+
+.publishing-attention-guidance {
+    margin: 10px 0 0;
+    padding-top: 9px;
+    border-top: 1px solid var(--glass-border);
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    line-height: 1.5;
 }
 
 .platform-health-grid {

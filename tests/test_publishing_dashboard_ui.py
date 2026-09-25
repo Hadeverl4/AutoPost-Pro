@@ -21,6 +21,8 @@ class PublishingDashboardUiContractTests(unittest.TestCase):
         self.assertIn('id="platform-health-list"', self.index)
         self.assertIn('id="schedule-status-list"', self.index)
         self.assertIn('id="publish-task-status-list"', self.index)
+        self.assertIn('id="publishing-attention-list"', self.index)
+        self.assertIn('id="persistent-attention-count"', self.index)
         self.assertIn('id="persistent-runtime-state"', self.index)
 
     def test_panel_explains_local_probe_does_not_verify_live_session(self):
@@ -33,30 +35,56 @@ class PublishingDashboardUiContractTests(unittest.TestCase):
         self.assertIn("/api/platform-accounts/${account.id}/probe", self.script)
         self.assertIn("/api/publish-schedules?limit=12", self.script)
         self.assertIn("/api/publish-tasks?limit=12", self.script)
+        self.assertIn("/api/publish-tasks/${task.id}/resume", self.script)
         self.assertIn("/api/publishing-runtime", self.script)
 
     def test_persistent_panel_is_permission_gated(self):
         self.assertIn("hasPermission(user, 'publish.read')", self.script)
         self.assertIn("hasPermission(data.user, 'publish.read')", self.script)
         self.assertIn("hasPermission(user, 'platform.manage')", self.script)
+        self.assertIn("hasPermission(currentPublishingUser, 'publish.execute')", self.script)
         self.assertIn("setPersistentPanelVisible(false)", self.script)
 
     def test_dashboard_does_not_expose_runtime_tick_or_execution_enable_action(self):
         self.assertNotIn("/api/publishing-runtime/tick", self.script)
         self.assertNotIn("PUBLISH_EXECUTION_ENABLED=true", self.index)
         self.assertNotIn("PUBLISH_EXECUTION_ENABLED=true", self.script)
+        self.assertIn("không tự chạy worker hay đăng bài", self.index)
+        self.assertIn("dashboard không tự chạy worker hay đăng bài", self.script)
+
+    def test_recovery_actions_are_blocked_when_runtime_execution_is_on(self):
+        self.assertIn("currentPublishingRuntime?.execution_enabled", self.script)
+        self.assertIn("Recovery đang bị khóa an toàn", self.script)
+        self.assertIn("tránh task chạy ngay sau thao tác", self.script)
 
     def test_new_persistent_ui_renders_api_values_with_dom_text_content(self):
         self.assertIn("platformHealthList.replaceChildren()", self.script)
         self.assertIn("scheduleStatusList.replaceChildren()", self.script)
         self.assertIn("publishTaskStatusList.replaceChildren()", self.script)
+        self.assertIn("publishingAttentionList.replaceChildren()", self.script)
         self.assertIn("name.textContent = account.display_name", self.script)
         self.assertIn("meta.textContent =", self.script)
+
+    def test_attention_queue_renders_persistent_intervention_evidence_and_safe_actions(self):
+        self.assertIn("collectPublishingAttention", self.script)
+        self.assertIn("renderPublishingAttention", self.script)
+        self.assertIn("platform_account_status", self.script)
+        self.assertIn("failure_category", self.script)
+        self.assertIn("latest_attempt", self.script)
+        self.assertIn("Resume account", self.script)
+        self.assertIn("Resume task", self.script)
+        self.assertIn("SELECTOR_OR_UI_CONTRACT", self.script)
+        self.assertIn("RETRYING", self.script)
+        self.assertIn("dashboard không ép chạy sớm", self.script)
+        self.assertIn("không auto-resume", self.script)
 
     def test_persistent_panel_has_responsive_layout_contract(self):
         self.assertIn(".publishing-health-panel[hidden]", self.style)
         self.assertIn(".persistent-summary-grid", self.style)
         self.assertIn(".platform-health-grid", self.style)
+        self.assertIn(".persistent-attention-list", self.style)
+        self.assertIn(".publishing-attention-item", self.style)
+        self.assertIn(".persistent-summary-card.is-alert", self.style)
         self.assertIn(".persistent-two-column", self.style)
 
 
