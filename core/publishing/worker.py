@@ -142,6 +142,7 @@ class PublishWorker:
                 external_post_id=outcome.external_post_id,
                 external_url=outcome.external_url,
                 verification_data=verification,
+                evidence=evidence,
             )
             account = published.platform_account
             if account is not None:

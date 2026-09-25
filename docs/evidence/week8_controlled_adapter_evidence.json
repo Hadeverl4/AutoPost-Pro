@@ -1,0 +1,451 @@
+{
+  "case_count": 11,
+  "cases": [
+    {
+      "calls": [
+        {
+          "args": [
+            "controlled/demo.mp4",
+            "Controlled title",
+            "Controlled YouTube description"
+          ],
+          "kwargs": {
+            "click_publish": true,
+            "schedule_time": null
+          },
+          "platform": "youtube"
+        }
+      ],
+      "case": "mapping_success_youtube",
+      "outcome": {
+        "error_code": null,
+        "evidence": {
+          "adapter": "browser_automation",
+          "browser_profile": "controlled_profile",
+          "failure_category": null,
+          "native_schedule_requested": false,
+          "platform": "youtube",
+          "runner_kind": "controlled_stub",
+          "scheduled_for": "2099-01-01T10:00:00+00:00",
+          "video_path": "controlled/demo.mp4"
+        },
+        "external_post_id": null,
+        "external_url": null,
+        "kind": "PUBLISHED",
+        "message": null,
+        "verification_data": {
+          "adapter": "browser_automation",
+          "browser_profile": "controlled_profile",
+          "platform": "youtube",
+          "runner_kind": "controlled_stub",
+          "verification_level": "controlled_stub_completion"
+        }
+      },
+      "platform": "youtube"
+    },
+    {
+      "calls": [
+        {
+          "args": [
+            "controlled/demo.mp4",
+            "Controlled TikTok description"
+          ],
+          "kwargs": {
+            "click_post": true,
+            "schedule_time": null
+          },
+          "platform": "tiktok"
+        }
+      ],
+      "case": "mapping_success_tiktok",
+      "outcome": {
+        "error_code": null,
+        "evidence": {
+          "adapter": "browser_automation",
+          "browser_profile": "controlled_profile",
+          "failure_category": null,
+          "native_schedule_requested": false,
+          "platform": "tiktok",
+          "runner_kind": "controlled_stub",
+          "scheduled_for": "2099-01-01T10:00:00+00:00",
+          "video_path": "controlled/demo.mp4"
+        },
+        "external_post_id": null,
+        "external_url": null,
+        "kind": "PUBLISHED",
+        "message": null,
+        "verification_data": {
+          "adapter": "browser_automation",
+          "browser_profile": "controlled_profile",
+          "platform": "tiktok",
+          "runner_kind": "controlled_stub",
+          "verification_level": "controlled_stub_completion"
+        }
+      },
+      "platform": "tiktok"
+    },
+    {
+      "calls": [
+        {
+          "args": [
+            "controlled/demo.mp4",
+            "Controlled Facebook description"
+          ],
+          "kwargs": {
+            "caption_text_ig": "Controlled Instagram description",
+            "click_publish": true,
+            "publish_facebook": true,
+            "publish_instagram": true,
+            "schedule_time": null
+          },
+          "platform": "meta"
+        }
+      ],
+      "case": "mapping_success_meta",
+      "outcome": {
+        "error_code": null,
+        "evidence": {
+          "adapter": "browser_automation",
+          "browser_profile": "controlled_profile",
+          "failure_category": null,
+          "native_schedule_requested": false,
+          "platform": "meta",
+          "runner_kind": "controlled_stub",
+          "scheduled_for": "2099-01-01T10:00:00+00:00",
+          "video_path": "controlled/demo.mp4"
+        },
+        "external_post_id": null,
+        "external_url": null,
+        "kind": "PUBLISHED",
+        "message": null,
+        "verification_data": {
+          "adapter": "browser_automation",
+          "browser_profile": "controlled_profile",
+          "platform": "meta",
+          "runner_kind": "controlled_stub",
+          "verification_level": "controlled_stub_completion"
+        }
+      },
+      "platform": "meta"
+    },
+    {
+      "calls": [
+        {
+          "args": [
+            "controlled/demo.mp4",
+            "Controlled X description"
+          ],
+          "kwargs": {
+            "click_post": true,
+            "schedule_time": null
+          },
+          "platform": "x"
+        }
+      ],
+      "case": "mapping_success_x",
+      "outcome": {
+        "error_code": null,
+        "evidence": {
+          "adapter": "browser_automation",
+          "browser_profile": "controlled_profile",
+          "failure_category": null,
+          "native_schedule_requested": false,
+          "platform": "x",
+          "runner_kind": "controlled_stub",
+          "scheduled_for": "2099-01-01T10:00:00+00:00",
+          "video_path": "controlled/demo.mp4"
+        },
+        "external_post_id": null,
+        "external_url": null,
+        "kind": "PUBLISHED",
+        "message": null,
+        "verification_data": {
+          "adapter": "browser_automation",
+          "browser_profile": "controlled_profile",
+          "platform": "x",
+          "runner_kind": "controlled_stub",
+          "verification_level": "controlled_stub_completion"
+        }
+      },
+      "platform": "x"
+    },
+    {
+      "calls": [
+        {
+          "args": [
+            "controlled/demo.mp4",
+            "Controlled Threads description"
+          ],
+          "kwargs": {
+            "click_post": true,
+            "schedule_time": null
+          },
+          "platform": "threads"
+        }
+      ],
+      "case": "mapping_success_threads",
+      "outcome": {
+        "error_code": null,
+        "evidence": {
+          "adapter": "browser_automation",
+          "browser_profile": "controlled_profile",
+          "failure_category": null,
+          "native_schedule_requested": false,
+          "platform": "threads",
+          "runner_kind": "controlled_stub",
+          "scheduled_for": "2099-01-01T10:00:00+00:00",
+          "video_path": "controlled/demo.mp4"
+        },
+        "external_post_id": null,
+        "external_url": null,
+        "kind": "PUBLISHED",
+        "message": null,
+        "verification_data": {
+          "adapter": "browser_automation",
+          "browser_profile": "controlled_profile",
+          "platform": "threads",
+          "runner_kind": "controlled_stub",
+          "verification_level": "controlled_stub_completion"
+        }
+      },
+      "platform": "threads"
+    },
+    {
+      "calls": [
+        {
+          "args": [
+            "controlled/demo.mp4",
+            "Controlled title",
+            "Controlled YouTube description"
+          ],
+          "kwargs": {
+            "click_publish": true,
+            "schedule_time": null
+          },
+          "platform": "youtube"
+        }
+      ],
+      "case": "captcha_intervention",
+      "outcome": {
+        "error_code": "USER_ACTION_REQUIRED",
+        "evidence": {
+          "adapter": "browser_automation",
+          "browser_profile": "controlled_profile",
+          "exception_type": "RuntimeError",
+          "failure_category": "USER_INTERVENTION",
+          "matched_marker": "captcha",
+          "native_schedule_requested": false,
+          "platform": "youtube",
+          "runner_kind": "controlled_stub",
+          "scheduled_for": "2099-01-01T10:00:00+00:00",
+          "video_path": "controlled/demo.mp4"
+        },
+        "external_post_id": null,
+        "external_url": null,
+        "kind": "USER_ACTION_REQUIRED",
+        "message": "CAPTCHA checkpoint detected",
+        "verification_data": {}
+      },
+      "platform": "youtube"
+    },
+    {
+      "calls": [
+        {
+          "args": [
+            "controlled/demo.mp4",
+            "Controlled title",
+            "Controlled YouTube description"
+          ],
+          "kwargs": {
+            "click_publish": true,
+            "schedule_time": null
+          },
+          "platform": "youtube"
+        }
+      ],
+      "case": "two_factor_intervention",
+      "outcome": {
+        "error_code": "USER_ACTION_REQUIRED",
+        "evidence": {
+          "adapter": "browser_automation",
+          "browser_profile": "controlled_profile",
+          "exception_type": "RuntimeError",
+          "failure_category": "USER_INTERVENTION",
+          "matched_marker": "2fa",
+          "native_schedule_requested": false,
+          "platform": "youtube",
+          "runner_kind": "controlled_stub",
+          "scheduled_for": "2099-01-01T10:00:00+00:00",
+          "video_path": "controlled/demo.mp4"
+        },
+        "external_post_id": null,
+        "external_url": null,
+        "kind": "USER_ACTION_REQUIRED",
+        "message": "2FA verification code required",
+        "verification_data": {}
+      },
+      "platform": "youtube"
+    },
+    {
+      "calls": [
+        {
+          "args": [
+            "controlled/demo.mp4",
+            "Controlled title",
+            "Controlled YouTube description"
+          ],
+          "kwargs": {
+            "click_publish": true,
+            "schedule_time": null
+          },
+          "platform": "youtube"
+        }
+      ],
+      "case": "auth_expired",
+      "outcome": {
+        "error_code": "AUTH_REQUIRED",
+        "evidence": {
+          "adapter": "browser_automation",
+          "browser_profile": "controlled_profile",
+          "exception_type": "RuntimeError",
+          "failure_category": "AUTHENTICATION",
+          "matched_marker": "login",
+          "native_schedule_requested": false,
+          "platform": "youtube",
+          "runner_kind": "controlled_stub",
+          "scheduled_for": "2099-01-01T10:00:00+00:00",
+          "video_path": "controlled/demo.mp4"
+        },
+        "external_post_id": null,
+        "external_url": null,
+        "kind": "AUTH_REQUIRED",
+        "message": "Login session expired",
+        "verification_data": {}
+      },
+      "platform": "youtube"
+    },
+    {
+      "calls": [
+        {
+          "args": [
+            "controlled/demo.mp4",
+            "Controlled title",
+            "Controlled YouTube description"
+          ],
+          "kwargs": {
+            "click_publish": true,
+            "schedule_time": null
+          },
+          "platform": "youtube"
+        }
+      ],
+      "case": "transient_network",
+      "outcome": {
+        "error_code": "BROWSER_TEMPORARY",
+        "evidence": {
+          "adapter": "browser_automation",
+          "browser_profile": "controlled_profile",
+          "exception_type": "RuntimeError",
+          "failure_category": "TRANSIENT",
+          "matched_marker": "timeout",
+          "native_schedule_requested": false,
+          "platform": "youtube",
+          "runner_kind": "controlled_stub",
+          "scheduled_for": "2099-01-01T10:00:00+00:00",
+          "video_path": "controlled/demo.mp4"
+        },
+        "external_post_id": null,
+        "external_url": null,
+        "kind": "RETRY",
+        "message": "Network timeout while loading target page",
+        "verification_data": {}
+      },
+      "platform": "youtube"
+    },
+    {
+      "calls": [
+        {
+          "args": [
+            "controlled/demo.mp4",
+            "Controlled title",
+            "Controlled YouTube description"
+          ],
+          "kwargs": {
+            "click_publish": true,
+            "schedule_time": null
+          },
+          "platform": "youtube"
+        }
+      ],
+      "case": "selector_contract",
+      "outcome": {
+        "error_code": "BROWSER_SELECTOR_ERROR",
+        "evidence": {
+          "adapter": "browser_automation",
+          "browser_profile": "controlled_profile",
+          "exception_type": "RuntimeError",
+          "failure_category": "SELECTOR_OR_UI_CONTRACT",
+          "matched_marker": "selector",
+          "native_schedule_requested": false,
+          "platform": "youtube",
+          "runner_kind": "controlled_stub",
+          "scheduled_for": "2099-01-01T10:00:00+00:00",
+          "video_path": "controlled/demo.mp4"
+        },
+        "external_post_id": null,
+        "external_url": null,
+        "kind": "FAILED",
+        "message": "Selector contract invalid: element not found",
+        "verification_data": {}
+      },
+      "platform": "youtube"
+    },
+    {
+      "calls": [
+        {
+          "args": [
+            "controlled/demo.mp4",
+            "Controlled title",
+            "Controlled YouTube description"
+          ],
+          "kwargs": {
+            "click_publish": true,
+            "schedule_time": null
+          },
+          "platform": "youtube"
+        }
+      ],
+      "case": "generic_browser_error",
+      "outcome": {
+        "error_code": "BROWSER_AUTOMATION_ERROR",
+        "evidence": {
+          "adapter": "browser_automation",
+          "browser_profile": "controlled_profile",
+          "exception_type": "RuntimeError",
+          "failure_category": "BROWSER_AUTOMATION",
+          "native_schedule_requested": false,
+          "platform": "youtube",
+          "runner_kind": "controlled_stub",
+          "scheduled_for": "2099-01-01T10:00:00+00:00",
+          "video_path": "controlled/demo.mp4"
+        },
+        "external_post_id": null,
+        "external_url": null,
+        "kind": "FAILED",
+        "message": "Synthetic browser adapter failure",
+        "verification_data": {}
+      },
+      "platform": "youtube"
+    }
+  ],
+  "safety": {
+    "browser_opened": false,
+    "captcha_or_2fa_bypassed": false,
+    "controlled": true,
+    "login_performed": false,
+    "network_accessed": false,
+    "real_post_performed": false,
+    "runner_kind": "controlled_stub"
+  },
+  "schema": "autopost.week8.controlled_adapter_evidence.v1"
+}

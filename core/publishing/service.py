@@ -398,12 +398,14 @@ def mark_published(
     external_post_id: Optional[str] = None,
     external_url: Optional[str] = None,
     verification_data: Optional[Dict[str, Any]] = None,
+    evidence: Optional[Dict[str, Any]] = None,
 ) -> PublishTask:
     task = _finish_processing(
         db,
         actor_id,
         task,
         PublishTaskStatus.PUBLISHED.value,
+        evidence=evidence,
         commit=False,
     )
     result = db.scalar(select(PublishResult).where(PublishResult.task_id == task.id))

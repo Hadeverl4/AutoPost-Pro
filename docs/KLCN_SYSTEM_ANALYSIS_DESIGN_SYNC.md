@@ -1351,3 +1351,61 @@ Validation cua milestone:
 - `pip check`: no broken requirements;
 - `git diff --check`: PASS;
 - Alembic single head van la `d91a7c5e4b20`; batch nay khong them migration va schema van **21 tables**.
+
+## 24. Week 8 controlled BrowserAutomationAdapter evidence
+
+Milestone nay dung harness side-effect-free de kiem chung duong:
+
+`Schedule -> PublishTask -> DatabasePublishQueue -> PublishWorker -> PublishingGateway -> BrowserAutomationAdapter -> PublishAttempt/PublishResult`
+
+khong mo browser that, khong login, khong network den platform va khong real-post.
+
+### Evidence context
+
+`BrowserAutomationAdapter` hien ghi them context:
+
+- adapter/platform;
+- browser profile da sanitize;
+- runner kind;
+- video path/scheduled time;
+- native schedule requested.
+
+Controlled harness gan:
+
+- `runner_kind=controlled_stub`;
+- `verification_level=controlled_stub_completion`.
+
+Production default van la:
+
+- `runner_kind=legacy_playwright_engine`;
+- `verification_level=engine_completion`.
+
+### Error categories
+
+- CAPTCHA/2FA/checkpoint -> `USER_ACTION_REQUIRED`, category `USER_INTERVENTION`;
+- login/session/auth -> `AUTH_REQUIRED`, category `AUTHENTICATION`;
+- timeout/network/temporary -> `RETRY`, code `BROWSER_TEMPORARY`, category `TRANSIENT`;
+- selector/locator/UI contract -> `FAILED`, code `BROWSER_SELECTOR_ERROR`, category `SELECTOR_OR_UI_CONTRACT`;
+- browser error khac -> `FAILED`, code `BROWSER_AUTOMATION_ERROR`.
+
+Success evidence cung duoc persist vao `PublishAttempt.evidence`; truoc milestone nay success chi persist verification data trong `PublishResult`.
+
+### Reproducible artifact
+
+- generator: `tools/controlled_adapter_evidence.py`;
+- artifact: `docs/evidence/week8_controlled_adapter_evidence.json`;
+- schema: `autopost.week8.controlled_adapter_evidence.v1`;
+- 11 controlled cases;
+- SHA-256: `27FFE4039B49418C54039FBE3B7FECF9C505A3E91F9776414934AAF644867667`.
+
+Artifact ghi ro:
+
+- `browser_opened=false`;
+- `network_accessed=false`;
+- `login_performed=false`;
+- `real_post_performed=false`;
+- `captcha_or_2fa_bypassed=false`.
+
+Focused validation gom publishing runtime + evidence tool + locator healer: **27/27 PASS**.
+
+Milestone nay la **controlled adapter E2E evidence**, khong phai live platform E2E. Chua duoc suy dien rang session live, selector production, upload/post that hay Official API da duoc xac minh.

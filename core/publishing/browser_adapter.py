@@ -22,9 +22,16 @@ def _title(content: Dict[str, Any], platform: str) -> str:
     return ""
 
 
-def classify_browser_error(error: Exception) -> PublishOutcome:
+def classify_browser_error(
+    error: Exception,
+    context: Optional[Dict[str, Any]] = None,
+) -> PublishOutcome:
     message = str(error) or error.__class__.__name__
     lowered = message.lower()
+    evidence = {
+        "exception_type": error.__class__.__name__,
+        **dict(context or {}),
+    }
 
     user_action_markers = (
         "captcha",
@@ -37,10 +44,20 @@ def classify_browser_error(error: Exception) -> PublishOutcome:
         "xác minh",
         "mã xác thực",
     )
-    if any(marker in lowered for marker in user_action_markers):
+    matched_user_action = next(
+        (marker for marker in user_action_markers if marker in lowered),
+        None,
+    )
+    if matched_user_action:
+        evidence.update(
+            {
+                "failure_category": "USER_INTERVENTION",
+                "matched_marker": matched_user_action,
+            }
+        )
         return PublishOutcome.user_action_required(
             message,
-            {"exception_type": error.__class__.__name__},
+            evidence,
         )
 
     auth_markers = (
@@ -53,10 +70,17 @@ def classify_browser_error(error: Exception) -> PublishOutcome:
         "unauthorized",
         "forbidden",
     )
-    if any(marker in lowered for marker in auth_markers):
+    matched_auth = next((marker for marker in auth_markers if marker in lowered), None)
+    if matched_auth:
+        evidence.update(
+            {
+                "failure_category": "AUTHENTICATION",
+                "matched_marker": matched_auth,
+            }
+        )
         return PublishOutcome.auth_required(
             message,
-            {"exception_type": error.__class__.__name__},
+            evidence,
         )
 
     retry_markers = (
@@ -71,17 +95,49 @@ def classify_browser_error(error: Exception) -> PublishOutcome:
         "context or browser has been closed",
         "net::",
     )
-    if any(marker in lowered for marker in retry_markers):
+    matched_retry = next((marker for marker in retry_markers if marker in lowered), None)
+    if matched_retry:
+        evidence.update(
+            {
+                "failure_category": "TRANSIENT",
+                "matched_marker": matched_retry,
+            }
+        )
         return PublishOutcome.retry(
             "BROWSER_TEMPORARY",
             message,
-            {"exception_type": error.__class__.__name__},
+            evidence,
         )
 
+    selector_markers = (
+        "selector",
+        "locator",
+        "element not found",
+        "strict mode violation",
+        "waiting for",
+    )
+    matched_selector = next(
+        (marker for marker in selector_markers if marker in lowered),
+        None,
+    )
+    if matched_selector:
+        evidence.update(
+            {
+                "failure_category": "SELECTOR_OR_UI_CONTRACT",
+                "matched_marker": matched_selector,
+            }
+        )
+        return PublishOutcome.failed(
+            "BROWSER_SELECTOR_ERROR",
+            message,
+            evidence,
+        )
+
+    evidence["failure_category"] = "BROWSER_AUTOMATION"
     return PublishOutcome.failed(
         "BROWSER_AUTOMATION_ERROR",
         message,
-        {"exception_type": error.__class__.__name__},
+        evidence,
     )
 
 
@@ -95,8 +151,24 @@ class BrowserAutomationAdapter:
     def __init__(
         self,
         runners: Optional[Dict[str, Callable[..., None]]] = None,
+        runner_kind: Optional[str] = None,
+        verification_level: Optional[str] = None,
     ):
         self._runners = runners
+        self._runner_kind = (
+            str(runner_kind).strip()
+            if runner_kind is not None
+            else ("injected" if runners is not None else "legacy_playwright_engine")
+        )
+        self._verification_level = (
+            str(verification_level).strip()
+            if verification_level is not None
+            else (
+                "injected_runner_completion"
+                if runners is not None
+                else "engine_completion"
+            )
+        )
 
     def _default_runners(self) -> Dict[str, Callable[..., None]]:
         from engines.meta_reels_engine import upload_to_meta_reels
@@ -162,6 +234,15 @@ class BrowserAutomationAdapter:
             native_schedule_time = target_options.get("native_schedule_time")
 
         previous_profile = os.environ.get("ACTIVE_BROWSER_PROFILE")
+        execution_context = {
+            "adapter": "browser_automation",
+            "platform": platform,
+            "browser_profile": profile,
+            "runner_kind": self._runner_kind,
+            "video_path": video_path,
+            "scheduled_for": payload.get("scheduled_for"),
+            "native_schedule_requested": bool(target_options.get("native_schedule")),
+        }
         try:
             with _BROWSER_EXECUTION_LOCK:
                 os.environ["ACTIVE_BROWSER_PROFILE"] = profile
@@ -174,7 +255,7 @@ class BrowserAutomationAdapter:
                     target_options,
                 )
         except Exception as error:
-            return classify_browser_error(error)
+            return classify_browser_error(error, execution_context)
         finally:
             if previous_profile is None:
                 os.environ.pop("ACTIVE_BROWSER_PROFILE", None)
@@ -185,12 +266,13 @@ class BrowserAutomationAdapter:
             verification_data={
                 "adapter": "browser_automation",
                 "platform": platform,
-                "verification_level": "engine_completion",
+                "verification_level": self._verification_level,
                 "browser_profile": profile,
+                "runner_kind": self._runner_kind,
             },
             evidence={
-                "video_path": video_path,
-                "scheduled_for": payload.get("scheduled_for"),
+                **execution_context,
+                "failure_category": None,
             },
         )
 

@@ -13,6 +13,7 @@ from core.db.models import (
     ContentVersion,
     MediaAsset,
     PlatformAccount,
+    PublishAttempt,
     Product,
     PublishResult,
     PublishTask,
@@ -389,6 +390,131 @@ class WorkerExecutionTests(PublishingRuntimeFixture):
         self.assertEqual(task.status, PublishTaskStatus.PENDING.value)
 
 
+class ControlledBrowserAdapterWorkerE2ETests(PublishingRuntimeFixture):
+    def _run_controlled_worker(self, error_message=None):
+        schedule = self._due_schedule([self.youtube])
+        dispatch_due_schedules(self.db, now=datetime.now(timezone.utc))
+        calls = []
+
+        def controlled_youtube(*args, **kwargs):
+            calls.append((args, kwargs))
+            if error_message:
+                raise RuntimeError(error_message)
+
+        adapter = BrowserAutomationAdapter(
+            runners={"youtube": controlled_youtube},
+            runner_kind="controlled_stub",
+            verification_level="controlled_stub_completion",
+        )
+        gateway = PublishingGateway()
+        gateway.register(PublishingMode.BROWSER_AUTOMATION.value, adapter)
+        worker = PublishWorker(
+            self.SessionFactory,
+            gateway,
+            worker_id="worker-controlled-e2e",
+            base_retry_delay_seconds=1,
+        )
+
+        result = worker.run_once()
+        self.db.expire_all()
+        task = self.db.get(PublishTask, uuid.UUID(result["task_id"]))
+        attempt = self.db.scalar(
+            select(PublishAttempt).where(PublishAttempt.task_id == task.id)
+        )
+        return schedule, calls, result, task, attempt
+
+    def test_controlled_stub_runs_full_schedule_worker_gateway_adapter_path(self):
+        schedule, calls, result, task, attempt = self._run_controlled_worker()
+
+        self.assertEqual(result["status"], PublishTaskStatus.PUBLISHED.value)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][0][0], "uploads/demo.mp4")
+        self.assertTrue(calls[0][1]["click_publish"])
+        self.assertEqual(task.status, PublishTaskStatus.PUBLISHED.value)
+        self.assertEqual(attempt.status, PublishTaskStatus.PUBLISHED.value)
+        self.assertEqual(attempt.evidence["adapter"], "browser_automation")
+        self.assertEqual(attempt.evidence["platform"], "youtube")
+        self.assertEqual(attempt.evidence["runner_kind"], "controlled_stub")
+        self.assertEqual(attempt.evidence["worker_id"], "worker-controlled-e2e")
+        self.assertIsNone(attempt.evidence["failure_category"])
+
+        publish_result = self.db.scalar(
+            select(PublishResult).where(PublishResult.task_id == task.id)
+        )
+        self.assertIsNotNone(publish_result)
+        self.assertEqual(
+            publish_result.verification_data["verification_level"],
+            "controlled_stub_completion",
+        )
+        self.assertEqual(
+            publish_result.verification_data["runner_kind"],
+            "controlled_stub",
+        )
+        self.assertIsNone(publish_result.external_post_id)
+        self.assertIsNone(publish_result.external_url)
+        self.assertEqual(
+            self.db.get(Schedule, schedule.id).status,
+            "COMPLETED",
+        )
+
+    def test_controlled_captcha_becomes_user_action_required_with_evidence(self):
+        _schedule, calls, result, task, attempt = self._run_controlled_worker(
+            "CAPTCHA checkpoint detected"
+        )
+
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(result["status"], PublishTaskStatus.USER_ACTION_REQUIRED.value)
+        self.assertEqual(task.status, PublishTaskStatus.USER_ACTION_REQUIRED.value)
+        self.assertEqual(attempt.error_code, "USER_ACTION_REQUIRED")
+        self.assertEqual(
+            attempt.evidence["failure_category"],
+            "USER_INTERVENTION",
+        )
+        self.assertEqual(attempt.evidence["runner_kind"], "controlled_stub")
+        self.assertEqual(
+            self.db.get(PlatformAccount, self.youtube.id).status,
+            PlatformAccountStatus.USER_ACTION_REQUIRED.value,
+        )
+
+    def test_controlled_expired_session_becomes_auth_required_with_evidence(self):
+        _schedule, _calls, result, task, attempt = self._run_controlled_worker(
+            "Login session expired"
+        )
+
+        self.assertEqual(result["status"], PublishTaskStatus.AUTH_REQUIRED.value)
+        self.assertEqual(task.status, PublishTaskStatus.AUTH_REQUIRED.value)
+        self.assertEqual(attempt.error_code, "AUTH_REQUIRED")
+        self.assertEqual(attempt.evidence["failure_category"], "AUTHENTICATION")
+        self.assertEqual(
+            self.db.get(PlatformAccount, self.youtube.id).status,
+            PlatformAccountStatus.AUTH_REQUIRED.value,
+        )
+
+    def test_controlled_network_timeout_schedules_retry_with_evidence(self):
+        _schedule, _calls, result, task, attempt = self._run_controlled_worker(
+            "Network timeout while loading target page"
+        )
+
+        self.assertEqual(result["status"], PublishTaskStatus.RETRYING.value)
+        self.assertEqual(task.status, PublishTaskStatus.RETRYING.value)
+        self.assertEqual(attempt.error_code, "BROWSER_TEMPORARY")
+        self.assertEqual(attempt.evidence["failure_category"], "TRANSIENT")
+        self.assertIsNotNone(task.next_attempt_at)
+
+    def test_controlled_selector_contract_failure_is_terminal_and_classified(self):
+        _schedule, _calls, result, task, attempt = self._run_controlled_worker(
+            "Selector contract invalid: element not found"
+        )
+
+        self.assertEqual(result["status"], PublishTaskStatus.FAILED.value)
+        self.assertEqual(task.status, PublishTaskStatus.FAILED.value)
+        self.assertEqual(attempt.error_code, "BROWSER_SELECTOR_ERROR")
+        self.assertEqual(
+            attempt.evidence["failure_category"],
+            "SELECTOR_OR_UI_CONTRACT",
+        )
+
+
 class PublishingGatewayTests(unittest.TestCase):
     def _job(self, platform="youtube", mode=PublishingMode.BROWSER_AUTOMATION.value):
         return PublishJob(
@@ -472,8 +598,9 @@ class PublishingGatewayTests(unittest.TestCase):
         self.assertTrue(kwargs["click_publish"])
         self.assertEqual(
             outcome.verification_data["verification_level"],
-            "engine_completion",
+            "injected_runner_completion",
         )
+        self.assertEqual(outcome.verification_data["runner_kind"], "injected")
 
     def test_browser_error_classifier_separates_intervention_auth_and_retry(self):
         captcha = classify_browser_error(RuntimeError("CAPTCHA checkpoint detected"))
@@ -485,6 +612,11 @@ class PublishingGatewayTests(unittest.TestCase):
         self.assertEqual(auth.kind, PublishOutcomeKind.AUTH_REQUIRED)
         self.assertEqual(retry.kind, PublishOutcomeKind.RETRY)
         self.assertEqual(failed.kind, PublishOutcomeKind.FAILED)
+        self.assertEqual(failed.error_code, "BROWSER_SELECTOR_ERROR")
+        self.assertEqual(
+            failed.evidence["failure_category"],
+            "SELECTOR_OR_UI_CONTRACT",
+        )
 
 
 if __name__ == "__main__":
