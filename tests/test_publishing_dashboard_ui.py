@@ -24,19 +24,48 @@ class PublishingDashboardUiContractTests(unittest.TestCase):
         self.assertIn('id="publishing-attention-list"', self.index)
         self.assertIn('id="persistent-attention-count"', self.index)
         self.assertIn('id="persistent-runtime-state"', self.index)
+        self.assertIn('id="publishing-schedule-calendar"', self.index)
+        self.assertIn('id="monitoring-terminal-published-ratio"', self.index)
+        self.assertIn('id="monitoring-intervention-count"', self.index)
+        self.assertIn('id="monitoring-retrying-count"', self.index)
+        self.assertIn('id="monitoring-attempt-error-count"', self.index)
 
     def test_panel_explains_local_probe_does_not_verify_live_session(self):
         self.assertIn("không mở Chrome", self.index)
         self.assertIn("không gọi nền tảng", self.index)
         self.assertIn("không xác nhận phiên đăng nhập live", self.index)
+        self.assertIn("không tự dispatch hoặc chạy worker", self.index)
 
-    def test_dashboard_reads_persistent_health_schedule_task_and_runtime_apis(self):
+    def test_dashboard_reads_owner_scoped_monitoring_and_filtered_persistent_apis(self):
         self.assertIn("/api/platform-accounts/health", self.script)
         self.assertIn("/api/platform-accounts/${account.id}/probe", self.script)
-        self.assertIn("/api/publish-schedules?limit=12", self.script)
-        self.assertIn("/api/publish-tasks?limit=12", self.script)
+        self.assertIn("/api/publishing-monitoring", self.script)
+        self.assertIn("new URLSearchParams({ limit: '100' })", self.script)
+        self.assertIn("taskParams.set('platform'", self.script)
+        self.assertIn("taskParams.set('status'", self.script)
+        self.assertIn("taskParams.set('failure_category'", self.script)
+        self.assertIn("scheduleParams.set('platform'", self.script)
+        self.assertIn("scheduleParams.set('status'", self.script)
+        self.assertIn("scheduleParams.set('scheduled_from'", self.script)
+        self.assertIn("scheduleParams.set('scheduled_to'", self.script)
         self.assertIn("/api/publish-tasks/${task.id}/resume", self.script)
         self.assertIn("/api/publishing-runtime", self.script)
+
+    def test_monitoring_filter_controls_are_present_and_drive_reload(self):
+        for control_id in (
+            "monitor-platform-filter",
+            "monitor-task-status-filter",
+            "monitor-error-category-filter",
+            "monitor-schedule-status-filter",
+            "monitor-calendar-month",
+            "btn-clear-monitoring-filters",
+        ):
+            self.assertIn('id="' + control_id + '"', self.index)
+        self.assertIn("currentMonitoringFilters", self.script)
+        self.assertIn("buildPersistentMonitoringUrls", self.script)
+        self.assertIn("control.addEventListener('change'", self.script)
+        self.assertIn("clearMonitoringFiltersButton?.addEventListener('click'", self.script)
+        self.assertIn("renderMonitoringFilterSummary", self.script)
 
     def test_persistent_panel_is_permission_gated(self):
         self.assertIn("hasPermission(user, 'publish.read')", self.script)
@@ -52,17 +81,25 @@ class PublishingDashboardUiContractTests(unittest.TestCase):
         self.assertIn("không tự chạy worker hay đăng bài", self.index)
         self.assertIn("dashboard không tự chạy worker hay đăng bài", self.script)
 
-    def test_recovery_actions_are_blocked_when_runtime_execution_is_on(self):
-        self.assertIn("currentPublishingRuntime?.execution_enabled", self.script)
+    def test_recovery_actions_are_blocked_when_runtime_execution_is_on_or_unverified(self):
+        self.assertIn("currentPublishingRuntime?.execution_enabled !== false", self.script)
         self.assertIn("Recovery đang bị khóa an toàn", self.script)
         self.assertIn("tránh task chạy ngay sau thao tác", self.script)
+
+    def test_monitoring_request_sequence_ignores_stale_concurrent_responses(self):
+        self.assertIn("persistentPublishingLoadSequence", self.script)
+        self.assertIn("const loadSequence = ++persistentPublishingLoadSequence", self.script)
+        self.assertIn("loadSequence !== persistentPublishingLoadSequence", self.script)
 
     def test_new_persistent_ui_renders_api_values_with_dom_text_content(self):
         self.assertIn("platformHealthList.replaceChildren()", self.script)
         self.assertIn("scheduleStatusList.replaceChildren()", self.script)
         self.assertIn("publishTaskStatusList.replaceChildren()", self.script)
         self.assertIn("publishingAttentionList.replaceChildren()", self.script)
+        self.assertIn("publishingScheduleCalendar.replaceChildren()", self.script)
         self.assertIn("name.textContent = account.display_name", self.script)
+        self.assertIn("description.textContent = formatEvidenceValue(value)", self.script)
+        self.assertIn("detail.textContent =", self.script)
         self.assertIn("meta.textContent =", self.script)
 
     def test_attention_queue_renders_persistent_intervention_evidence_and_safe_actions(self):
@@ -78,14 +115,36 @@ class PublishingDashboardUiContractTests(unittest.TestCase):
         self.assertIn("dashboard không ép chạy sớm", self.script)
         self.assertIn("không auto-resume", self.script)
 
+    def test_attempt_evidence_history_and_result_drill_down_are_rendered(self):
+        self.assertIn("createAttemptHistoryDetails", self.script)
+        self.assertIn("Attempt / evidence history", self.script)
+        self.assertIn("persistent-evidence-grid", self.script)
+        self.assertIn("PublishResult", self.script)
+        self.assertIn("formatEvidenceValue", self.script)
+        self.assertIn("createAttemptHistoryDetails(task)", self.script)
+
+    def test_calendar_groups_persistent_schedules_without_dispatch_action(self):
+        self.assertIn("renderScheduleCalendar", self.script)
+        self.assertIn("persistent-calendar-day", self.script)
+        self.assertIn("persistent-calendar-entry", self.script)
+        self.assertNotIn("dispatch-due", self.index)
+
     def test_persistent_panel_has_responsive_layout_contract(self):
-        self.assertIn(".publishing-health-panel[hidden]", self.style)
-        self.assertIn(".persistent-summary-grid", self.style)
-        self.assertIn(".platform-health-grid", self.style)
-        self.assertIn(".persistent-attention-list", self.style)
-        self.assertIn(".publishing-attention-item", self.style)
-        self.assertIn(".persistent-summary-card.is-alert", self.style)
-        self.assertIn(".persistent-two-column", self.style)
+        for selector in (
+            ".publishing-health-panel[hidden]",
+            ".persistent-summary-grid",
+            ".platform-health-grid",
+            ".persistent-attention-list",
+            ".publishing-attention-item",
+            ".persistent-summary-card.is-alert",
+            ".persistent-two-column",
+            ".persistent-monitoring-metrics",
+            ".persistent-monitoring-filters",
+            ".persistent-calendar-grid",
+            ".persistent-attempt-details",
+            ".persistent-evidence-grid",
+        ):
+            self.assertIn(selector, self.style)
 
 
 if __name__ == "__main__":

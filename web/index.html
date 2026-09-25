@@ -204,6 +204,75 @@ Kịch bản video:
 
             <p id="publishing-health-message" class="persistent-status-message">Đang tải trạng thái persistent...</p>
 
+            <div class="persistent-section persistent-monitoring-section">
+                <div class="persistent-section-title">
+                    <div>
+                        <h3>Monitoring drill-down</h3>
+                        <p>Metrics được tính từ dữ liệu persistent owner-scoped; bộ lọc chạy ở API/DB boundary.</p>
+                    </div>
+                </div>
+                <div class="persistent-monitoring-metrics">
+                    <div class="persistent-monitoring-metric">
+                        <span>Terminal PUBLISHED ratio</span>
+                        <strong id="monitoring-terminal-published-ratio">—</strong>
+                    </div>
+                    <div class="persistent-monitoring-metric">
+                        <span>Intervention tasks</span>
+                        <strong id="monitoring-intervention-count">0</strong>
+                    </div>
+                    <div class="persistent-monitoring-metric">
+                        <span>Retrying tasks</span>
+                        <strong id="monitoring-retrying-count">0</strong>
+                    </div>
+                    <div class="persistent-monitoring-metric">
+                        <span>Attempts có lỗi</span>
+                        <strong id="monitoring-attempt-error-count">0</strong>
+                    </div>
+                </div>
+                <div class="persistent-monitoring-filters">
+                    <label>
+                        <span>Platform</span>
+                        <select id="monitor-platform-filter">
+                            <option value="">Tất cả</option>
+                        </select>
+                    </label>
+                    <label>
+                        <span>Task status</span>
+                        <select id="monitor-task-status-filter">
+                            <option value="">Tất cả</option>
+                        </select>
+                    </label>
+                    <label>
+                        <span>Error category</span>
+                        <select id="monitor-error-category-filter">
+                            <option value="">Tất cả</option>
+                        </select>
+                    </label>
+                    <label>
+                        <span>Schedule status</span>
+                        <select id="monitor-schedule-status-filter">
+                            <option value="">Tất cả</option>
+                        </select>
+                    </label>
+                    <label>
+                        <span>Tháng lịch</span>
+                        <input id="monitor-calendar-month" type="month">
+                    </label>
+                    <button id="btn-clear-monitoring-filters" class="btn secondary" type="button">Xóa lọc</button>
+                </div>
+                <p id="monitoring-filter-summary" class="persistent-filter-summary">Đang hiển thị dữ liệu persistent trong phạm vi hiện tại.</p>
+            </div>
+
+            <div class="persistent-section persistent-calendar-section">
+                <div class="persistent-section-title">
+                    <div>
+                        <h3>Schedule calendar</h3>
+                        <p>Nhóm Schedule theo ngày từ dữ liệu DB; không tự dispatch hoặc chạy worker.</p>
+                    </div>
+                </div>
+                <div id="publishing-schedule-calendar" class="persistent-calendar-grid"></div>
+            </div>
+
             <div class="persistent-section persistent-attention-section">
                 <div class="persistent-section-title">
                     <div>

@@ -76,9 +76,23 @@ document.addEventListener('DOMContentLoaded', () => {
     const platformHealthList = document.getElementById('platform-health-list');
     const scheduleStatusList = document.getElementById('schedule-status-list');
     const publishTaskStatusList = document.getElementById('publish-task-status-list');
+    const publishingScheduleCalendar = document.getElementById('publishing-schedule-calendar');
+    const monitoringTerminalPublishedRatio = document.getElementById('monitoring-terminal-published-ratio');
+    const monitoringInterventionCount = document.getElementById('monitoring-intervention-count');
+    const monitoringRetryingCount = document.getElementById('monitoring-retrying-count');
+    const monitoringAttemptErrorCount = document.getElementById('monitoring-attempt-error-count');
+    const monitorPlatformFilter = document.getElementById('monitor-platform-filter');
+    const monitorTaskStatusFilter = document.getElementById('monitor-task-status-filter');
+    const monitorErrorCategoryFilter = document.getElementById('monitor-error-category-filter');
+    const monitorScheduleStatusFilter = document.getElementById('monitor-schedule-status-filter');
+    const monitorCalendarMonth = document.getElementById('monitor-calendar-month');
+    const clearMonitoringFiltersButton = document.getElementById('btn-clear-monitoring-filters');
+    const monitoringFilterSummary = document.getElementById('monitoring-filter-summary');
     let currentPublishingUser = null;
     let currentPublishingRuntime = null;
+    let currentPublishingMonitoring = null;
     let persistentPublishingTimer = null;
+    let persistentPublishingLoadSequence = 0;
 
     function portalForRole(role) {
         switch (String(role || '').toUpperCase()) {
@@ -97,7 +111,10 @@ document.addEventListener('DOMContentLoaded', () => {
     function setPersistentPanelVisible(visible) {
         if (!publishingHealthPanel) return;
         publishingHealthPanel.hidden = !visible;
-        if (!visible) currentPublishingRuntime = null;
+        if (!visible) {
+            currentPublishingRuntime = null;
+            currentPublishingMonitoring = null;
+        }
         if (!visible && persistentPublishingTimer) {
             clearInterval(persistentPublishingTimer);
             persistentPublishingTimer = null;
@@ -129,6 +146,272 @@ document.addEventListener('DOMContentLoaded', () => {
         const date = new Date(value);
         if (Number.isNaN(date.getTime())) return String(value);
         return date.toLocaleString('vi-VN');
+    }
+
+    function currentMonitoringFilters() {
+        return {
+            platform: monitorPlatformFilter?.value || '',
+            taskStatus: monitorTaskStatusFilter?.value || '',
+            failureCategory: monitorErrorCategoryFilter?.value || '',
+            scheduleStatus: monitorScheduleStatusFilter?.value || '',
+            calendarMonth: monitorCalendarMonth?.value || '',
+        };
+    }
+
+    function monitoringMonthRange(monthValue) {
+        if (!monthValue || !/^\d{4}-\d{2}$/.test(monthValue)) {
+            return { from: null, to: null };
+        }
+        const [yearValue, monthNumber] = monthValue.split('-').map(Number);
+        const from = new Date(yearValue, monthNumber - 1, 1, 0, 0, 0, 0);
+        const to = new Date(yearValue, monthNumber, 1, 0, 0, 0, 0);
+        return {
+            from: from.toISOString(),
+            to: to.toISOString(),
+        };
+    }
+
+    function buildPersistentMonitoringUrls() {
+        const filters = currentMonitoringFilters();
+        const taskParams = new URLSearchParams({ limit: '100' });
+        const scheduleParams = new URLSearchParams({ limit: '100' });
+        if (filters.platform) {
+            taskParams.set('platform', filters.platform);
+            scheduleParams.set('platform', filters.platform);
+        }
+        if (filters.taskStatus) taskParams.set('status', filters.taskStatus);
+        if (filters.failureCategory) taskParams.set('failure_category', filters.failureCategory);
+        if (filters.scheduleStatus) scheduleParams.set('status', filters.scheduleStatus);
+        const monthRange = monitoringMonthRange(filters.calendarMonth);
+        if (monthRange.from) scheduleParams.set('scheduled_from', monthRange.from);
+        if (monthRange.to) scheduleParams.set('scheduled_to', monthRange.to);
+        return {
+            taskUrl: '/api/publish-tasks?' + taskParams.toString(),
+            scheduleUrl: '/api/publish-schedules?' + scheduleParams.toString(),
+        };
+    }
+
+    function syncMonitoringSelect(select, values) {
+        if (!select) return;
+        const previous = select.value;
+        const normalizedValues = Array.from(
+            new Set((values || []).filter(Boolean).map(value => String(value)))
+        ).sort((a, b) => a.localeCompare(b));
+        select.replaceChildren();
+        const all = document.createElement('option');
+        all.value = '';
+        all.textContent = 'Tất cả';
+        select.appendChild(all);
+        normalizedValues.forEach(value => {
+            const option = document.createElement('option');
+            option.value = value;
+            option.textContent = value;
+            select.appendChild(option);
+        });
+        if (previous && normalizedValues.includes(previous)) {
+            select.value = previous;
+        }
+    }
+
+    function renderPublishingMonitoringMetrics(snapshot) {
+        currentPublishingMonitoring = snapshot || null;
+        const tasks = snapshot?.tasks || {};
+        const attempts = snapshot?.attempts || {};
+        const ratio = tasks.terminal_published_ratio;
+        if (monitoringTerminalPublishedRatio) {
+            monitoringTerminalPublishedRatio.textContent = ratio === null || ratio === undefined
+                ? '—'
+                : (Number(ratio) * 100).toFixed(1) + '% (' + (tasks.published_count || 0) + '/' + (tasks.terminal_count || 0) + ')';
+        }
+        if (monitoringInterventionCount) {
+            monitoringInterventionCount.textContent = String(tasks.intervention_count || 0);
+        }
+        if (monitoringRetryingCount) {
+            monitoringRetryingCount.textContent = String(tasks.retrying_count || 0);
+        }
+        if (monitoringAttemptErrorCount) {
+            monitoringAttemptErrorCount.textContent = String(attempts.with_errors || 0) + '/' + String(attempts.total || 0);
+        }
+        const available = snapshot?.available_filters || {};
+        syncMonitoringSelect(monitorPlatformFilter, available.platforms);
+        syncMonitoringSelect(monitorTaskStatusFilter, available.task_statuses);
+        syncMonitoringSelect(monitorErrorCategoryFilter, available.failure_categories);
+        syncMonitoringSelect(monitorScheduleStatusFilter, available.schedule_statuses);
+    }
+
+    function renderMonitoringFilterSummary(schedules, tasks) {
+        if (!monitoringFilterSummary) return;
+        const filters = currentMonitoringFilters();
+        const active = [
+            filters.platform ? 'platform=' + filters.platform : null,
+            filters.taskStatus ? 'task=' + filters.taskStatus : null,
+            filters.failureCategory ? 'category=' + filters.failureCategory : null,
+            filters.scheduleStatus ? 'schedule=' + filters.scheduleStatus : null,
+            filters.calendarMonth ? 'month=' + filters.calendarMonth : null,
+        ].filter(Boolean);
+        monitoringFilterSummary.textContent = active.length
+            ? 'Bộ lọc API: ' + active.join(' · ') + ' · ' + tasks.length + ' task · ' + schedules.length + ' schedule đang hiển thị.'
+            : tasks.length + ' task · ' + schedules.length + ' schedule gần nhất đang hiển thị; metrics phía trên là tổng owner-scoped.';
+    }
+
+    function formatEvidenceValue(value) {
+        if (value === null || value === undefined) return '—';
+        if (typeof value === 'string') return value;
+        if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+        try {
+            const serialized = JSON.stringify(value);
+            return serialized.length > 420
+                ? serialized.slice(0, 417) + '...'
+                : serialized;
+        } catch {
+            return String(value);
+        }
+    }
+
+    function createAttemptHistoryDetails(task) {
+        const attempts = Array.isArray(task?.attempts) ? task.attempts : [];
+        const details = document.createElement('details');
+        details.className = 'persistent-attempt-details';
+        const summary = document.createElement('summary');
+        summary.textContent = 'Attempt / evidence history (' + attempts.length + ')';
+        details.appendChild(summary);
+
+        const body = document.createElement('div');
+        body.className = 'persistent-attempt-history';
+        if (!attempts.length) {
+            body.appendChild(createPersistentEmpty('Task chưa có PublishAttempt.'));
+        }
+        attempts.forEach(attempt => {
+            const card = document.createElement('article');
+            card.className = 'persistent-attempt-card';
+            const header = document.createElement('div');
+            header.className = 'persistent-attempt-header';
+            const title = document.createElement('strong');
+            title.textContent = 'Attempt #' + (attempt.attempt_number || '?');
+            header.append(title, createStateChip(attempt.status));
+
+            const meta = document.createElement('div');
+            meta.className = 'persistent-attempt-meta';
+            [
+                'Mode: ' + (attempt.publishing_mode || '—'),
+                'Start: ' + formatPersistentDate(attempt.started_at),
+                'Finish: ' + formatPersistentDate(attempt.finished_at),
+                attempt.error_code ? 'Error code: ' + attempt.error_code : null,
+                attempt.error_message ? 'Error: ' + attempt.error_message : null,
+            ].filter(Boolean).forEach(value => {
+                const row = document.createElement('span');
+                row.textContent = value;
+                meta.appendChild(row);
+            });
+
+            const evidenceEntries = Object.entries(attempt.evidence || {})
+                .sort(([left], [right]) => left.localeCompare(right));
+            if (evidenceEntries.length) {
+                const evidence = document.createElement('dl');
+                evidence.className = 'persistent-evidence-grid';
+                evidenceEntries.forEach(([key, value]) => {
+                    const term = document.createElement('dt');
+                    const description = document.createElement('dd');
+                    term.textContent = key;
+                    description.textContent = formatEvidenceValue(value);
+                    evidence.append(term, description);
+                });
+                card.append(header, meta, evidence);
+            } else {
+                card.append(header, meta);
+            }
+            body.appendChild(card);
+        });
+
+        if (task?.result) {
+            const resultCard = document.createElement('article');
+            resultCard.className = 'persistent-attempt-card persistent-result-card';
+            const title = document.createElement('strong');
+            title.textContent = 'PublishResult';
+            const meta = document.createElement('div');
+            meta.className = 'persistent-attempt-meta';
+            [
+                'Status: ' + (task.result.status || '—'),
+                'Published: ' + formatPersistentDate(task.result.published_at),
+                'Verified: ' + formatPersistentDate(task.result.verified_at),
+                task.result.external_post_id ? 'External ID: ' + task.result.external_post_id : null,
+            ].filter(Boolean).forEach(value => {
+                const row = document.createElement('span');
+                row.textContent = value;
+                meta.appendChild(row);
+            });
+            resultCard.append(title, meta);
+            body.appendChild(resultCard);
+        }
+
+        details.appendChild(body);
+        return details;
+    }
+
+    function renderScheduleCalendar(schedules) {
+        if (!publishingScheduleCalendar) return;
+        publishingScheduleCalendar.replaceChildren();
+        if (!schedules.length) {
+            publishingScheduleCalendar.appendChild(
+                createPersistentEmpty('Không có Schedule trong phạm vi calendar hiện tại.')
+            );
+            return;
+        }
+        const grouped = new Map();
+        [...schedules]
+            .sort((left, right) => new Date(left.scheduled_for) - new Date(right.scheduled_for))
+            .forEach(schedule => {
+                const date = new Date(schedule.scheduled_for);
+                const key = Number.isNaN(date.getTime())
+                    ? 'unknown'
+                    : date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
+                if (!grouped.has(key)) grouped.set(key, []);
+                grouped.get(key).push(schedule);
+            });
+
+        grouped.forEach((daySchedules, key) => {
+            const day = document.createElement('article');
+            day.className = 'persistent-calendar-day';
+            const header = document.createElement('div');
+            header.className = 'persistent-calendar-day-header';
+            const dateLabel = document.createElement('strong');
+            const firstDate = new Date(daySchedules[0].scheduled_for);
+            dateLabel.textContent = key === 'unknown'
+                ? 'Không xác định ngày'
+                : firstDate.toLocaleDateString('vi-VN', {
+                    weekday: 'short',
+                    day: '2-digit',
+                    month: '2-digit',
+                    year: 'numeric',
+                });
+            const count = document.createElement('span');
+            count.textContent = daySchedules.length + ' schedule';
+            header.append(dateLabel, count);
+            day.appendChild(header);
+
+            daySchedules.forEach(schedule => {
+                const entry = document.createElement('div');
+                entry.className = 'persistent-calendar-entry';
+                const time = document.createElement('strong');
+                const scheduleDate = new Date(schedule.scheduled_for);
+                time.textContent = Number.isNaN(scheduleDate.getTime())
+                    ? '—'
+                    : scheduleDate.toLocaleTimeString('vi-VN', {
+                        hour: '2-digit',
+                        minute: '2-digit',
+                    });
+                const detail = document.createElement('span');
+                const platforms = (schedule.targets || [])
+                    .map(target => target.platform)
+                    .filter(Boolean);
+                detail.textContent = platforms.length
+                    ? platforms.join(' · ')
+                    : 'Schedule ' + String(schedule.id || '').slice(0, 8);
+                entry.append(time, detail, createStateChip(schedule.status));
+                day.appendChild(entry);
+            });
+            publishingScheduleCalendar.appendChild(day);
+        });
     }
 
     async function fetchPersistentJson(url, options = {}) {
@@ -517,7 +800,11 @@ document.addEventListener('DOMContentLoaded', () => {
             ].filter(Boolean);
             meta.textContent = details.join(' · ');
             primary.append(title, meta);
-            item.append(primary, createStateChip(task.status));
+            item.append(
+                primary,
+                createStateChip(task.status),
+                createAttemptHistoryDetails(task)
+            );
             publishTaskStatusList.appendChild(item);
         });
     }
@@ -530,6 +817,7 @@ document.addEventListener('DOMContentLoaded', () => {
         currentPublishingUser = user;
         setPersistentPanelVisible(true);
         currentPublishingRuntime = null;
+        const loadSequence = ++persistentPublishingLoadSequence;
         const { silent = false } = options;
         if (!silent && publishingHealthMessage) {
             publishingHealthMessage.classList.remove('is-error');
@@ -537,20 +825,31 @@ document.addEventListener('DOMContentLoaded', () => {
         }
         if (refreshPublishingHealthButton) refreshPublishingHealthButton.disabled = true;
         try {
-            const [healthData, scheduleData, taskData, runtimeData] = await Promise.all([
+            const urls = buildPersistentMonitoringUrls();
+            const [healthData, scheduleData, taskData, runtimeData, monitoringData] = await Promise.all([
                 fetchPersistentJson('/api/platform-accounts/health'),
-                fetchPersistentJson('/api/publish-schedules?limit=12'),
-                fetchPersistentJson('/api/publish-tasks?limit=12'),
+                fetchPersistentJson(urls.scheduleUrl),
+                fetchPersistentJson(urls.taskUrl),
                 fetchPersistentJson('/api/publishing-runtime'),
+                fetchPersistentJson('/api/publishing-monitoring'),
             ]);
+            if (loadSequence !== persistentPublishingLoadSequence) return;
             const accounts = healthData.items || [];
             const schedules = scheduleData.items || [];
             const tasks = taskData.items || [];
             currentPublishingRuntime = runtimeData;
-            if (persistentAccountCount) persistentAccountCount.textContent = String(accounts.length);
-            if (persistentScheduleCount) persistentScheduleCount.textContent = String(schedules.length);
-            if (persistentTaskCount) persistentTaskCount.textContent = String(tasks.length);
-            const attentionCount = renderPublishingAttention(accounts, schedules, tasks, user);
+            renderPublishingMonitoringMetrics(monitoringData);
+            if (persistentAccountCount) {
+                persistentAccountCount.textContent = String(monitoringData.accounts?.total || 0);
+            }
+            if (persistentScheduleCount) {
+                persistentScheduleCount.textContent = String(monitoringData.schedules?.total || 0);
+            }
+            if (persistentTaskCount) {
+                persistentTaskCount.textContent = String(monitoringData.tasks?.total || 0);
+            }
+            renderPublishingAttention(accounts, schedules, tasks, user);
+            const attentionCount = Number(monitoringData.attention_total || 0);
             if (persistentAttentionCount) persistentAttentionCount.textContent = String(attentionCount);
             if (persistentAttentionCard) {
                 persistentAttentionCard.classList.toggle('is-alert', attentionCount > 0);
@@ -563,19 +862,25 @@ document.addEventListener('DOMContentLoaded', () => {
             renderPlatformHealth(accounts, user);
             renderSchedules(schedules);
             renderPublishTasks(tasks);
+            renderScheduleCalendar(schedules);
+            renderMonitoringFilterSummary(schedules, tasks);
             if (publishingHealthMessage) {
                 publishingHealthMessage.classList.remove('is-error');
                 publishingHealthMessage.textContent = `Cập nhật ${new Date().toLocaleTimeString('vi-VN')} · dữ liệu owner-scoped theo tài khoản đăng nhập.`;
             }
         } catch (error) {
+            if (loadSequence !== persistentPublishingLoadSequence) return;
             console.warn('Không tải được persistent publishing status:', error);
             currentPublishingRuntime = null;
+            currentPublishingMonitoring = null;
             if (publishingHealthMessage) {
                 publishingHealthMessage.classList.add('is-error');
                 publishingHealthMessage.textContent = `Không đọc được trạng thái persistent: ${error.message || error}`;
             }
         } finally {
-            if (refreshPublishingHealthButton) refreshPublishingHealthButton.disabled = false;
+            if (loadSequence === persistentPublishingLoadSequence && refreshPublishingHealthButton) {
+                refreshPublishingHealthButton.disabled = false;
+            }
         }
     }
 
@@ -590,6 +895,35 @@ document.addEventListener('DOMContentLoaded', () => {
 
     refreshPublishingHealthButton?.addEventListener('click', () => {
         if (currentPublishingUser) loadPersistentPublishingStatus(currentPublishingUser);
+    });
+
+    [
+        monitorPlatformFilter,
+        monitorTaskStatusFilter,
+        monitorErrorCategoryFilter,
+        monitorScheduleStatusFilter,
+        monitorCalendarMonth,
+    ].filter(Boolean).forEach(control => {
+        control.addEventListener('change', () => {
+            if (currentPublishingUser) {
+                loadPersistentPublishingStatus(currentPublishingUser, { silent: true });
+            }
+        });
+    });
+
+    clearMonitoringFiltersButton?.addEventListener('click', () => {
+        [
+            monitorPlatformFilter,
+            monitorTaskStatusFilter,
+            monitorErrorCategoryFilter,
+            monitorScheduleStatusFilter,
+            monitorCalendarMonth,
+        ].filter(Boolean).forEach(control => {
+            control.value = '';
+        });
+        if (currentPublishingUser) {
+            loadPersistentPublishingStatus(currentPublishingUser, { silent: true });
+        }
     });
 
     async function loadAccountSession() {

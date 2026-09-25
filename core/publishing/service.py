@@ -84,6 +84,8 @@ def get_publish_task(db: Session, task_id: uuid.UUID) -> Optional[PublishTask]:
 def list_publish_tasks(
     db: Session,
     status: Optional[str] = None,
+    platform: Optional[str] = None,
+    failure_category: Optional[str] = None,
     limit: int = 50,
     offset: int = 0,
     user_id: Optional[uuid.UUID] = None,
@@ -94,6 +96,19 @@ def list_publish_tasks(
     if user_id is not None:
         stmt = stmt.where(
             PublishTask.platform_account.has(PlatformAccount.user_id == user_id)
+        )
+    if platform:
+        stmt = stmt.where(
+            PublishTask.platform_account.has(
+                PlatformAccount.platform == platform.strip().lower()
+            )
+        )
+    if failure_category:
+        category = failure_category.strip().upper()
+        stmt = stmt.where(
+            PublishTask.attempts.any(
+                PublishAttempt.evidence["failure_category"].as_string() == category
+            )
         )
     stmt = stmt.order_by(PublishTask.created_at.desc()).limit(limit).offset(offset)
     return list(db.scalars(stmt).all())

@@ -132,6 +132,11 @@ def task_payload(task):
 @router.get("")
 def tasks(
     status_filter: Optional[str] = Query(default=None, alias="status"),
+    platform_filter: Optional[str] = Query(default=None, alias="platform"),
+    failure_category_filter: Optional[str] = Query(
+        default=None,
+        alias="failure_category",
+    ),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     principal: Optional[AuthPrincipal] = Depends(require_permissions_if_enforced(PUBLISH_READ)),
@@ -140,6 +145,8 @@ def tasks(
     items = list_publish_tasks(
         db,
         status=status_filter,
+        platform=platform_filter,
+        failure_category=failure_category_filter,
         limit=limit,
         offset=offset,
         user_id=_owner_id(principal),

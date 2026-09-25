@@ -441,6 +441,148 @@ body.settings-open {
     color: var(--danger);
 }
 
+.persistent-monitoring-section {
+    margin-bottom: 12px;
+}
+
+.persistent-monitoring-metrics {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 9px;
+    margin-bottom: 12px;
+}
+
+.persistent-monitoring-metric {
+    min-height: 68px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 5px;
+    padding: 11px 12px;
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--input-bg) 88%, transparent);
+}
+
+.persistent-monitoring-metric span,
+.persistent-monitoring-filters label > span,
+.persistent-filter-summary {
+    color: var(--text-muted);
+    font-size: 0.68rem;
+}
+
+.persistent-monitoring-metric strong {
+    color: var(--text-main);
+    font-size: 0.96rem;
+}
+
+.persistent-monitoring-filters {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(120px, 1fr)) auto;
+    gap: 9px;
+    align-items: end;
+}
+
+.persistent-monitoring-filters label {
+    display: grid;
+    gap: 5px;
+    min-width: 0;
+}
+
+.persistent-monitoring-filters select,
+.persistent-monitoring-filters input {
+    width: 100%;
+    min-width: 0;
+    min-height: 36px;
+    padding: 7px 9px;
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-sm);
+    outline: none;
+    background: var(--input-bg);
+    color: var(--text-main);
+    font: inherit;
+    font-size: 0.72rem;
+}
+
+.persistent-monitoring-filters select:focus,
+.persistent-monitoring-filters input:focus {
+    border-color: color-mix(in srgb, var(--primary) 70%, var(--glass-border));
+}
+
+.persistent-monitoring-filters .btn {
+    min-height: 36px;
+    padding: 7px 11px;
+    font-size: 0.72rem;
+    white-space: nowrap;
+}
+
+.persistent-filter-summary {
+    margin: 10px 0 0;
+    line-height: 1.45;
+}
+
+.persistent-calendar-section {
+    margin-bottom: 12px;
+}
+
+.persistent-calendar-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(245px, 1fr));
+    gap: 10px;
+}
+
+.persistent-calendar-day {
+    min-width: 0;
+    padding: 11px;
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-md);
+    background: color-mix(in srgb, var(--input-bg) 86%, transparent);
+}
+
+.persistent-calendar-day-header,
+.persistent-calendar-entry,
+.persistent-attempt-header {
+    display: flex;
+    align-items: center;
+}
+
+.persistent-calendar-day-header {
+    justify-content: space-between;
+    gap: 8px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--glass-border);
+}
+
+.persistent-calendar-day-header strong {
+    color: var(--text-main);
+    font-size: 0.78rem;
+}
+
+.persistent-calendar-day-header span {
+    color: var(--text-muted);
+    font-size: 0.66rem;
+}
+
+.persistent-calendar-entry {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 8px;
+    padding-top: 8px;
+}
+
+.persistent-calendar-entry > strong {
+    color: var(--text-main);
+    font-size: 0.72rem;
+}
+
+.persistent-calendar-entry > span:not(.persistent-state-chip) {
+    overflow: hidden;
+    color: var(--text-muted);
+    font-size: 0.68rem;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .persistent-section {
     padding: 14px;
     border-radius: var(--radius-lg);
@@ -592,6 +734,87 @@ body.settings-open {
     border-radius: var(--radius-md);
 }
 
+.persistent-attempt-details {
+    grid-column: 1 / -1;
+    min-width: 0;
+    margin-top: 1px;
+    border-top: 1px solid var(--glass-border);
+}
+
+.persistent-attempt-details > summary {
+    padding-top: 8px;
+    color: var(--text-muted);
+    font-size: 0.68rem;
+    cursor: pointer;
+    user-select: none;
+}
+
+.persistent-attempt-details[open] > summary {
+    color: var(--text-main);
+}
+
+.persistent-attempt-history {
+    display: grid;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.persistent-attempt-card {
+    min-width: 0;
+    padding: 9px;
+    border: 1px solid var(--glass-border);
+    border-radius: var(--radius-sm);
+    background: color-mix(in srgb, var(--input-bg) 88%, transparent);
+}
+
+.persistent-attempt-header {
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 7px;
+}
+
+.persistent-attempt-header strong,
+.persistent-result-card > strong {
+    color: var(--text-main);
+    font-size: 0.72rem;
+}
+
+.persistent-attempt-meta {
+    display: grid;
+    gap: 3px;
+    color: var(--text-muted);
+    font-size: 0.66rem;
+    line-height: 1.4;
+}
+
+.persistent-evidence-grid {
+    display: grid;
+    grid-template-columns: minmax(100px, 0.35fr) minmax(0, 1fr);
+    gap: 4px 9px;
+    margin: 8px 0 0;
+    padding-top: 8px;
+    border-top: 1px solid var(--glass-border);
+    font-size: 0.64rem;
+    line-height: 1.4;
+}
+
+.persistent-evidence-grid dt {
+    overflow-wrap: anywhere;
+    color: var(--text-muted);
+    font-weight: 700;
+}
+
+.persistent-evidence-grid dd {
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+    color: var(--text-main);
+}
+
+.persistent-result-card {
+    border-style: dashed;
+}
+
 .persistent-list-primary {
     min-width: 0;
 }
@@ -617,6 +840,10 @@ body.settings-open {
     .persistent-two-column {
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+
+    .persistent-monitoring-filters {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
 }
 
 @media (max-width: 620px) {
@@ -627,6 +854,16 @@ body.settings-open {
 
     .persistent-summary-grid,
     .persistent-two-column {
+        grid-template-columns: 1fr;
+    }
+
+    .persistent-monitoring-filters,
+    .persistent-monitoring-metrics,
+    .persistent-calendar-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .persistent-evidence-grid {
         grid-template-columns: 1fr;
     }
 }

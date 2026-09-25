@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -10,6 +11,7 @@ from core.auth.service import AuthPrincipal
 from core.db.models import ContentItem
 from core.db.session import get_db
 from core.publishing.runtime import get_default_runtime
+from core.publishing.monitoring import build_publishing_monitoring_snapshot
 from core.publishing.scheduler import (
     create_schedule,
     dispatch_due_schedules,
@@ -115,6 +117,9 @@ def schedule_payload(schedule):
 @router.get("/api/publish-schedules")
 def schedules(
     status_filter: Optional[str] = Query(default=None, alias="status"),
+    platform_filter: Optional[str] = Query(default=None, alias="platform"),
+    scheduled_from: Optional[datetime] = Query(default=None),
+    scheduled_to: Optional[datetime] = Query(default=None),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     principal: Optional[AuthPrincipal] = Depends(
@@ -125,6 +130,9 @@ def schedules(
     items = list_schedules(
         db,
         status=status_filter,
+        platform=platform_filter,
+        scheduled_from=scheduled_from,
+        scheduled_to=scheduled_to,
         limit=limit,
         offset=offset,
         user_id=_owner_id(principal),
@@ -132,6 +140,22 @@ def schedules(
     return {
         "success": True,
         "items": [schedule_payload(item) for item in items],
+    }
+
+
+@router.get("/api/publishing-monitoring")
+def publishing_monitoring(
+    principal: Optional[AuthPrincipal] = Depends(
+        require_permissions_if_enforced(PUBLISH_READ)
+    ),
+    db: Session = Depends(get_db),
+):
+    return {
+        "success": True,
+        **build_publishing_monitoring_snapshot(
+            db,
+            user_id=_owner_id(principal),
+        ),
     }
 
 

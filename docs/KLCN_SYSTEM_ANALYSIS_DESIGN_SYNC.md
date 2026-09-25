@@ -1457,3 +1457,99 @@ Controlled E2E cover hai recovery flow:
 Tai lieu chi tiet: `docs/KLCN_WEEK9_PUBLISHING_ATTENTION_RECOVERY.md`.
 
 Milestone nay van la controlled/persistent-state evidence, khong phai live platform validation.
+
+## 26. Week 10 persistent monitoring drill-down
+
+Dashboard persistent tiep tuc duoc mo rong theo huong monitoring owner-scoped co the doi chieu tu DB.
+
+### Monitoring aggregate API
+
+Them:
+
+`GET /api/publishing-monitoring`
+
+Snapshot gom:
+
+- PlatformAccount status/unhealthy counts;
+- Schedule status/attention counts;
+- PublishTask status/platform counts;
+- terminal/published/failed task counts;
+- `terminal_published_ratio`;
+- intervention/retrying task counts;
+- PublishAttempt total/error counts;
+- persisted error-code va `evidence.failure_category` counts;
+- available filter values.
+
+`terminal_published_ratio = PUBLISHED / (PUBLISHED + FAILED)` chi la ty le trang thai terminal persistent. No **khong** duoc dien giai thanh live-platform publish success rate.
+
+Attempt metrics duoc tinh bang SQL aggregate thay vi materialize toan bo PublishAttempt ORM objects trong moi dashboard poll.
+
+### DB-side filters
+
+`GET /api/publish-tasks` co them:
+
+- `platform`;
+- `failure_category`.
+
+`failure_category` match persisted JSON `PublishAttempt.evidence.failure_category`.
+
+`GET /api/publish-schedules` co them:
+
+- `platform`;
+- `scheduled_from`;
+- `scheduled_to`.
+
+Owner scope cu van giu nguyen.
+
+### UI drill-down
+
+Dashboard co:
+
+- monitoring metrics;
+- platform/task-status/attempt-category/schedule-status filters;
+- month calendar filter;
+- request sequence guard de response poll cu khong overwrite filter response moi;
+- expandable Attempt/evidence history;
+- PublishResult summary;
+- Schedule calendar group theo ngay local.
+
+Tat ca API-derived text moi van render bang DOM `textContent`.
+
+Calendar khong co dispatch/worker/execution action.
+
+### Controlled evidence
+
+- generator: `tools/controlled_monitoring_evidence.py`;
+- artifact: `docs/evidence/week10_controlled_monitoring_evidence.json`;
+- schema: `autopost.week10.controlled_monitoring_evidence.v1`;
+- SHA-256: `486C31D92507C3ACFC823409899AB9D478B20EDC6CEB1389E5A6F43D14B2F4DC`.
+
+Fixture:
+
+- 2 PlatformAccount;
+- 5 PublishTask;
+- 4 PublishAttempt;
+- 3 Schedule.
+
+Expected controlled metrics:
+
+- terminal PUBLISHED ratio = 0.5;
+- intervention task = 1;
+- retrying task = 1;
+- attempts with errors = 3/4;
+- attention signals = 5.
+
+Filter evidence:
+
+- YouTube + `SELECTOR_OR_UI_CONTRACT` -> 1 task;
+- TikTok + `TRANSIENT` -> 1 task;
+- September + YouTube -> 1 schedule.
+
+Safety flags trong artifact:
+
+- browser/network/login/post/worker execution deu false;
+- CAPTCHA/2FA bypass false.
+
+Tai lieu chi tiet: `docs/KLCN_WEEK10_PERSISTENT_MONITORING_DRILLDOWN.md`.
+
+Milestone nay van la controlled/persistent monitoring evidence, khong phai live platform verification.

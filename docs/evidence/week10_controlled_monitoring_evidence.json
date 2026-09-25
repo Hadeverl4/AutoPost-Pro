@@ -1,0 +1,106 @@
+{
+  "filter_checks": {
+    "september_youtube_schedules": 1,
+    "tiktok_transient_tasks": 1,
+    "youtube_selector_contract_tasks": 1
+  },
+  "fixture": {
+    "account_count": 2,
+    "attempt_count": 4,
+    "schedule_count": 3,
+    "task_count": 5
+  },
+  "safety": {
+    "browser_opened": false,
+    "captcha_or_2fa_bypassed": false,
+    "login_performed": false,
+    "network_accessed": false,
+    "real_post_performed": false,
+    "worker_executed": false
+  },
+  "schema": "autopost.week10.controlled_monitoring_evidence.v1",
+  "snapshot": {
+    "accounts": {
+      "status_counts": {
+        "ACTIVE": 1,
+        "AUTH_REQUIRED": 1
+      },
+      "total": 2,
+      "unhealthy_count": 1
+    },
+    "attempts": {
+      "error_code_counts": {
+        "BROWSER_SELECTOR_ERROR": 1,
+        "BROWSER_TEMPORARY": 1,
+        "USER_ACTION_REQUIRED": 1
+      },
+      "failure_category_counts": {
+        "SELECTOR_OR_UI_CONTRACT": 1,
+        "TRANSIENT": 1,
+        "USER_INTERVENTION": 1
+      },
+      "total": 4,
+      "with_errors": 3
+    },
+    "attention_total": 5,
+    "available_filters": {
+      "error_codes": [
+        "BROWSER_SELECTOR_ERROR",
+        "BROWSER_TEMPORARY",
+        "USER_ACTION_REQUIRED"
+      ],
+      "failure_categories": [
+        "SELECTOR_OR_UI_CONTRACT",
+        "TRANSIENT",
+        "USER_INTERVENTION"
+      ],
+      "platforms": [
+        "tiktok",
+        "youtube"
+      ],
+      "schedule_statuses": [
+        "BLOCKED",
+        "COMPLETED",
+        "SCHEDULED"
+      ],
+      "task_statuses": [
+        "FAILED",
+        "PENDING",
+        "PUBLISHED",
+        "RETRYING",
+        "USER_ACTION_REQUIRED"
+      ]
+    },
+    "owner_scope": "controlled-owner",
+    "schedules": {
+      "attention_count": 1,
+      "status_counts": {
+        "BLOCKED": 1,
+        "COMPLETED": 1,
+        "SCHEDULED": 1
+      },
+      "total": 3
+    },
+    "tasks": {
+      "failed_count": 1,
+      "intervention_count": 1,
+      "platform_counts": {
+        "tiktok": 2,
+        "youtube": 3
+      },
+      "published_count": 1,
+      "retrying_count": 1,
+      "status_counts": {
+        "FAILED": 1,
+        "PENDING": 1,
+        "PUBLISHED": 1,
+        "RETRYING": 1,
+        "USER_ACTION_REQUIRED": 1
+      },
+      "terminal_count": 2,
+      "terminal_published_ratio": 0.5,
+      "total": 5
+    }
+  },
+  "source": "controlled in-memory SQLite fixture"
+}
