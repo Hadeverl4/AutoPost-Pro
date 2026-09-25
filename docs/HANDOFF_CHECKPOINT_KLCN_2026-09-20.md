@@ -11,10 +11,10 @@
 - Repo local: `C:\Users\jony\Documents\Automation Project`
 - Remote: `https://github.com/Hadeverl4/AutoPost-Pro.git`
 - Nhánh đang làm: `klcn-refactor`
-- Source/code checkpoint mới nhất: `a9ee294 Add persistent publishing health dashboard`
-- Documentation/rubric closure milestone moi nhat: `e9a9138 Close Week 1-7 rubric traceability`.
-- Handoff checkpoint truoc batch nay: `99efbeb Document persistent publishing dashboard checkpoint`.
-- Tai thoi diem bat dau cap nhat handoff #43, `origin/klcn-refactor` dang o `99efbeb`; se push checkpoint cuoi phien sau khi commit handoff.
+- Source/code checkpoint mới nhất: `ab0261e Add Week 8 controlled adapter evidence`.
+- Documentation/rubric closure milestone: `e9a9138 Close Week 1-7 rubric traceability`.
+- Handoff checkpoint truoc batch Week 8: `90235ce Document Week 1-7 closure checkpoint`.
+- Tai thoi diem ghi checkpoint #44, local dang o `ab0261e` va `origin/klcn-refactor` dang o `90235ce`; se push checkpoint cuoi phien sau khi commit handoff.
 - Nhánh checkpoint trước KLCN:
   - `checkpoint/pre-klcn-2026-09-08`
   - commit `c1bf686 Checkpoint local changes before KLCN refactor`
@@ -2556,6 +2556,251 @@ Safety van giu:
 - khong goi platform network de probe;
 - khong dang bai that;
 - khong bypass CAPTCHA/2FA.
+
+---
+
+# 44. SESSION CHECKPOINT — WEEK 8 CONTROLLED ADAPTER EVIDENCE
+
+Source milestone:
+
+- commit: `ab0261e Add Week 8 controlled adapter evidence`;
+- batch nay thay doi publishing evidence + test harness, **khong them migration/schema**;
+- Alembic head van la `d91a7c5e4b20`, schema baseline van **21 tables**.
+
+## Muc tieu Week 8 da thuc hien
+
+Dung controlled harness de kiem chung duong kien truc moi:
+
+```text
+Approved Content
+-> due Schedule / ScheduleTarget
+-> durable PublishTask
+-> DatabasePublishQueue claim
+-> PublishWorker
+-> PublishingGateway
+-> BrowserAutomationAdapter
+-> controlled stub runner
+-> PublishOutcome
+-> PublishAttempt / PublishResult / Schedule / Content state
+```
+
+Harness **khong** mo Playwright/Chrome, khong login, khong goi network platform va khong real-post.
+
+## BrowserAutomationAdapter evidence context
+
+`core/publishing/browser_adapter.py` hien ghi structured evidence:
+
+- adapter;
+- platform;
+- browser profile da sanitize;
+- runner kind;
+- video path;
+- scheduled time;
+- native schedule requested.
+
+Label phan biet evidence:
+
+- production default:
+  - `runner_kind=legacy_playwright_engine`;
+  - `verification_level=engine_completion`;
+- injected runner generic:
+  - `runner_kind=injected`;
+  - `verification_level=injected_runner_completion`;
+- Week 8 controlled harness:
+  - `runner_kind=controlled_stub`;
+  - `verification_level=controlled_stub_completion`.
+
+Muc dich la khong de stub completion bi hieu nham thanh live platform verification.
+
+## Error/intervention classification
+
+Classifier hien co evidence category ro rang:
+
+- CAPTCHA / 2FA / checkpoint
+  -> `USER_ACTION_REQUIRED`
+  -> `USER_INTERVENTION`;
+- login/session/auth
+  -> `AUTH_REQUIRED`
+  -> `AUTHENTICATION`;
+- timeout/network/temporary
+  -> `RETRY`
+  -> `BROWSER_TEMPORARY`
+  -> `TRANSIENT`;
+- selector/locator/UI contract
+  -> `FAILED`
+  -> `BROWSER_SELECTOR_ERROR`
+  -> `SELECTOR_OR_UI_CONTRACT`;
+- browser error khac
+  -> `FAILED`
+  -> `BROWSER_AUTOMATION_ERROR`.
+
+`matched_marker` cung duoc luu trong evidence de ho tro triage.
+
+## Success evidence persistence
+
+Truoc Week 8:
+
+- Browser adapter co tra `outcome.evidence`;
+- nhung success path chi persist `PublishResult.verification_data`.
+
+Sau Week 8:
+
+- `mark_published(..., evidence=...)` nhan evidence;
+- `PublishWorker` forward success evidence;
+- active `PublishAttempt.evidence` giu adapter/platform/runner/profile/path/worker evidence.
+
+Nhu vay attempt history co audit evidence cho ca success va failure.
+
+## Controlled Worker/Gateway E2E tests
+
+Them 5 E2E regression case tren SQLite in-memory:
+
+1. controlled success:
+   - Schedule dispatch;
+   - task claim;
+   - Worker -> Gateway -> BrowserAutomationAdapter;
+   - stub duoc goi dung payload;
+   - task PUBLISHED;
+   - PublishAttempt evidence duoc persist;
+   - PublishResult co `controlled_stub_completion`;
+   - external post id/url van NULL;
+   - schedule COMPLETED.
+
+2. CAPTCHA:
+   - task `USER_ACTION_REQUIRED`;
+   - PlatformAccount `USER_ACTION_REQUIRED`;
+   - evidence `USER_INTERVENTION`.
+
+3. login/session expired:
+   - task/account `AUTH_REQUIRED`;
+   - evidence `AUTHENTICATION`.
+
+4. network timeout:
+   - task `RETRYING`;
+   - persisted backoff;
+   - evidence `TRANSIENT`.
+
+5. selector contract:
+   - task `FAILED`;
+   - code `BROWSER_SELECTOR_ERROR`;
+   - evidence `SELECTOR_OR_UI_CONTRACT`.
+
+## Cross-platform controlled artifact
+
+Generator:
+
+- `tools/controlled_adapter_evidence.py`.
+
+Artifact:
+
+- `docs/evidence/week8_controlled_adapter_evidence.json`;
+- schema: `autopost.week8.controlled_adapter_evidence.v1`;
+- **11 controlled cases**;
+- SHA-256:
+  - `27FFE4039B49418C54039FBE3B7FECF9C505A3E91F9776414934AAF644867667`.
+
+Mapping cases:
+
+- YouTube;
+- TikTok;
+- Meta/Facebook+Instagram;
+- X;
+- Threads.
+
+Controlled error cases:
+
+- CAPTCHA;
+- 2FA;
+- expired auth/session;
+- network timeout;
+- selector/UI contract;
+- generic browser error.
+
+Artifact tu khai bao safety:
+
+- `controlled=true`;
+- `browser_opened=false`;
+- `network_accessed=false`;
+- `login_performed=false`;
+- `real_post_performed=false`;
+- `captcha_or_2fa_bypassed=false`.
+
+Luu y: cac field `click_publish=true` / `click_post=true` trong artifact chi la argument mapping gui vao **stub function**, khong co browser button nao duoc click.
+
+## Selector fallback evidence
+
+Existing locator-healer regression duoc chay lai cung Week 8:
+
+- independent candidate signals;
+- viewport region;
+- footer/right preference;
+- selector success/failure memory;
+- Vietnamese normalization;
+- dangerous publish action bi reject neu chi co 1 independent signal.
+
+Day la evidence cho fallback algorithm contract, **khong** phai proof live DOM cua platform hien tai van hop le.
+
+## Validation authoritative
+
+Focused Week 8:
+
+- publishing runtime + controlled evidence tool + locator healer:
+  - **27/27 PASS**.
+
+Full source regression:
+
+- **170/170 PASS**.
+
+Static/dependency:
+
+- compileall: PASS;
+- `pip check`: PASS, no broken requirements;
+- `node --check web/script.js`: PASS;
+- `node --check web/support_portal.js`: PASS;
+- `node --check web/admin_portal.js`: PASS;
+- `git diff --check`: PASS.
+
+Synthetic `RuntimeError("synthetic platform error")` trong batch progress van la intentional test path va test PASS.
+
+Google Auth van canh bao Python 3.9 EOL; day la environment warning, khong lam validation fail.
+
+## Khong duoc overclaim
+
+Checkpoint #44 **khong** chung minh:
+
+- live login/session con hop le;
+- live platform navigation;
+- selector production hien tai dang dung;
+- upload that;
+- post that;
+- platform-side verification;
+- Official API publish;
+- ToS/legal authorization cu the cua tung platform.
+
+Day la **controlled adapter E2E evidence**, khong phai live platform E2E.
+
+## Safety state
+
+- `PUBLISH_EXECUTION_ENABLED=false` van giu;
+- khong mo browser platform trong batch;
+- khong login;
+- khong network platform;
+- khong doc/chinh sua cookie;
+- khong real-post;
+- khong bypass CAPTCHA/2FA.
+
+## Next recommended batch
+
+Week 8 controlled layer da co baseline. Buoc live tiep theo chi duoc lam khi user explicit authorize va co test/authorized account:
+
+```text
+read-only live browser/session evidence
++ platform-specific current UI/selector evidence
++ CAPTCHA/2FA stop evidence
++ optional sandbox/test-account publish neu duoc authorize
+```
+
+Neu chua authorize live platform evidence, co the tiep tuc cac phan Week 9/10 khong can side effect: dashboard evidence, error/monitoring UI, E2E intervention flow tren controlled fixtures.
 
 ---
 
