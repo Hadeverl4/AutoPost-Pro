@@ -11,10 +11,10 @@
 - Repo local: `C:\Users\jony\Documents\Automation Project`
 - Remote: `https://github.com/Hadeverl4/AutoPost-Pro.git`
 - Nhánh đang làm: `klcn-refactor`
-- Source/code checkpoint mới nhất: `bbd1ed0 Add safe publishing intervention dashboard`.
+- Source/code checkpoint mới nhất: `5713d9e Add persistent publishing monitoring drilldown`.
 - Documentation/rubric closure milestone: `e9a9138 Close Week 1-7 rubric traceability`.
-- Handoff checkpoint truoc batch nay: `df46040 Document Week 8 controlled adapter checkpoint`.
-- Tai thoi diem ghi checkpoint #45, local dang o `bbd1ed0` va `origin/klcn-refactor` dang o `df46040`; se push checkpoint cuoi phien sau khi commit handoff.
+- Handoff checkpoint truoc batch nay: `c3d5e42 Document safe publishing intervention checkpoint`.
+- Tai thoi diem ghi checkpoint #46, local dang o `5713d9e` va `origin/klcn-refactor` dang o `c3d5e42`; se push checkpoint cuoi phien sau khi commit handoff.
 - Nhánh checkpoint trước KLCN:
   - `checkpoint/pre-klcn-2026-09-08`
   - commit `c1bf686 Checkpoint local changes before KLCN refactor`
@@ -3055,6 +3055,394 @@ Persistent monitoring drill-down
 ```
 
 Live read-only browser/session/selector evidence chi duoc lam khi user explicit authorize va co test/authorized account.
+
+---
+
+# 46. SESSION CHECKPOINT — PERSISTENT MONITORING DRILL-DOWN
+
+Source milestone:
+
+- commit: `5713d9e Add persistent publishing monitoring drilldown`;
+- base truoc batch: `c3d5e42 Document safe publishing intervention checkpoint`;
+- batch nay **khong them migration/schema**;
+- Alembic head van la `d91a7c5e4b20`;
+- schema baseline van **21 tables**.
+
+## Muc tieu milestone
+
+Hoan thien controlled Week 10 monitoring layer ma khong can live platform:
+
+```text
+persistent aggregate metrics
++ DB-side filters
++ full PublishAttempt/evidence drill-down
++ Schedule calendar
++ reproducible monitoring evidence
+```
+
+Milestone nay chi doc/phuc vu quan sat du lieu persistent. No khong tu dispatch schedule, khong run worker va khong enable publishing execution.
+
+## Monitoring aggregate API
+
+Them:
+
+`GET /api/publishing-monitoring`
+
+Permission:
+
+- khi auth enforced: can `publish.read`;
+- publisher/user scope: chi aggregate PlatformAccount/Schedule/Task cua owner hien tai;
+- Admin: theo owner boundary hien co, co the aggregate tat ca owner.
+
+Snapshot gom:
+
+- PlatformAccount:
+  - total;
+  - status counts;
+  - unhealthy count;
+- Schedule:
+  - total;
+  - status counts;
+  - attention count;
+- PublishTask:
+  - total;
+  - status counts;
+  - platform counts;
+  - terminal/published/failed counts;
+  - `terminal_published_ratio`;
+  - intervention count;
+  - retrying count;
+- PublishAttempt:
+  - total;
+  - attempts co error;
+  - error-code counts;
+  - `evidence.failure_category` counts;
+- available filters;
+- aggregate attention total.
+
+## Dinh nghia metric
+
+`terminal_published_ratio` duoc tinh:
+
+```text
+PUBLISHED / (PUBLISHED + FAILED)
+```
+
+chi tren **persistent PublishTask terminal states**.
+
+Tuyet doi **khong** goi metric nay la live-platform publish success rate.
+
+No khong chung minh:
+
+- post da ton tai tren platform;
+- platform da verify post;
+- session/selector live dang hop le.
+
+Neu khong co task terminal thi metric la `null`.
+
+## Monitoring query optimization
+
+`core/publishing/monitoring.py` dung SQL aggregate thay vi materialize toan bo `PublishAttempt` ORM object trong moi poll.
+
+Aggregate query gom:
+
+- account status;
+- task status;
+- task platform;
+- schedule status;
+- attempt total;
+- attempts co error bang `SUM(CASE ...)`;
+- error-code counts;
+- JSON `evidence.failure_category` counts.
+
+Muc dich:
+
+- giam Python object allocation;
+- giam memory churn trong polling;
+- de DB xu ly grouping/count;
+- giu monitoring payload gon.
+
+## DB-side filters
+
+### PublishTask
+
+`GET /api/publish-tasks` co them:
+
+- `platform`;
+- `failure_category`.
+
+`failure_category` match neu bat ky persisted `PublishAttempt` cua task co:
+
+```text
+evidence.failure_category == requested category
+```
+
+Owner/status/pagination boundary cu van giu.
+
+### Schedule
+
+`GET /api/publish-schedules` co them:
+
+- `platform`;
+- `scheduled_from`;
+- `scheduled_to`.
+
+Range:
+
+- `scheduled_for >= scheduled_from`;
+- `scheduled_for < scheduled_to`.
+
+Platform filter di qua `ScheduleTarget -> PlatformAccount`.
+
+Owner boundary cu van giu.
+
+## PostgreSQL compatibility evidence
+
+May dev hien tai **khong co live PostgreSQL provisioning validation**.
+
+Batch #46 chi xac nhan:
+
+- SQLAlchemy JSON failure-category expression compile duoc voi PostgreSQL dialect;
+- PublishTask relationship filter compile duoc;
+- Schedule target/platform relationship filter compile duoc.
+
+Day la **compile compatibility evidence**, khong phai live PostgreSQL execution proof.
+
+## Dashboard monitoring UI
+
+Them section `Monitoring drill-down`.
+
+Metrics:
+
+- Terminal PUBLISHED ratio;
+- Intervention tasks;
+- Retrying tasks;
+- Attempts co loi.
+
+Filters:
+
+- platform;
+- task status;
+- attempt error category;
+- schedule status;
+- month;
+- clear filters.
+
+Metrics tong the luon la aggregate owner-scoped.
+
+Task/Schedule list va calendar dung filter API hien hanh.
+
+## Request race hardening
+
+`web/script.js` dung `persistentPublishingLoadSequence`.
+
+Moi load:
+
+- tang sequence;
+- response chi duoc render neu sequence van la latest.
+
+Response poll/filter cu khong duoc overwrite response moi hon.
+
+Dieu nay quan trong vi dashboard poll ~10s va user co the doi filter trong khi request cu dang pending.
+
+## Attempt/evidence drill-down
+
+Moi PublishTask co expandable:
+
+`Attempt / evidence history (N)`
+
+Hien:
+
+- attempt number;
+- status;
+- publishing mode;
+- start/finish;
+- error code;
+- error message;
+- tat ca persisted evidence key/value;
+- PublishResult summary neu co.
+
+API-derived content moi van render bang DOM `textContent`, khong raw HTML.
+
+Object evidence qua dai chi bi cat o **presentation layer**; DB data khong bi sua.
+
+## Schedule calendar
+
+Calendar:
+
+- doc Schedule persistent;
+- group theo ngay local o UI;
+- hien gio;
+- target platforms;
+- schedule status;
+- tuan theo platform/status/month filters.
+
+Calendar khong co:
+
+- dispatch action;
+- worker action;
+- runtime tick;
+- execution enable.
+
+## Controlled monitoring evidence
+
+Generator:
+
+`tools/controlled_monitoring_evidence.py`
+
+Artifact:
+
+`docs/evidence/week10_controlled_monitoring_evidence.json`
+
+Schema:
+
+`autopost.week10.controlled_monitoring_evidence.v1`
+
+SHA-256:
+
+`486C31D92507C3ACFC823409899AB9D478B20EDC6CEB1389E5A6F43D14B2F4DC`
+
+Deterministic fixture:
+
+- 2 PlatformAccount;
+- 5 PublishTask;
+- 4 PublishAttempt;
+- 3 Schedule.
+
+Expected controlled snapshot:
+
+- accounts total = 2;
+- unhealthy account = 1;
+- tasks total = 5;
+- terminal tasks = 2;
+- Terminal PUBLISHED ratio = 0.5;
+- intervention tasks = 1;
+- retrying tasks = 1;
+- attempts = 4;
+- attempts with errors = 3;
+- schedules = 3;
+- attention total = 5.
+
+Failure categories:
+
+- `SELECTOR_OR_UI_CONTRACT = 1`;
+- `TRANSIENT = 1`;
+- `USER_INTERVENTION = 1`.
+
+Filter checks:
+
+- YouTube + selector contract -> 1 task;
+- TikTok + transient -> 1 task;
+- September + YouTube -> 1 schedule.
+
+Artifact duoc regenerate trong test va doi chieu voi committed artifact.
+
+## Focused validation
+
+Focused publishing/monitoring suite:
+
+- **37/37 PASS**.
+
+Suite bao gom:
+
+- monitoring API/owner scope;
+- deterministic monitoring artifact;
+- dashboard UI contract;
+- task ownership API;
+- schedule ownership API;
+- Week 9 intervention recovery.
+
+PostgreSQL dialect compile checks nam trong focused suite va PASS.
+
+## Full validation
+
+Full source regression:
+
+- **186/186 PASS**;
+- runtime: 136.037s.
+
+Static/dependency gates:
+
+- compileall `core engines main.py tests tools migrations`: PASS;
+- `pip check`: PASS — no broken requirements;
+- `node --check web/script.js`: PASS;
+- `node --check web/support_portal.js`: PASS;
+- `node --check web/admin_portal.js`: PASS;
+- `import main`: PASS — `WEEK10_MONITORING_MAIN_IMPORT_OK`;
+- `git diff --check`: PASS.
+
+Synthetic `RuntimeError("synthetic platform error")` trong batch progress van la intentional test path va test PASS.
+
+Google Auth van bao Python 3.9 EOL; day la environment warning, khong phai regression failure.
+
+## Safety state
+
+Batch #46:
+
+- `PUBLISH_EXECUTION_ENABLED=false` van la default;
+- khong mo Chrome/Playwright live;
+- khong login platform;
+- khong goi social-platform network;
+- khong doc/chinh sua cookie;
+- khong run worker trong controlled monitoring artifact;
+- khong upload/post that;
+- khong bypass CAPTCHA/2FA.
+
+Controlled artifact ghi:
+
+- `browser_opened=false`;
+- `network_accessed=false`;
+- `login_performed=false`;
+- `real_post_performed=false`;
+- `captcha_or_2fa_bypassed=false`;
+- `worker_executed=false`.
+
+## Khong duoc overclaim
+
+Checkpoint #46 **khong** chung minh:
+
+- live PostgreSQL server/provisioning da valid tren may dev;
+- live browser/session validity;
+- current production selector compatibility;
+- live upload/post;
+- platform-side verification;
+- Official API publishing.
+
+Official API adapter van la fail-safe placeholder neu chua co integration/authorization hop le.
+
+## Files milestone
+
+- `core/publishing/monitoring.py`;
+- `core/publishing/router.py`;
+- `core/publishing/service.py`;
+- `core/publishing/scheduler.py`;
+- `core/publishing/schedule_router.py`;
+- `web/index.html`;
+- `web/script.js`;
+- `web/style.css`;
+- `tests/test_publishing_monitoring.py`;
+- `tests/test_controlled_monitoring_evidence.py`;
+- `tests/test_publishing_dashboard_ui.py`;
+- `tools/controlled_monitoring_evidence.py`;
+- `docs/evidence/week10_controlled_monitoring_evidence.json`;
+- `docs/KLCN_WEEK10_PERSISTENT_MONITORING_DRILLDOWN.md`;
+- `docs/KLCN_SYSTEM_ANALYSIS_DESIGN_SYNC.md`.
+
+## Next task authoritative
+
+Week 10 controlled monitoring baseline da hoan thanh.
+
+Neu van giu no-live boundary, batch hop ly tiep theo:
+
+```text
+Week 11 thesis evaluation package
++ consolidate Week 8/10 controlled evidence
++ generate KLCN metric/test-case tables
++ report-ready architecture/algorithm/result references
++ refresh QA Test Build only if a distributable checkpoint is needed
+```
+
+Live read-only browser/session/selector evidence van chi duoc lam khi user explicit authorize va co test/authorized account.
 
 ---
 
