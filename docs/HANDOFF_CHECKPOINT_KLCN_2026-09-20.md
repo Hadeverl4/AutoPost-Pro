@@ -11,10 +11,10 @@
 - Repo local: `C:\Users\jony\Documents\Automation Project`
 - Remote: `https://github.com/Hadeverl4/AutoPost-Pro.git`
 - Nhánh đang làm: `klcn-refactor`
-- Source/code checkpoint mới nhất: `ab0261e Add Week 8 controlled adapter evidence`.
+- Source/code checkpoint mới nhất: `bbd1ed0 Add safe publishing intervention dashboard`.
 - Documentation/rubric closure milestone: `e9a9138 Close Week 1-7 rubric traceability`.
-- Handoff checkpoint truoc batch Week 8: `90235ce Document Week 1-7 closure checkpoint`.
-- Tai thoi diem ghi checkpoint #44, local dang o `ab0261e` va `origin/klcn-refactor` dang o `90235ce`; se push checkpoint cuoi phien sau khi commit handoff.
+- Handoff checkpoint truoc batch nay: `df46040 Document Week 8 controlled adapter checkpoint`.
+- Tai thoi diem ghi checkpoint #45, local dang o `bbd1ed0` va `origin/klcn-refactor` dang o `df46040`; se push checkpoint cuoi phien sau khi commit handoff.
 - Nhánh checkpoint trước KLCN:
   - `checkpoint/pre-klcn-2026-09-08`
   - commit `c1bf686 Checkpoint local changes before KLCN refactor`
@@ -2801,6 +2801,260 @@ read-only live browser/session evidence
 ```
 
 Neu chua authorize live platform evidence, co the tiep tuc cac phan Week 9/10 khong can side effect: dashboard evidence, error/monitoring UI, E2E intervention flow tren controlled fixtures.
+
+---
+
+# 45. SESSION CHECKPOINT — PERSISTENT ATTENTION + SAFE RECOVERY
+
+Source milestone:
+
+- commit: `bbd1ed0 Add safe publishing intervention dashboard`;
+- base truoc batch: `df46040 Document Week 8 controlled adapter checkpoint`;
+- batch nay **khong them migration/schema**;
+- Alembic head van la `d91a7c5e4b20`;
+- schema baseline van **21 tables**.
+
+## Muc tieu milestone
+
+Nang dashboard persistent tu passive monitoring thanh **owner-scoped attention/intervention queue** nhung khong cho UI tu chay worker hay publish.
+
+Dashboard tong hop:
+
+- PlatformAccount:
+  - `AUTH_REQUIRED`;
+  - `USER_ACTION_REQUIRED`;
+  - `BLOCKED`;
+  - `DISABLED`;
+- PublishTask:
+  - `AUTH_REQUIRED`;
+  - `USER_ACTION_REQUIRED`;
+  - `RETRYING`;
+  - `FAILED`;
+- Schedule:
+  - `BLOCKED`;
+  - `FAILED`.
+
+Summary panel co them `Tin hieu can xu ly` va section `Can can thiep / theo doi`.
+
+## PublishTask API evidence payload
+
+`core/publishing/router.py` hien tra them:
+
+- `platform_account_status`;
+- `platform_account_health_reason`;
+- `latest_attempt`.
+
+`latest_attempt` gom:
+
+- attempt number/status/mode;
+- started/finished time;
+- error code/message;
+- persisted evidence.
+
+UI khong can suy dien latest error tu toan bo attempt history.
+
+## Attention UI
+
+`web/index.html`, `web/script.js`, `web/style.css` da co:
+
+- attention count card;
+- attention queue;
+- responsive attention cards;
+- state chip;
+- next-action guidance theo account/task/schedule;
+- task detail line gom:
+  - attempt/max-attempt;
+  - account status;
+  - failure category;
+  - error code;
+  - timestamp;
+  - persisted error.
+
+Tat ca persistent API value moi van render bang DOM `textContent`, khong inject raw HTML.
+
+## Safe recovery
+
+Dashboard chi expose cac state transition co san o backend:
+
+- Resume PlatformAccount;
+- Enable PlatformAccount;
+- Resume PublishTask khi task dang waiting va account da `ACTIVE`.
+
+Dashboard **khong**:
+
+- goi worker;
+- goi BrowserAutomationAdapter;
+- goi `/api/publishing-runtime/tick`;
+- bat `PUBLISH_EXECUTION_ENABLED`;
+- auto-resume task `FAILED`;
+- ep task `RETRYING` chay som.
+
+### Fail-closed execution guard
+
+Recovery UI chi cho Resume/Enable neu runtime status da duoc doc thanh cong va:
+
+`execution_enabled === false`
+
+Neu:
+
+- execution dang ON; hoac
+- runtime status chua xac minh / load loi,
+
+thi Resume/Enable bi khoa voi warning `Recovery dang bi khoa an toan`.
+
+Muc dich: tranh viec state recovery lam task tro lai claimable trong luc worker co the execute ngay.
+
+`Disable account` van duoc cho phep vi day la thao tac giam kha nang execution, khong mo hang doi.
+
+## Guidance theo intervention
+
+- Account `AUTH_REQUIRED`:
+  - login/xac minh ben ngoai dashboard;
+  - sau do Resume PlatformAccount.
+- Account/task `USER_ACTION_REQUIRED`:
+  - user tu hoan tat CAPTCHA/2FA/checkpoint;
+  - khong bypass;
+  - sau do resume.
+- Task `RETRYING`:
+  - hien `next_attempt_at`;
+  - dashboard chi theo doi, khong force run.
+- Task `FAILED`:
+  - terminal;
+  - khong auto-resume.
+- `FAILED + SELECTOR_OR_UI_CONTRACT`:
+  - sua selector/adapter;
+  - tao task/schedule moi sau khi fix.
+- Schedule `BLOCKED`:
+  - khoi phuc cac target account khong ACTIVE.
+
+## Controlled intervention E2E
+
+Them `tests/test_publishing_intervention_workflow.py`.
+
+### Flow 1 — CAPTCHA -> account recovery
+
+Controlled path:
+
+```text
+PublishTask
+-> PublishWorker
+-> PublishingGateway
+-> BrowserAutomationAdapter(controlled_stub)
+-> synthetic "CAPTCHA checkpoint detected"
+-> USER_ACTION_REQUIRED
+-> PlatformAccount USER_ACTION_REQUIRED
+-> GET PublishTask exposes latest_attempt evidence
+-> POST PlatformAccount /resume
+-> account ACTIVE
+-> waiting task RETRYING
+```
+
+Assertions:
+
+- evidence `failure_category=USER_INTERVENTION`;
+- `runner_kind=controlled_stub`;
+- resumed task id duoc tra ve;
+- `next_attempt_at` duoc persist;
+- controlled runner chi duoc goi **1 lan**;
+- test khong run worker lan 2.
+
+### Flow 2 — Assisted task recovery
+
+```text
+ASSISTED PublishTask
+-> USER_ACTION_REQUIRED
+-> PlatformAccount van ACTIVE
+-> POST /api/publish-tasks/{id}/resume
+-> RETRYING
+```
+
+Flow nay chi test durable state transition; khong browser/network.
+
+## Focused validation
+
+Suite:
+
+```text
+tests.test_publishing_dashboard_ui
+tests.test_publishing_intervention_workflow
+tests.test_publish_task_ownership_api
+tests.test_platform_account_health_api
+```
+
+Result:
+
+- **20/20 PASS**.
+
+## Full validation
+
+Full source regression:
+
+- **174/174 PASS**.
+
+Static/dependency gates:
+
+- compileall `core engines main.py tests tools migrations`: PASS;
+- `pip check`: PASS — no broken requirements;
+- `node --check web/script.js`: PASS;
+- `node --check web/support_portal.js`: PASS;
+- `node --check web/admin_portal.js`: PASS;
+- `git diff --check`: PASS.
+
+Synthetic `RuntimeError("synthetic platform error")` trong batch progress van la intentional test path va PASS.
+
+Google Auth van bao Python 3.9 EOL. Day la environment warning, khong phai regression failure.
+
+## Safety / verified boundary
+
+Batch #45:
+
+- khong mo Chrome/Playwright live;
+- khong login platform;
+- khong goi network den social platform;
+- khong doc/chinh sua cookie;
+- khong upload/post that;
+- khong bypass CAPTCHA/2FA;
+- khong enable real publishing.
+
+`PUBLISH_EXECUTION_ENABLED=false` van la project default safety boundary.
+
+## Khong duoc overclaim
+
+Checkpoint nay **khong** chung minh:
+
+- live PostgreSQL provisioning tren may dev;
+- live platform session validity;
+- live selector compatibility;
+- real upload/post;
+- platform-side verification;
+- Official API publishing.
+
+Official API adapter van la fail-safe placeholder neu chua co integration/authorization hop le.
+
+## Files milestone
+
+- `core/publishing/router.py`;
+- `web/index.html`;
+- `web/script.js`;
+- `web/style.css`;
+- `tests/test_publishing_dashboard_ui.py`;
+- `tests/test_publishing_intervention_workflow.py`;
+- `docs/KLCN_WEEK9_PUBLISHING_ATTENTION_RECOVERY.md`;
+- `docs/KLCN_SYSTEM_ANALYSIS_DESIGN_SYNC.md`.
+
+## Next task authoritative
+
+Neu van giu controlled/no-live boundary, batch hop ly tiep theo la mot trong cac phan Week 9/10:
+
+```text
+Persistent monitoring drill-down
++ attempt/evidence history detail
++ filter theo platform/status/error category
++ schedule/calendar view tren DB data
++ controlled monitoring metrics/report evidence
+```
+
+Live read-only browser/session/selector evidence chi duoc lam khi user explicit authorize va co test/authorized account.
 
 ---
 
