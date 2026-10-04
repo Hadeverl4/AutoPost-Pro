@@ -1644,3 +1644,116 @@ Live browser/session/selector/post evidence van can explicit authorization va te
 Tai lieu chi tiet:
 
 `docs/KLCN_WEEK11_THESIS_EVALUATION_PACKAGE.md`
+
+## 28. Week 11/12 measured evaluation readiness
+
+Milestone nay chi them evaluation tooling read-only, khong them migration/schema va khong chay live experiment.
+
+### Dataset freeze
+
+Template:
+
+- `docs/evaluation/ai_evaluation_dataset_template.csv`.
+
+Freeze tool:
+
+- `tools/freeze_ai_evaluation_dataset.py`.
+
+Frozen dataset dung schema:
+
+`autopost.evaluation.ai_dataset.v1`
+
+SHA-256 duoc tinh tren canonical normalized dataset payload. Neu frozen row bi sua sau freeze, exporter reject hash mismatch.
+
+Checkpoint nay **chua co approved dataset nao duoc freeze**.
+
+### Run map
+
+Template:
+
+- `docs/evaluation/ai_evaluation_run_map_template.csv`.
+
+Moi frozen `sample_id` bat buoc phai co trong run map. Missing sample khong duoc silently drop. `ai_request_id` co the de trong neu request chua duoc tao de evidence van giu sample failure/incomplete.
+
+### Read-only AI metric export
+
+Core:
+
+- `core/evaluation/metrics.py`.
+
+CLI:
+
+- `tools/export_ai_evaluation_metrics.py`.
+
+Exporter chi SELECT:
+
+- `AIRequest`;
+- `GeneratedContent`;
+- `ContentQualityResult`.
+
+Khong goi Gemini, khong mutate DB, khong evaluate lai content, khong dispatch/worker/publish.
+
+Success rate chi duoc tinh khi:
+
+- run map cover day du frozen dataset;
+- moi mapped AIRequest ton tai;
+- moi request da terminal;
+- khong con PENDING/PROCESSING.
+
+Neu khong:
+
+- `measurement_status=INCOMPLETE`;
+- `success_rate=null`.
+
+Formula khi complete:
+
+`SUCCESS / frozen dataset sample count`
+
+### Quality baseline selection
+
+Neu mot generated ContentVersion co nhieu ContentQualityResult, exporter dung **first persisted quality result** cua version do lam experiment baseline.
+
+Khong chon score cao nhat va khong de later manual re-evaluation silently thay baseline.
+
+### Manual-vs-system measurement
+
+Template:
+
+- `docs/evaluation/manual_vs_system_timing_template.csv`.
+
+Core:
+
+- `core/evaluation/timing.py`.
+
+CLI:
+
+- `tools/summarize_manual_vs_system.py`.
+
+Timestamp phai ISO-8601 co timezone. Review interval phai nam trong system workflow interval.
+
+Aggregate:
+
+- median manual duration;
+- median system workflow duration;
+- median review duration;
+- median time saved;
+- median-based time reduction percent.
+
+Khong dung unittest/build/fixture runtime lam workflow timing.
+
+### Current measurement state
+
+- dataset template: READY;
+- freeze tool: READY;
+- run-map template: READY;
+- AI DB exporter: READY;
+- timing template/summarizer: READY;
+- approved AI dataset: NOT FROZEN;
+- AI experiment: NOT MEASURED;
+- manual-vs-system experiment: NOT MEASURED.
+
+Khong populate Week 11 metric placeholders bang controlled fixture numbers.
+
+Tai lieu:
+
+`docs/KLCN_WEEK11_12_MEASURED_EVALUATION_READINESS.md`

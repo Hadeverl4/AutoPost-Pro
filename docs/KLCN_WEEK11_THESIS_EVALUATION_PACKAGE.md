@@ -349,3 +349,22 @@ Chưa hoàn thành và không được đánh dấu hoàn thành:
 - live browser/session/selector validation;
 - real publish/platform verification;
 - Official API publishing.
+
+## 16. Measured-evaluation readiness extension
+
+Phần protocol ở Week 11 hiện đã có implementation riêng:
+
+- dataset template: `docs/evaluation/ai_evaluation_dataset_template.csv`;
+- dataset freeze/hash tool: `tools/freeze_ai_evaluation_dataset.py`;
+- run-map template: `docs/evaluation/ai_evaluation_run_map_template.csv`;
+- read-only AI metric exporter: `tools/export_ai_evaluation_metrics.py`;
+- manual/system timing template: `docs/evaluation/manual_vs_system_timing_template.csv`;
+- timing summarizer: `tools/summarize_manual_vs_system.py`.
+
+Exporter khong tinh AI success rate neu frozen dataset chua duoc cover day du boi terminal AIRequest.
+
+Checkpoint nay van **NOT MEASURED** cho M-AI-01..04 va M-TIME-01..02 vi chua co approved frozen dataset/run thuc.
+
+Tai lieu chi tiet:
+
+`docs/KLCN_WEEK11_12_MEASURED_EVALUATION_READINESS.md`
