@@ -11,10 +11,10 @@
 - Repo local: `C:\Users\jony\Documents\Automation Project`
 - Remote: `https://github.com/Hadeverl4/AutoPost-Pro.git`
 - Nhánh đang làm: `klcn-refactor`
-- Source/code checkpoint mới nhất: `5713d9e Add persistent publishing monitoring drilldown`.
+- Source/code checkpoint mới nhất: `92f80e1 Add Week 11 thesis evaluation package`.
 - Documentation/rubric closure milestone: `e9a9138 Close Week 1-7 rubric traceability`.
-- Handoff checkpoint truoc batch nay: `c3d5e42 Document safe publishing intervention checkpoint`.
-- Tai thoi diem ghi checkpoint #46, local dang o `5713d9e` va `origin/klcn-refactor` dang o `c3d5e42`; se push checkpoint cuoi phien sau khi commit handoff.
+- Handoff checkpoint truoc batch nay: `94d11b6 Document Week 10 monitoring checkpoint`.
+- Tai thoi diem ghi checkpoint #47, local dang o `92f80e1` va `origin/klcn-refactor` dang o `94d11b6`; se push checkpoint cuoi phien sau khi commit handoff.
 - Nhánh checkpoint trước KLCN:
   - `checkpoint/pre-klcn-2026-09-08`
   - commit `c1bf686 Checkpoint local changes before KLCN refactor`
@@ -3443,6 +3443,351 @@ Week 11 thesis evaluation package
 ```
 
 Live read-only browser/session/selector evidence van chi duoc lam khi user explicit authorize va co test/authorized account.
+
+---
+
+# 47. SESSION CHECKPOINT — WEEK 11 THESIS EVALUATION PACKAGE
+
+Source milestone:
+
+- commit: `92f80e1 Add Week 11 thesis evaluation package`;
+- base truoc batch: `94d11b6 Document Week 10 monitoring checkpoint`;
+- batch nay **khong them migration/schema**;
+- Alembic head van la `d91a7c5e4b20`;
+- schema baseline van **21 tables**.
+
+## Muc tieu milestone
+
+Week 11 chuyen controlled evidence da co thanh package co the dua truc tiep vao report ma khong overclaim:
+
+```text
+Week 8 controlled adapter evidence
++ Week 10 persistent monitoring evidence
+    -> deterministic consolidation
+    -> metric table
+    -> test-case table
+    -> report-ready claim boundaries
+    -> experiment protocol cho cac metric chua do
+```
+
+Batch nay khong mo rong publishing runtime va khong tu chay live experiment.
+
+## Source evidence locked by hash
+
+Week 8:
+
+- artifact: `docs/evidence/week8_controlled_adapter_evidence.json`;
+- schema: `autopost.week8.controlled_adapter_evidence.v1`;
+- SHA-256:
+  `27FFE4039B49418C54039FBE3B7FECF9C505A3E91F9776414934AAF644867667`;
+- case count = **11**.
+
+Week 10:
+
+- artifact: `docs/evidence/week10_controlled_monitoring_evidence.json`;
+- schema: `autopost.week10.controlled_monitoring_evidence.v1`;
+- SHA-256:
+  `486C31D92507C3ACFC823409899AB9D478B20EDC6CEB1389E5A6F43D14B2F4DC`.
+
+## Week 11 generator + artifacts
+
+Generator:
+
+`tools/build_week11_evaluation_package.py`
+
+Outputs:
+
+- `docs/evidence/week11_thesis_evaluation_package.json`;
+- `docs/evidence/week11_metric_table.csv`;
+- `docs/evidence/week11_test_case_table.csv`.
+
+JSON schema:
+
+`autopost.week11.thesis_evaluation_package.v1`
+
+SHA-256:
+
+`A4CCFFD5FA1D38ABE4C4C8F424E25169F20560466AE348A7209BBCD19B0119C8`
+
+Generator doc truc tiep source artifact va tu tinh hash; khong nhap tay lai cac controlled result.
+
+## Controlled test-case consolidation
+
+Package co **14 controlled test cases**:
+
+- 11 Week 8 BrowserAutomationAdapter/error-classification cases;
+- 3 Week 10 persistent DB filter cases.
+
+Result:
+
+- **14/14 PASS**.
+
+Scope labels chi gom:
+
+- `CONTROLLED_STUB`;
+- `CONTROLLED_IN_MEMORY_DB`.
+
+Khong co test-case nao duoc gan nhan LIVE.
+
+## Week 8 summary trong package
+
+11 controlled cases:
+
+- 5 mapping-success contract cases:
+  - YouTube;
+  - TikTok;
+  - Meta;
+  - X;
+  - Threads.
+- 6 controlled intervention/error cases:
+  - CAPTCHA -> `USER_ACTION_REQUIRED`;
+  - 2FA -> `USER_ACTION_REQUIRED`;
+  - auth expired -> `AUTH_REQUIRED`;
+  - transient network -> `RETRY`;
+  - selector contract -> `FAILED/BROWSER_SELECTOR_ERROR`;
+  - generic browser error -> `FAILED/BROWSER_AUTOMATION_ERROR`.
+
+Outcome counts:
+
+- PUBLISHED = 5;
+- USER_ACTION_REQUIRED = 2;
+- AUTH_REQUIRED = 1;
+- RETRY = 1;
+- FAILED = 2.
+
+Week 8 `PUBLISHED` la controlled injected-stub outcome, **khong** phai real platform post evidence.
+
+## Week 10 summary trong package
+
+Controlled fixture:
+
+- 2 PlatformAccount;
+- 5 PublishTask;
+- 4 PublishAttempt;
+- 3 Schedule.
+
+Controlled values:
+
+- terminal PUBLISHED ratio = **0.5**;
+- attempts with errors = **3/4**;
+- attention signals = **5**;
+- YouTube + selector category filter = 1 task;
+- TikTok + transient category filter = 1 task;
+- September + YouTube schedule filter = 1 schedule.
+
+`terminal_published_ratio` van chi co nghia:
+
+```text
+PUBLISHED / (PUBLISHED + FAILED)
+```
+
+tren persistent terminal task states.
+
+No **khong** phai live-platform publish success rate.
+
+## Metric table
+
+Controlled measured metrics:
+
+- `M-PUB-01`: adapter contract cases = 11;
+- `M-PUB-02`: controlled platform mapping coverage = 5;
+- `M-PUB-03`: intervention/error classification cases = 6;
+- `M-MON-01`: terminal PUBLISHED ratio = 0.5;
+- `M-MON-02`: attempts with errors = 3/4;
+- `M-MON-03`: attention signals = 5.
+
+Required metrics duoc co tinh de `NOT_MEASURED` va blank:
+
+- `M-AI-01`: AI generation success/failure;
+- `M-AI-02`: AI latency;
+- `M-AI-03`: AI retry/attempt count;
+- `M-AI-04`: token usage / estimated cost;
+- `M-TIME-01`: system end-to-end duration;
+- `M-TIME-02`: manual-vs-system time.
+
+Khong duoc dien so cho nhom nay neu chua co approved evaluation dataset/run.
+
+## Report-ready document
+
+Them:
+
+`docs/KLCN_WEEK11_THESIS_EVALUATION_PACKAGE.md`
+
+Tai lieu gom:
+
+- controlled evidence summary;
+- metric table;
+- test-case table;
+- architecture reference map;
+- algorithm wording;
+- publishing reliability/recovery wording;
+- AI evaluation protocol;
+- manual-vs-system protocol;
+- live evidence protocol;
+- claim boundary cho report.
+
+## Algorithm wording authoritative
+
+Ten:
+
+`TFIDF_COSINE_CONTENT_RELEVANCE v1.0`
+
+Chi mo ta la:
+
+- textual/lexical relevance;
+- keyword coverage;
+- platform compliance.
+
+Khong duoc mo ta la:
+
+- deep semantic similarity;
+- embedding similarity;
+- LLM semantic scoring.
+
+## Publishing architecture wording
+
+Current flow:
+
+```text
+Input / Excel / Media
+  -> Product + MediaAsset
+  -> AIRequest + GeneratedContent
+  -> ContentVersion
+  -> TF-IDF/Cosine + keyword/platform checks
+  -> Human Review / Approval
+  -> Schedule + ScheduleTarget
+  -> durable PublishTask
+  -> DatabasePublishQueue
+  -> PublishWorker
+  -> PublishingGateway
+  -> OFFICIAL_API / ASSISTED / BROWSER_AUTOMATION
+  -> PublishAttempt + PublishResult
+  -> Persistent Monitoring
+```
+
+Khong goi queue hien tai la Redis/Celery.
+
+## Experiment protocol prepared
+
+AI experiment sau nay can:
+
+- freeze approved input dataset;
+- ghi model/config/version;
+- giu request IDs de audit;
+- export success/failure, latency, attempt count, tokens, optional cost, quality;
+- khong bo failed rows;
+- aggregate sau khi dataset da freeze.
+
+Manual-vs-system comparison can:
+
+- cung task set;
+- sample ID;
+- manual start/end;
+- system start/end;
+- human review/edit duration;
+- final status;
+- retry/error;
+- cong thuc aggregate ro rang.
+
+Khong dung unittest runtime hoac controlled fixture runtime lam manual-vs-system evidence.
+
+## Focused validation
+
+Focused Week 11/evidence suite:
+
+- **7/7 PASS**.
+
+Bao gom:
+
+- Week 11 package determinism/claim boundary;
+- Week 8 controlled evidence;
+- Week 10 controlled monitoring evidence.
+
+Committed JSON va hai CSV duoc compare voi package regenerate trong regression.
+
+## Full validation
+
+Full source regression:
+
+- **190/190 PASS**;
+- runtime: **53.341s**.
+
+Gates:
+
+- compileall `core engines main.py tests tools migrations`: PASS;
+- `pip check`: PASS — no broken requirements;
+- `node --check web/script.js`: PASS;
+- `import main`: PASS — `WEEK11_EVALUATION_MAIN_IMPORT_OK`;
+- `git diff --check`: PASS.
+
+Synthetic `RuntimeError("synthetic platform error")` van la intentional test path va PASS.
+
+Google Auth van canh bao Python 3.9 EOL; day la environment warning, khong phai regression failure.
+
+## Safety state
+
+Batch #47:
+
+- khong mo Chrome/Playwright live;
+- khong login platform;
+- khong goi social-platform network;
+- khong run real publishing;
+- khong upload/post that;
+- khong bypass CAPTCHA/2FA;
+- khong thay doi `PUBLISH_EXECUTION_ENABLED=false` default.
+
+Package claim boundary ghi:
+
+- controlled_only = true;
+- live_platform_verified = false;
+- manual_comparison_measured = false;
+- approved_ai_dataset_measured = false;
+- browser/network/real_post = false;
+- CAPTCHA/2FA bypass = false.
+
+## Khong duoc overclaim
+
+Checkpoint #47 **khong** chung minh:
+
+- approved-dataset AI success rate/latency/cost;
+- manual-vs-system time reduction;
+- live PostgreSQL provisioning/integration tren may dev;
+- live browser/session validity;
+- current production selector compatibility;
+- real upload/post;
+- platform-side verification;
+- Official API publishing.
+
+Official API adapter van la fail-safe placeholder neu chua co integration/authorization hop le.
+
+## Files milestone
+
+- `tools/build_week11_evaluation_package.py`;
+- `tests/test_week11_evaluation_package.py`;
+- `docs/evidence/week11_thesis_evaluation_package.json`;
+- `docs/evidence/week11_metric_table.csv`;
+- `docs/evidence/week11_test_case_table.csv`;
+- `docs/KLCN_WEEK11_THESIS_EVALUATION_PACKAGE.md`;
+- `docs/KLCN_SYSTEM_ANALYSIS_DESIGN_SYNC.md`.
+
+## Next task authoritative
+
+Week 11 controlled evaluation-package baseline da hoan thanh.
+
+Neu van chua co approved live/test account va khong mo live boundary, batch hop ly tiep theo la:
+
+```text
+Week 11/12 measured-evaluation readiness
++ freeze approved AI evaluation dataset/template
++ manual-vs-system timing sheet/template
++ exporter cho AIRequest/quality metrics
++ final report/result tables chi populate sau khi co so lieu thuc
++ QA Test Build refresh neu can distributable evaluation checkpoint
+```
+
+Khong fabricate metric.
+
+Live browser/session/selector/post evidence chi duoc lam khi user explicit authorize va co test/authorized account.
 
 ---
 
