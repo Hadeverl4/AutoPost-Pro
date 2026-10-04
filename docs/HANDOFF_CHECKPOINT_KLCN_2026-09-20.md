@@ -11,10 +11,10 @@
 - Repo local: `C:\Users\jony\Documents\Automation Project`
 - Remote: `https://github.com/Hadeverl4/AutoPost-Pro.git`
 - Nhánh đang làm: `klcn-refactor`
-- Source/code checkpoint mới nhất: `92f80e1 Add Week 11 thesis evaluation package`.
+- Source/code checkpoint mới nhất: `73cd4d3 Add measured evaluation readiness tooling`.
 - Documentation/rubric closure milestone: `e9a9138 Close Week 1-7 rubric traceability`.
-- Handoff checkpoint truoc batch nay: `94d11b6 Document Week 10 monitoring checkpoint`.
-- Tai thoi diem ghi checkpoint #47, local dang o `92f80e1` va `origin/klcn-refactor` dang o `94d11b6`; se push checkpoint cuoi phien sau khi commit handoff.
+- Handoff checkpoint truoc batch nay: `5d78c9b Document Week 11 evaluation checkpoint`.
+- Tai thoi diem ghi checkpoint #48, local dang o `73cd4d3` va `origin/klcn-refactor` dang o `5d78c9b`; se push checkpoint cuoi phien sau khi commit handoff.
 - Nhánh checkpoint trước KLCN:
   - `checkpoint/pre-klcn-2026-09-08`
   - commit `c1bf686 Checkpoint local changes before KLCN refactor`
@@ -31,7 +31,7 @@ Không merge ngược các nhánh experiment cũ vào `klcn-refactor` nếu chư
 - Trường: HUIT
 - Thời gian chính thức: **11/08/2026 → 03/11/2026**
 - Ngày checkpoint: **20/09/2026**
-- Tiến độ kỹ thuật: **baseline Tuần 7 đã có PlatformAccount health/circuit breaker, local evidence probe và persistent publishing dashboard; bước kế tiếp là controlled adapter evidence / Week 8.**
+- Tiến độ kỹ thuật: **Week 11 controlled evaluation package + Week 11/12 measured-evaluation readiness đã có; chưa freeze approved dataset và chưa có measured AI/manual-vs-system results.**
 
 Nhóm:
 - Mã Nhật Phong — 2001230662 — 14DHTH09
@@ -3788,6 +3788,308 @@ Week 11/12 measured-evaluation readiness
 Khong fabricate metric.
 
 Live browser/session/selector/post evidence chi duoc lam khi user explicit authorize va co test/authorized account.
+
+---
+
+# 48. SESSION CHECKPOINT — WEEK 11/12 MEASURED-EVALUATION READINESS
+
+Source milestone:
+
+- commit: `73cd4d3 Add measured evaluation readiness tooling`;
+- base truoc batch: `5d78c9b Document Week 11 evaluation checkpoint`;
+- batch nay **khong them migration/schema**;
+- Alembic head van la `d91a7c5e4b20`;
+- schema baseline van **21 tables**.
+
+## Muc tieu milestone
+
+Batch nay chi chuan bi tooling de do metric KLCN bang so lieu that sau nay:
+
+```text
+approved sample selection
+    -> dataset CSV
+    -> frozen/hash-locked manifest
+    -> run every frozen sample through persistent AI pipeline
+    -> sample_id -> AIRequest.id run map
+    -> read-only DB metric export
+    -> manual-vs-system timing on same task set
+    -> final report metrics only when dataset coverage is complete
+```
+
+Khong co metric AI/manual nao duoc fabricate hoac populate tu controlled fixture.
+
+## Evaluation package moi
+
+Core:
+
+- `core/evaluation/metrics.py`;
+- `core/evaluation/timing.py`.
+
+CLI:
+
+- `tools/freeze_ai_evaluation_dataset.py`;
+- `tools/export_ai_evaluation_metrics.py`;
+- `tools/summarize_manual_vs_system.py`.
+
+Templates:
+
+- `docs/evaluation/ai_evaluation_dataset_template.csv`;
+- `docs/evaluation/ai_evaluation_run_map_template.csv`;
+- `docs/evaluation/manual_vs_system_timing_template.csv`;
+- `docs/evaluation/README.md`.
+
+Technical doc:
+
+- `docs/KLCN_WEEK11_12_MEASURED_EVALUATION_READINESS.md`.
+
+## Dataset freeze contract
+
+Frozen dataset schema:
+
+`autopost.evaluation.ai_dataset.v1`
+
+Required dataset fields:
+
+- unique `sample_id`;
+- `source_filename`;
+- `source_text`;
+- `target_platforms`.
+
+`target_keywords` va `notes` optional.
+
+Freeze tool:
+
+- normalize dataset;
+- tinh SHA-256 tren canonical payload;
+- ghi dataset name/version;
+- ghi `approved_by` audit label;
+- ghi frozen timestamp;
+- ghi `measurement_state=FROZEN_NOT_MEASURED`.
+
+`approved_by` chi la audit label do nguoi chay nhap, khong phai digital signature va khong tu chung minh giao vien da phe duyet.
+
+Neu frozen rows bi sua sau freeze, exporter reject vi SHA-256 mismatch.
+
+Checkpoint #48 **chua freeze approved dataset nao**.
+
+## Run-map / anti-cherry-pick contract
+
+Moi frozen sample bat buoc phai co mot row trong run map.
+
+Rules:
+
+- missing frozen sample -> reject;
+- duplicate sample -> reject;
+- unknown sample -> reject;
+- `ai_request_id` neu co phai la UUID;
+- sample chua tao duoc AIRequest van phai giu row, de request ID trong.
+
+Muc tieu la khong silently drop case loi khoi denominator.
+
+## Read-only AI metrics exporter
+
+Exporter chi doc:
+
+- `AIRequest`;
+- `GeneratedContent`;
+- `ContentQualityResult`.
+
+Exporter khong:
+
+- goi Gemini;
+- mutate AIRequest/DB state;
+- evaluate lai content;
+- dispatch schedule;
+- run worker;
+- publish.
+
+Per-sample evidence gom:
+
+- request ID/status/model/prompt hash;
+- timestamps/latency/attempt count;
+- input/output tokens;
+- estimated cost;
+- error message;
+- content/generated/version/quality IDs;
+- relevance/keyword coverage/platform compliance/overall score.
+
+`prompt_text` **khong duoc export**.
+
+## Success-rate completeness rule
+
+AI success rate chi duoc tinh khi:
+
+1. run map cover day du frozen dataset;
+2. moi mapped AIRequest ton tai;
+3. moi request da terminal;
+4. khong con `PENDING` / `PROCESSING`.
+
+Neu chua day du:
+
+- `measurement_status=INCOMPLETE`;
+- `success_rate=null`.
+
+Formula khi complete:
+
+```text
+SUCCESS request count / frozen dataset sample count
+```
+
+## Quality baseline policy
+
+Neu generated ContentVersion co nhieu `ContentQualityResult`:
+
+- exporter dung **first persisted quality result** cua version do;
+- khong chon score cao nhat;
+- khong de later manual re-evaluation silently thay experiment baseline.
+
+Regression co case baseline overall = 85 va later recheck = 99; exporter van lay 85.
+
+TF-IDF/cosine van chi duoc mo ta la lexical/textual relevance.
+
+## Manual-vs-system timing
+
+Timing sheet bat buoc co ISO-8601 timestamp **co timezone**:
+
+- manual start/end;
+- system workflow start/end;
+- human review start/end;
+- final status.
+
+Review interval phai nam ben trong system workflow interval.
+
+Summarizer ho tro `--manifest` de enforce exact same sample set voi frozen AI dataset.
+
+Aggregate:
+
+- median manual duration;
+- median system workflow duration;
+- median review duration;
+- median time saved;
+- median-based time reduction percent.
+
+Khong dung:
+
+- unittest runtime;
+- build runtime;
+- controlled fixture runtime;
+- PyInstaller runtime;
+
+lam manual-vs-system workflow metric.
+
+## Focused validation
+
+Evaluation-readiness tests:
+
+- **6/6 PASS**.
+
+Evaluation + Week 11 package focused:
+
+- **10/10 PASS**.
+
+Focused regression bao ve:
+
+- hash tamper detection;
+- freeze manifest;
+- full frozen-dataset coverage;
+- missing sample khong duoc drop;
+- incomplete dataset -> no success rate;
+- first quality result baseline;
+- manual/system timezone va interval validation;
+- exact same sample-set enforcement.
+
+## Full validation
+
+Full source regression:
+
+- **196/196 PASS**;
+- runtime: **107.087s**.
+
+Gates:
+
+- compileall `core engines main.py tests tools migrations`: PASS;
+- `pip check`: PASS — no broken requirements;
+- `node --check web/script.js`: PASS;
+- `import main; import core.evaluation.metrics; import core.evaluation.timing`: PASS;
+- marker: `EVALUATION_READINESS_IMPORT_OK`;
+- `git diff --check`: PASS.
+
+Synthetic `RuntimeError("synthetic platform error")` trong batch-progress regression van la intentional PASS path.
+
+Google Auth Python 3.9 EOL warning van la environment warning, khong phai test failure.
+
+## Current measurement state
+
+READY:
+
+- dataset template;
+- dataset freeze/hash tool;
+- run-map template;
+- AI DB exporter;
+- manual/system timing template;
+- timing summarizer.
+
+NOT FROZEN / NOT MEASURED:
+
+- approved AI evaluation dataset;
+- actual AI success/failure rate;
+- actual AI latency/retry/token/cost aggregate;
+- actual AI quality aggregate tren approved dataset;
+- actual system end-to-end duration;
+- actual manual-vs-system time reduction.
+
+Do do cac metric `M-AI-01..04` va `M-TIME-01..02` van phai giu `NOT_MEASURED`.
+
+## Safety state
+
+Batch #48:
+
+- khong goi Gemini live;
+- khong mo Chrome/Playwright;
+- khong login platform;
+- khong goi social-platform network;
+- khong run worker/publishing;
+- khong upload/post that;
+- khong bypass CAPTCHA/2FA;
+- khong thay doi `PUBLISH_EXECUTION_ENABLED=false` default;
+- khong commit key/cookie/profile.
+
+## Khong duoc overclaim
+
+Checkpoint #48 **khong** chung minh:
+
+- approved dataset da duoc giao vien/user freeze;
+- AI metric thuc da duoc do;
+- manual-vs-system metric thuc da duoc do;
+- live PostgreSQL integration da validated tren dev machine;
+- live browser/session/selector validity;
+- real publish/platform verification;
+- Official API publishing.
+
+Unit-test fixture numbers chi dung de verify cong thuc/tooling, **khong duoc dua vao final thesis result table**.
+
+## Next task authoritative
+
+Readiness tooling da hoan thanh.
+
+De chuyen sang measured evidence can human/project-owner input:
+
+```text
+1. Chon tap sample evaluation duoc phep dung
+2. Xac nhan day la dataset chinh thuc cho lan do
+3. Freeze dataset version/hash
+4. Chay moi sample qua persistent AI pipeline
+5. Map day du sample_id -> AIRequest.id
+6. Do manual/system tren dung cung task set
+7. Export + verify completeness
+8. Chi sau do populate final KLCN result tables
+```
+
+Khong tu dong coi workbook/Excel hien co la approved evaluation dataset neu user chua xac nhan.
+
+Neu chua san sang chon dataset, batch source an toan tiep theo co the la **Week 12 final-result integration scaffold** chi chap nhan measured/complete exports, nhung van khong populate so lieu.
+
+Live browser/session/selector/post evidence van la boundary rieng va can explicit authorization.
 
 ---
 
