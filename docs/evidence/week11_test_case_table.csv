@@ -1,0 +1,15 @@
+﻿id,layer,case,platform,expected,observed,error_code,failure_category,result,scope
+W8-01,BrowserAutomationAdapter controlled evidence,mapping_success_youtube,youtube,PUBLISHED,PUBLISHED,,,PASS,CONTROLLED_STUB
+W8-02,BrowserAutomationAdapter controlled evidence,mapping_success_tiktok,tiktok,PUBLISHED,PUBLISHED,,,PASS,CONTROLLED_STUB
+W8-03,BrowserAutomationAdapter controlled evidence,mapping_success_meta,meta,PUBLISHED,PUBLISHED,,,PASS,CONTROLLED_STUB
+W8-04,BrowserAutomationAdapter controlled evidence,mapping_success_x,x,PUBLISHED,PUBLISHED,,,PASS,CONTROLLED_STUB
+W8-05,BrowserAutomationAdapter controlled evidence,mapping_success_threads,threads,PUBLISHED,PUBLISHED,,,PASS,CONTROLLED_STUB
+W8-06,BrowserAutomationAdapter controlled evidence,captcha_intervention,youtube,USER_ACTION_REQUIRED,USER_ACTION_REQUIRED,USER_ACTION_REQUIRED,USER_INTERVENTION,PASS,CONTROLLED_STUB
+W8-07,BrowserAutomationAdapter controlled evidence,two_factor_intervention,youtube,USER_ACTION_REQUIRED,USER_ACTION_REQUIRED,USER_ACTION_REQUIRED,USER_INTERVENTION,PASS,CONTROLLED_STUB
+W8-08,BrowserAutomationAdapter controlled evidence,auth_expired,youtube,AUTH_REQUIRED,AUTH_REQUIRED,AUTH_REQUIRED,AUTHENTICATION,PASS,CONTROLLED_STUB
+W8-09,BrowserAutomationAdapter controlled evidence,transient_network,youtube,RETRY,RETRY,BROWSER_TEMPORARY,TRANSIENT,PASS,CONTROLLED_STUB
+W8-10,BrowserAutomationAdapter controlled evidence,selector_contract,youtube,FAILED,FAILED,BROWSER_SELECTOR_ERROR,SELECTOR_OR_UI_CONTRACT,PASS,CONTROLLED_STUB
+W8-11,BrowserAutomationAdapter controlled evidence,generic_browser_error,youtube,FAILED,FAILED,BROWSER_AUTOMATION_ERROR,BROWSER_AUTOMATION,PASS,CONTROLLED_STUB
+W10-F01,Persistent monitoring DB filter,youtube_selector_contract_filter,youtube,1 matching task,1,,,PASS,CONTROLLED_IN_MEMORY_DB
+W10-F02,Persistent monitoring DB filter,tiktok_transient_filter,tiktok,1 matching task,1,,,PASS,CONTROLLED_IN_MEMORY_DB
+W10-F03,Persistent monitoring DB filter,september_youtube_schedule_filter,youtube,1 matching schedule,1,,,PASS,CONTROLLED_IN_MEMORY_DB

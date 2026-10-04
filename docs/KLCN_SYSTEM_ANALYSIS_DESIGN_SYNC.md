@@ -1553,3 +1553,94 @@ Safety flags trong artifact:
 Tai lieu chi tiet: `docs/KLCN_WEEK10_PERSISTENT_MONITORING_DRILLDOWN.md`.
 
 Milestone nay van la controlled/persistent monitoring evidence, khong phai live platform verification.
+
+## 27. Week 11 thesis evaluation package
+
+Week 11 khong mo rong publishing runtime. Muc tieu la consolidate evidence thanh package co the dung khi viet bao cao ma khong overclaim.
+
+### Source evidence
+
+Package doc truc tiep:
+
+- Week 8 controlled adapter artifact:
+  - `docs/evidence/week8_controlled_adapter_evidence.json`;
+  - SHA-256 `27FFE4039B49418C54039FBE3B7FECF9C505A3E91F9776414934AAF644867667`;
+  - 11 controlled cases.
+- Week 10 monitoring artifact:
+  - `docs/evidence/week10_controlled_monitoring_evidence.json`;
+  - SHA-256 `486C31D92507C3ACFC823409899AB9D478B20EDC6CEB1389E5A6F43D14B2F4DC`.
+
+Generator:
+
+`tools/build_week11_evaluation_package.py`
+
+Outputs:
+
+- `docs/evidence/week11_thesis_evaluation_package.json`;
+- `docs/evidence/week11_metric_table.csv`;
+- `docs/evidence/week11_test_case_table.csv`.
+
+### Controlled test-case consolidation
+
+Package hien co 14 controlled test cases:
+
+- 11 Week 8 adapter/intervention/error-classification cases;
+- 3 Week 10 DB filter cases.
+
+Tat ca row deu co scope ro rang:
+
+- `CONTROLLED_STUB`;
+- `CONTROLLED_IN_MEMORY_DB`.
+
+Khong co row nao duoc gan LIVE.
+
+### Metric separation
+
+Controlled metrics co the bao cao trong technical validation:
+
+- 11 adapter contract cases;
+- 5 platform mapping groups;
+- 6 controlled intervention/error cases;
+- terminal PUBLISHED ratio = 0.5 tren fixture;
+- attempts with errors = 3/4;
+- attention signals = 5.
+
+Metric bat buoc nhung **NOT_MEASURED**:
+
+- AI success/failure;
+- AI latency;
+- AI retry/attempt count;
+- token usage / estimated cost;
+- system end-to-end duration;
+- manual-vs-system time.
+
+Khong duoc dien so cho cac metric nay neu chua co approved evaluation dataset/run.
+
+### Report wording boundary
+
+`terminal_published_ratio` khong phai live-platform success rate.
+
+Week 8 `PUBLISHED` outcome la controlled stub completion, khong phai proof bai da duoc dang that.
+
+TF-IDF/cosine duoc mo ta la lexical/textual relevance, khong phai deep semantic similarity.
+
+Current queue la `DatabasePublishQueue`, khong phai Redis/Celery.
+
+Official API adapter van fail-safe placeholder neu chua co integration/authorization hop le.
+
+### Next measured experiment boundary
+
+AI evaluation va manual-vs-system comparison can:
+
+- dataset freeze;
+- request/sample IDs co the audit;
+- khong bo failed rows;
+- cung task set cho manual/system;
+- elapsed/review duration ro rang;
+- cong thuc aggregate duoc ghi ro.
+
+Live browser/session/selector/post evidence van can explicit authorization va test/authorized account.
+
+Tai lieu chi tiet:
+
+`docs/KLCN_WEEK11_THESIS_EVALUATION_PACKAGE.md`

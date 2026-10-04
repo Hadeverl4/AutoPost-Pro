@@ -1,0 +1,13 @@
+﻿id,area,metric,definition,measurement_status,value,evidence,claim_boundary
+M-AI-01,AI,Generation success/failure,Count/ratio derived from AIRequest.status on an approved evaluation dataset,NOT_MEASURED,,Persistence support exists; Week 11 controlled package has no approved AI experiment dataset,Do not fabricate success rate
+M-AI-02,AI,Generation latency,Aggregate AIRequest.latency_ms on an approved evaluation dataset,NOT_MEASURED,,AIRequest.latency_ms is persisted,Requires measured dataset
+M-AI-03,AI,Retry/attempt count,Aggregate AIRequest.attempt_count on an approved evaluation dataset,NOT_MEASURED,,AIRequest.attempt_count is persisted,Requires measured dataset
+M-AI-04,AI,Token usage / estimated cost,Input/output tokens and optional configured price estimate,NOT_MEASURED,,Token/cost fields are supported by persistent AI pipeline,Cost depends on configured pricing and measured requests
+M-PUB-01,Publishing,Controlled adapter contract cases,Number of deterministic Week 8 adapter evidence cases,CONTROLLED_MEASURED,11,week8_controlled_adapter_evidence.json,Controlled stubs only; not live-platform E2E
+M-PUB-02,Publishing,Controlled platform mapping coverage,Distinct platforms with mapping_success_* controlled cases,CONTROLLED_MEASURED,5,week8_controlled_adapter_evidence.json,"Contract mapping coverage, not current live selector compatibility"
+M-PUB-03,Publishing,Controlled intervention/error classification cases,Week 8 cases whose outcome is not PUBLISHED,CONTROLLED_MEASURED,6,week8_controlled_adapter_evidence.json,Synthetic controlled failures
+M-MON-01,Monitoring,Terminal PUBLISHED ratio,PUBLISHED / (PUBLISHED + FAILED) over persistent terminal PublishTask states,CONTROLLED_MEASURED,0.5,week10_controlled_monitoring_evidence.json,Not live-platform publish success rate
+M-MON-02,Monitoring,Attempts with errors,Persisted attempts with error_code or error_message / total attempts,CONTROLLED_MEASURED,3/4,week10_controlled_monitoring_evidence.json,Controlled in-memory fixture
+M-MON-03,Monitoring,Attention signals,Aggregate controlled account/task/schedule attention signals,CONTROLLED_MEASURED,5,week10_controlled_monitoring_evidence.json,"Controlled fixture, not production incident rate"
+M-TIME-01,Processing time,System end-to-end duration,Elapsed time over an approved evaluation run,NOT_MEASURED,,Required by Week 1-7 closure; timestamps exist,Requires approved evaluation run
+M-TIME-02,Manual comparison,Manual-vs-system time,Manual workflow duration compared with AutoPost Pro workflow duration,NOT_MEASURED,,Required experiment artifact from official proposal closure,Do not invent manual baseline

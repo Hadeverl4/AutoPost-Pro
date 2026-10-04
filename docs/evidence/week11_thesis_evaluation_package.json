@@ -1,0 +1,350 @@
+{
+  "claim_boundary": {
+    "approved_ai_dataset_measured": false,
+    "browser_opened_for_this_package": false,
+    "captcha_or_2fa_bypassed": false,
+    "controlled_only": true,
+    "live_platform_verified": false,
+    "manual_comparison_measured": false,
+    "network_accessed_for_this_package": false,
+    "real_post_performed_for_this_package": false
+  },
+  "controlled_summary": {
+    "test_case_count": 14,
+    "test_case_pass_count": 14,
+    "week10_attempts_total": 4,
+    "week10_attempts_with_errors": 3,
+    "week10_attention_total": 5,
+    "week10_terminal_published_ratio": 0.5,
+    "week8_failure_category_counts": {
+      "AUTHENTICATION": 1,
+      "BROWSER_AUTOMATION": 1,
+      "SELECTOR_OR_UI_CONTRACT": 1,
+      "TRANSIENT": 1,
+      "USER_INTERVENTION": 2
+    },
+    "week8_outcome_counts": {
+      "AUTH_REQUIRED": 1,
+      "FAILED": 2,
+      "PUBLISHED": 5,
+      "RETRY": 1,
+      "USER_ACTION_REQUIRED": 2
+    }
+  },
+  "metric_table": [
+    {
+      "area": "AI",
+      "claim_boundary": "Do not fabricate success rate",
+      "definition": "Count/ratio derived from AIRequest.status on an approved evaluation dataset",
+      "evidence": "Persistence support exists; Week 11 controlled package has no approved AI experiment dataset",
+      "id": "M-AI-01",
+      "measurement_status": "NOT_MEASURED",
+      "metric": "Generation success/failure",
+      "value": ""
+    },
+    {
+      "area": "AI",
+      "claim_boundary": "Requires measured dataset",
+      "definition": "Aggregate AIRequest.latency_ms on an approved evaluation dataset",
+      "evidence": "AIRequest.latency_ms is persisted",
+      "id": "M-AI-02",
+      "measurement_status": "NOT_MEASURED",
+      "metric": "Generation latency",
+      "value": ""
+    },
+    {
+      "area": "AI",
+      "claim_boundary": "Requires measured dataset",
+      "definition": "Aggregate AIRequest.attempt_count on an approved evaluation dataset",
+      "evidence": "AIRequest.attempt_count is persisted",
+      "id": "M-AI-03",
+      "measurement_status": "NOT_MEASURED",
+      "metric": "Retry/attempt count",
+      "value": ""
+    },
+    {
+      "area": "AI",
+      "claim_boundary": "Cost depends on configured pricing and measured requests",
+      "definition": "Input/output tokens and optional configured price estimate",
+      "evidence": "Token/cost fields are supported by persistent AI pipeline",
+      "id": "M-AI-04",
+      "measurement_status": "NOT_MEASURED",
+      "metric": "Token usage / estimated cost",
+      "value": ""
+    },
+    {
+      "area": "Publishing",
+      "claim_boundary": "Controlled stubs only; not live-platform E2E",
+      "definition": "Number of deterministic Week 8 adapter evidence cases",
+      "evidence": "week8_controlled_adapter_evidence.json",
+      "id": "M-PUB-01",
+      "measurement_status": "CONTROLLED_MEASURED",
+      "metric": "Controlled adapter contract cases",
+      "value": "11"
+    },
+    {
+      "area": "Publishing",
+      "claim_boundary": "Contract mapping coverage, not current live selector compatibility",
+      "definition": "Distinct platforms with mapping_success_* controlled cases",
+      "evidence": "week8_controlled_adapter_evidence.json",
+      "id": "M-PUB-02",
+      "measurement_status": "CONTROLLED_MEASURED",
+      "metric": "Controlled platform mapping coverage",
+      "value": "5"
+    },
+    {
+      "area": "Publishing",
+      "claim_boundary": "Synthetic controlled failures",
+      "definition": "Week 8 cases whose outcome is not PUBLISHED",
+      "evidence": "week8_controlled_adapter_evidence.json",
+      "id": "M-PUB-03",
+      "measurement_status": "CONTROLLED_MEASURED",
+      "metric": "Controlled intervention/error classification cases",
+      "value": "6"
+    },
+    {
+      "area": "Monitoring",
+      "claim_boundary": "Not live-platform publish success rate",
+      "definition": "PUBLISHED / (PUBLISHED + FAILED) over persistent terminal PublishTask states",
+      "evidence": "week10_controlled_monitoring_evidence.json",
+      "id": "M-MON-01",
+      "measurement_status": "CONTROLLED_MEASURED",
+      "metric": "Terminal PUBLISHED ratio",
+      "value": "0.5"
+    },
+    {
+      "area": "Monitoring",
+      "claim_boundary": "Controlled in-memory fixture",
+      "definition": "Persisted attempts with error_code or error_message / total attempts",
+      "evidence": "week10_controlled_monitoring_evidence.json",
+      "id": "M-MON-02",
+      "measurement_status": "CONTROLLED_MEASURED",
+      "metric": "Attempts with errors",
+      "value": "3/4"
+    },
+    {
+      "area": "Monitoring",
+      "claim_boundary": "Controlled fixture, not production incident rate",
+      "definition": "Aggregate controlled account/task/schedule attention signals",
+      "evidence": "week10_controlled_monitoring_evidence.json",
+      "id": "M-MON-03",
+      "measurement_status": "CONTROLLED_MEASURED",
+      "metric": "Attention signals",
+      "value": "5"
+    },
+    {
+      "area": "Processing time",
+      "claim_boundary": "Requires approved evaluation run",
+      "definition": "Elapsed time over an approved evaluation run",
+      "evidence": "Required by Week 1-7 closure; timestamps exist",
+      "id": "M-TIME-01",
+      "measurement_status": "NOT_MEASURED",
+      "metric": "System end-to-end duration",
+      "value": ""
+    },
+    {
+      "area": "Manual comparison",
+      "claim_boundary": "Do not invent manual baseline",
+      "definition": "Manual workflow duration compared with AutoPost Pro workflow duration",
+      "evidence": "Required experiment artifact from official proposal closure",
+      "id": "M-TIME-02",
+      "measurement_status": "NOT_MEASURED",
+      "metric": "Manual-vs-system time",
+      "value": ""
+    }
+  ],
+  "schema": "autopost.week11.thesis_evaluation_package.v1",
+  "source_artifacts": {
+    "week10": {
+      "attempt_count": 4,
+      "path": "docs/evidence/week10_controlled_monitoring_evidence.json",
+      "schedule_count": 3,
+      "sha256": "486C31D92507C3ACFC823409899AB9D478B20EDC6CEB1389E5A6F43D14B2F4DC",
+      "task_count": 5
+    },
+    "week8": {
+      "case_count": 11,
+      "path": "docs/evidence/week8_controlled_adapter_evidence.json",
+      "sha256": "27FFE4039B49418C54039FBE3B7FECF9C505A3E91F9776414934AAF644867667"
+    }
+  },
+  "test_case_table": [
+    {
+      "case": "mapping_success_youtube",
+      "error_code": "",
+      "expected": "PUBLISHED",
+      "failure_category": "",
+      "id": "W8-01",
+      "layer": "BrowserAutomationAdapter controlled evidence",
+      "observed": "PUBLISHED",
+      "platform": "youtube",
+      "result": "PASS",
+      "scope": "CONTROLLED_STUB"
+    },
+    {
+      "case": "mapping_success_tiktok",
+      "error_code": "",
+      "expected": "PUBLISHED",
+      "failure_category": "",
+      "id": "W8-02",
+      "layer": "BrowserAutomationAdapter controlled evidence",
+      "observed": "PUBLISHED",
+      "platform": "tiktok",
+      "result": "PASS",
+      "scope": "CONTROLLED_STUB"
+    },
+    {
+      "case": "mapping_success_meta",
+      "error_code": "",
+      "expected": "PUBLISHED",
+      "failure_category": "",
+      "id": "W8-03",
+      "layer": "BrowserAutomationAdapter controlled evidence",
+      "observed": "PUBLISHED",
+      "platform": "meta",
+      "result": "PASS",
+      "scope": "CONTROLLED_STUB"
+    },
+    {
+      "case": "mapping_success_x",
+      "error_code": "",
+      "expected": "PUBLISHED",
+      "failure_category": "",
+      "id": "W8-04",
+      "layer": "BrowserAutomationAdapter controlled evidence",
+      "observed": "PUBLISHED",
+      "platform": "x",
+      "result": "PASS",
+      "scope": "CONTROLLED_STUB"
+    },
+    {
+      "case": "mapping_success_threads",
+      "error_code": "",
+      "expected": "PUBLISHED",
+      "failure_category": "",
+      "id": "W8-05",
+      "layer": "BrowserAutomationAdapter controlled evidence",
+      "observed": "PUBLISHED",
+      "platform": "threads",
+      "result": "PASS",
+      "scope": "CONTROLLED_STUB"
+    },
+    {
+      "case": "captcha_intervention",
+      "error_code": "USER_ACTION_REQUIRED",
+      "expected": "USER_ACTION_REQUIRED",
+      "failure_category": "USER_INTERVENTION",
+      "id": "W8-06",
+      "layer": "BrowserAutomationAdapter controlled evidence",
+      "observed": "USER_ACTION_REQUIRED",
+      "platform": "youtube",
+      "result": "PASS",
+      "scope": "CONTROLLED_STUB"
+    },
+    {
+      "case": "two_factor_intervention",
+      "error_code": "USER_ACTION_REQUIRED",
+      "expected": "USER_ACTION_REQUIRED",
+      "failure_category": "USER_INTERVENTION",
+      "id": "W8-07",
+      "layer": "BrowserAutomationAdapter controlled evidence",
+      "observed": "USER_ACTION_REQUIRED",
+      "platform": "youtube",
+      "result": "PASS",
+      "scope": "CONTROLLED_STUB"
+    },
+    {
+      "case": "auth_expired",
+      "error_code": "AUTH_REQUIRED",
+      "expected": "AUTH_REQUIRED",
+      "failure_category": "AUTHENTICATION",
+      "id": "W8-08",
+      "layer": "BrowserAutomationAdapter controlled evidence",
+      "observed": "AUTH_REQUIRED",
+      "platform": "youtube",
+      "result": "PASS",
+      "scope": "CONTROLLED_STUB"
+    },
+    {
+      "case": "transient_network",
+      "error_code": "BROWSER_TEMPORARY",
+      "expected": "RETRY",
+      "failure_category": "TRANSIENT",
+      "id": "W8-09",
+      "layer": "BrowserAutomationAdapter controlled evidence",
+      "observed": "RETRY",
+      "platform": "youtube",
+      "result": "PASS",
+      "scope": "CONTROLLED_STUB"
+    },
+    {
+      "case": "selector_contract",
+      "error_code": "BROWSER_SELECTOR_ERROR",
+      "expected": "FAILED",
+      "failure_category": "SELECTOR_OR_UI_CONTRACT",
+      "id": "W8-10",
+      "layer": "BrowserAutomationAdapter controlled evidence",
+      "observed": "FAILED",
+      "platform": "youtube",
+      "result": "PASS",
+      "scope": "CONTROLLED_STUB"
+    },
+    {
+      "case": "generic_browser_error",
+      "error_code": "BROWSER_AUTOMATION_ERROR",
+      "expected": "FAILED",
+      "failure_category": "BROWSER_AUTOMATION",
+      "id": "W8-11",
+      "layer": "BrowserAutomationAdapter controlled evidence",
+      "observed": "FAILED",
+      "platform": "youtube",
+      "result": "PASS",
+      "scope": "CONTROLLED_STUB"
+    },
+    {
+      "case": "youtube_selector_contract_filter",
+      "error_code": "",
+      "expected": "1 matching task",
+      "failure_category": "",
+      "id": "W10-F01",
+      "layer": "Persistent monitoring DB filter",
+      "observed": "1",
+      "platform": "youtube",
+      "result": "PASS",
+      "scope": "CONTROLLED_IN_MEMORY_DB"
+    },
+    {
+      "case": "tiktok_transient_filter",
+      "error_code": "",
+      "expected": "1 matching task",
+      "failure_category": "",
+      "id": "W10-F02",
+      "layer": "Persistent monitoring DB filter",
+      "observed": "1",
+      "platform": "tiktok",
+      "result": "PASS",
+      "scope": "CONTROLLED_IN_MEMORY_DB"
+    },
+    {
+      "case": "september_youtube_schedule_filter",
+      "error_code": "",
+      "expected": "1 matching schedule",
+      "failure_category": "",
+      "id": "W10-F03",
+      "layer": "Persistent monitoring DB filter",
+      "observed": "1",
+      "platform": "youtube",
+      "result": "PASS",
+      "scope": "CONTROLLED_IN_MEMORY_DB"
+    }
+  ],
+  "unmeasured_required_evidence": [
+    "AI success/failure on an approved evaluation dataset",
+    "AI latency/retry/token/cost aggregates on an approved evaluation dataset",
+    "system end-to-end processing duration on an approved evaluation run",
+    "manual-vs-system time comparison",
+    "live browser/session/selector evidence unless explicitly authorized",
+    "real platform publish and platform-side verification unless explicitly authorized",
+    "live PostgreSQL provisioning/integration validation on the target machine"
+  ]
+}
