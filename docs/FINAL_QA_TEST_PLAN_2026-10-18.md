@@ -32,7 +32,7 @@ Quy ước trạng thái tracker trong `docs/FINAL_QA_TRACKER.csv`:
 | ID | Gate | Trạng thái | Bằng chứng |
 |---|---|---|---|
 | QA-01 | Git baseline clean | PASS | `a7f6b6b == origin/klcn-refactor`; `git status -sb` sạch trước batch tài liệu |
-| QA-02 | Unit + integration regression | PASS | `python -m unittest discover -s tests -v`; **209/209 PASS**, **94.900s**, 18/10 (includes 6 QA migration + 6 QA launcher safety tests) |
+| QA-02 | Unit + integration regression | PASS | `python -m unittest discover -s tests -v`; **218/218 PASS**, **113.677s**, 18/10 (includes 9 new QA ADMIN bootstrap safety tests) |
 | QA-03 | Python compileall + import | PASS | `compileall` và `import main` → `AUTOMATED_REGRESSION_IMPORT_OK` |
 | QA-04 | Dependency consistency | PASS | `python -m pip check`; `No broken requirements found` |
 | QA-05 | JavaScript syntax | PASS | `node --check` cho `web/script.js`, `web/support_portal.js`, `web/admin_portal.js` |
@@ -56,6 +56,8 @@ Quy ước trạng thái tracker trong `docs/FINAL_QA_TRACKER.csv`:
 | QA-23 | Isolated authenticated QA HTTP launcher readiness | PASS (automated safety tests) | `tools/run_qa_server.py` prepared for QA database only, localhost 8001, enforced Auth, publishing OFF. **Not a claim of live HTTP PASS**. See `docs/KLCN_LIVE_AUTH_SUPPORT_QA_RUNBOOK_2026-10-18.md` |
 | QA-24 | Real isolated QA HTTP Guest access checks | PASS | Owner actual Uvicorn startup on `127.0.0.1:8001` with QA database, auth enforced; assistant read-only GET independently verified `/api/runtime-info` 200, `/api/auth/session` 200 Guest, `/login` 200, `/api/auth/me` 401 and `/api/support/tickets` 401. Authenticated operations still PENDING. Evidence `docs/evidence/FINAL_QA_LIVE_LOCAL_AUTH_GUEST_2026-10-18.md` |
 | QA-25 | Real USER ticket saved to QA PostgreSQL | PASS (owner confirmation) | Owner said ticket submitted from USER UI was visible via read-only SQL joining `support_tickets` with `support_messages` in pgAdmin. No contents/screenshots furnished to assistant. Evidence `docs/evidence/FINAL_QA_LIVE_USER_TICKET_OWNER_CONFIRMED_2026-10-18.md` |
+| QA-26 | Guarded QA ADMIN bootstrap tool readiness | PASS (automated only) | `tools/bootstrap_qa_admin.py` prepared with fixed `autopost_klcn_qa`, `qa-admin-01@example.invalid`, strict owner/revision/RBAC guards and 9/9 safety tests PASS. No real ADMIN created yet. Evidence `docs/evidence/FINAL_QA_ADMIN_BOOTSTRAP_READINESS_2026-10-18.md` |
+| QA-27 | Real QA ADMIN creation + login | PENDING | Owner has not run the new tool with their local QA passwords. Requires authenticated QA ADMIN session at `localhost:8001/admin` and no changes to any existing account |
 
 **Lưu ý:** Các dòng `[OK] PostgreSQL connection successful` xuất hiện bên trong unittest `test_database_setup` là **mock/test double**. Không được dùng làm live PostgreSQL PASS. `synthetic platform error`/HTTP 403/500/503 trong test log là fixture lỗi có chủ đích; full test suite vẫn PASS.
 
@@ -84,16 +86,16 @@ git diff --check
 
 **PASS:** 0 failed/errors, exit 0 cho mọi command, log gắn commit. **Release blocker:** regression fail, import/compile fail, dependency conflict.
 
-### Gate B — PostgreSQL thật (BLOCKED)
+### Gate B — PostgreSQL thật (QA migration PASS)
 
 1. Kiểm tra PostgreSQL Server đã chạy, đúng port/user/database — **không cài hệ thống, không reset mật khẩu, không sửa database đang có bằng automation**.
 2. Chạy read-only `tools/database_setup.py --check`; cần kết nối OK và current migration head.
 3. Nếu cần test migration, xin xác nhận để tạo **database test riêng**, có tên/credentials riêng. Không chạy `upgrade head` trên DB dữ liệu thật khi chưa đồng ý.
 4. Kiểm thử CRUD và transaction trên DB test; không commit credentials, không đưa URL có password vào evidence.
 
-**PASS:** connection + correct migration + expected table footprint + API smoke trên DB test. **Hiện tại:** timeout; **blocker thực** cho integration/deployment evidence.
+**Hiện tại:** PostgreSQL 18 QA connection/owner + 5 Alembic upgrades to `d91a7c5e4b20` PASS, 21 public objects; localhost:8001 Guest HTTP smoke PASS. USER ticket persistence được owner xác nhận. Auth/RBAC/CSKH hai chiều trên tài khoản thật vẫn PENDING; không coi migration PASS là toàn bộ API E2E PASS.
 
-### Gate C — Clean-start HTTP / demo API (BLOCKED theo B)
+### Gate C — Clean-start HTTP / demo API (PARTIAL PASS, E2E PENDING)
 
 Tại test DB hoặc QA config cô lập:
 

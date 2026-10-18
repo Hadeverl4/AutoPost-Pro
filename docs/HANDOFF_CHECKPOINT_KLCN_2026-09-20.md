@@ -4495,4 +4495,20 @@ QA tracker: new **QA-25 PASS (owner confirmation)**; QA-08 continues PENDING for
 
 Next phase: require explicit owner permission to create a disposable QA ADMIN account via safely guarded, QA-only bootstrap, then use ADMIN to create/support role account through existing role-management UI/API and manually test SUPPORT reply -> USER receives message. No run of `Setup_Database.bat` or legacy batch posting. Preserve current QA ticket and port 8001 server.
 
+# 64. GUARDED QA ADMIN BOOTSTRAP READY; OWNER MUST RUN LOCALLY — 18/10/2026
+
+Owner explicitly agreed to prepare a safe tool for creating one disposable **ADMIN** for testing SUPPORT ticket reply. Scope only `autopost_klcn_qa`; no permission to modify `.env`, `autopost_pro`, existing USER accounts, service passwords or publishing features. No live ADMIN has been created yet.
+
+Created `tools/bootstrap_qa_admin.py` for owner to run from a **new** PowerShell while 8001 server stays running:
+
+    .\.venv\Scripts\python.exe -m tools.bootstrap_qa_admin
+
+The tool only targets `autopost_qa@127.0.0.1:5432/autopost_klcn_qa`, fixed QA ADMIN `qa-admin-01@example.invalid`. Prompts hidden QA database password and new separate ADMIN password twice (min 16 chars), verifies exact PostgreSQL user/database/owner/non-superuser + Alembic current revision + ADMIN role and expected permissions. Refuses another existing ADMIN, duplicate/inactive/wrong-role QA admin email, wrong password confirmation or missing literal `CREATE QA ADMIN`. Calls existing `core.auth.service.create_user` to insert exactly the new ADMIN record; re-queries persisted role. No user promotion, role reseeding, password rotation, .env updates or production DB access. Password is provided via in-memory SQLAlchemy connect args, not saved/logged/CLI.
+
+New tests `tests/test_qa_admin_bootstrap.py`: **9/9 PASS** safety gates. Full regression on this prepared source: **218/218 PASS in 113.677s**; compileall, pip check and JS syntax checks PASS. No database DDL/DML executed by assistant. Added runbook `docs/KLCN_QA_ADMIN_BOOTSTRAP_2026-10-18.md` and evidence `docs/evidence/FINAL_QA_ADMIN_BOOTSTRAP_READINESS_2026-10-18.md`.
+
+Tracker **27 gates: 18 PASS / 8 PENDING / 1 HISTORICAL**. `QA-26` PASS means guarded bootstrap tooling ready only; `QA-27` PENDING until real ADMIN created and logged in. `QA-08` remains PENDING until SUPPORT staff reply and USER observes response, plus Auth/RBAC/Logout checks.
+
+Next owner-led action: new PowerShell at repo root runs the above module, types locally QA PostgreSQL password + new ADMIN password twice, then confirmation phrase. Observe `[PASS] Created QA-only ADMIN account: qa-admin-01@example.invalid`; then open **http://localhost:8001/login** and sign in as ADMIN, expect `/admin`. Existing USER support ticket remains untouched. Do not send credentials/cookies/screenshot showing secrets. Follow with ADMIN UI to create disposable `qa-support-01@example.invalid` role SUPPORT, then manual reply and USER verifies receipt.
+
 **END OF AUTHORITATIVE HANDOFF — 2026-10-18**
