@@ -4291,4 +4291,19 @@ After this update tracker 17 gates: 8 PASS / 2 BLOCKED / 1 HISTORICAL / 6 PENDIN
 
 ---
 
+# 54. AUTH / SUPPORT CENTER QA AUDIT — 18/10/2026
+
+Owner reports Auth/Support looks unfinished, after dashboard screenshot at checkpoint #53. Read-only source and runtime verification confirmed two distinct issues:
+
+1. PostgreSQL live remains BLOCKED at 127.0.0.1:5432. App running in compatibility mode with AUTH_ENFORCE=false; Auth/Register/Support ticket persistent flows cannot be honestly marked functional until authorized test DB exists and end-to-end flows have run. Auth and Support source routers + portals do exist (login/register/session/logout/change-password/RBAC; ticket/messages/assignment/escalation/status/staff).
+2. Confirmed visible UI bug: Guest screenshot shows login/support/logout together. Live GET /api/auth/session => authenticated=false user=null. `web/index.html` sets `[hidden]` for Support and Logout; `web/style.css` `.account-button { display:inline-flex }` overrides hidden; `web/script.js` catch branch does not explicitly reset all three hidden states. This is a visual auth state issue, NOT evidence of authorization bypass: unauthenticated GET /support, /staff/support, /staff/technical, /admin => HTTP 401.
+
+Evidence `docs/evidence/FINAL_QA_AUTH_SUPPORT_GAP_2026-10-18.md` created. Added QA-18 P1 FAIL; QA-07 and QA-08 remain BLOCKED; full demo QA-11 PENDING. Tracker now 8 PASS / 2 BLOCKED / 1 HISTORICAL / 6 PENDING / 1 FAIL across 18 gates.
+
+Proposed fixes when project owner agrees: small CSS `[hidden]` account-action display-none, JS guest catch reset; automated regression and browser visual retest. PostgreSQL installation/setup and test user creation require separate express authorization; isolate QA database, keep PUBLISH_EXECUTION_ENABLED=false, never touch personal platform accounts.
+
+No source code/config/DB/service changes in this audit; documentation only. Next most valuable release gate: fix Auth UI then authorized PostgreSQL test DB E2E.
+
+---
+
 **END OF AUTHORITATIVE HANDOFF — 2026-10-18**

@@ -48,6 +48,7 @@ Quy ước trạng thái tracker trong `docs/FINAL_QA_TRACKER.csv`:
 | QA-15 | Live platform verification tùy chọn | PENDING | Chưa có explicit authorization, không được mặc định là PASS |
 | QA-16 | Live compatibility HTTP startup smoke | PASS | Owner confirmed live app `2.7` from BAT; independent read-only HTTP GET: `/api/runtime-info` OK, `/` 200, `/login` 200, `/api/videos` returned 10. Does not prove browser rendering or persistent DB |
 | QA-17 | Browser dashboard visual render | PASS (owner screenshot) | Screenshot shows runtime OK and 10 visible video cards matching GET count=10. Detail/Settings interactions and end-to-end flow are NOT verified. Evidence: `docs/evidence/FINAL_QA_OWNER_DASHBOARD_2026-10-18.md` |
+| QA-18 | Account actions in Guest UI | FAIL | Guest screenshot shows `Support` and `Đăng xuất` although `GET /api/auth/session` reports `authenticated=false`. CSS `.account-button { display:inline-flex }` overrides intended `[hidden]` state. Live portal access remains protected (`401`); source UI fix and regression needed. See `docs/evidence/FINAL_QA_AUTH_SUPPORT_GAP_2026-10-18.md`. |
 
 **Lưu ý:** Các dòng `[OK] PostgreSQL connection successful` xuất hiện bên trong unittest `test_database_setup` là **mock/test double**. Không được dùng làm live PostgreSQL PASS. `synthetic platform error`/HTTP 403/500/503 trong test log là fixture lỗi có chủ đích; full test suite vẫn PASS.
 
