@@ -4392,4 +4392,16 @@ Next user step (read-only): run psql -X with dedicated QA role on autopost_klcn_
 
 No code, SQL database, system service or .env changes during this documentation batch.
 
+# 59. ISOLATED QA DATABASE EMPTY BEFORE ALEMBIC — 18/10/2026
+
+User responded to read-only `information_schema.tables` query (against the separately prepared `autopost_klcn_qa` with `autopost_qa`): `public_base_tables = 0` (one row). Earlier QA login/owner already verified in checkpoint #58. Assistant also independently confirmed the **source** Alembic head `d91a7c5e4b20` via `python -m alembic heads` — NOT the QA DB revision.
+
+This establishes empty `public` base table count, not all schemas/objects nor migration PASS. No Alembic DDL has been run. User has not yet expressly approved schema creation; request permission first. Maintain session-scoped DATABASE_URL only, never alter existing .env or autopost_pro; do not print passwords. Publishing execution remains OFF.
+
+Evidence: `docs/evidence/FINAL_QA_PGSQL_EMPTY_SCHEMA_PASS_2026-10-18.md`.
+
+Tracker now 20 gates: 11 PASS / 1 BLOCKED / 7 PENDING / 1 HISTORICAL. QA-20 PASS for public table count 0, QA-07 PENDING until migration verified, QA-08 BLOCKED until authorized isolated QA E2E.
+
+Next owner action: explicitly approve Alembic schema creation exclusively on `autopost_klcn_qa`. If approved, validate exact connection target first and run migration using secure non-persistent credential entry, then verify actual DB Alembic head and table set read-only. Never touch other DBs.
+
 **END OF AUTHORITATIVE HANDOFF — 2026-10-18**
