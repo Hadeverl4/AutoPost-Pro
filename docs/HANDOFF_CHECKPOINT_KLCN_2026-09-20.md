@@ -4273,4 +4273,22 @@ Next step: Ask owner to open dashboard in browser, verify rendered UI, press onl
 
 ---
 
+# 53. OWNER DASHBOARD SCREENSHOT REVIEW — 18/10/2026
+
+Owner uploaded a screenshot after successful live compatibility HTTP smoke.
+
+- Browser dashboard visibly rendered with live runtime OK stamp `v2.7`, PID 23588 and token corresponding to prior `/api/runtime-info`.
+- Video list count is 10; visible two-row grid holds 10 video cards, matching independently observed GET `/api/videos` count=10.
+- All video cards show `Chờ xử lý`, 0/4 platforms 0%, and platform badges YouTube/TikTok/Meta/X. This is a baseline awaiting processing, not publishing success.
+- Video names truncate to `3D_LN_...`; UI header static v3.2 while backend runtime v2.7; potential prompt overlap under sticky header when scrolling, unconfirmed as bug. UI also shows login/support/logout together, investigate RBAC visibility later.
+- Screenshot alone does NOT prove `Quét lại` was clicked, item detail opened, Settings works, login succeeds, any Gemini call, durable state, or real publishing.
+- QA-17 dashboard visual render PASS was added, QA-11 full demo path remains PENDING; QA-07/08 PostgreSQL BLOCKED.
+- Evidence description: `docs/evidence/FINAL_QA_OWNER_DASHBOARD_2026-10-18.md`. Original screenshot is in user conversation, not copied into Git.
+
+Next owner step: click only safe `Quét lại`, open one `Xem chi tiết`, inspect Settings/open-close and console, then report screenshot. Do NOT click `Tiến hành Bắt đầu Lên Lịch Toàn Bộ` or any live publishing/AI before authorization.
+
+After this update tracker 17 gates: 8 PASS / 2 BLOCKED / 1 HISTORICAL / 6 PENDING. No source changes; document-only batch, previous regression 196 PASS retained.
+
+---
+
 **END OF AUTHORITATIVE HANDOFF — 2026-10-18**
