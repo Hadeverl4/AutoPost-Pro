@@ -31,19 +31,19 @@
 <main class="card">
     <div class="eyebrow">AutoPost Pro / Account</div>
     <h1>Tài khoản & hỗ trợ</h1>
-    <p class="subtitle">Bạn không cần tài khoản để dùng các chức năng AutoPost thông thường. Tài khoản USER dùng để tạo ticket và chat với CSKH.</p>
+    <p class="subtitle">Bạn không cần tài khoản để dùng các chức năng AutoPost thông thường. Tài khoản người dùng giúp gửi yêu cầu và trao đổi với bộ phận CSKH.</p>
 
     {% if guest_tool_access %}
     <div class="guest-box">
-        <strong>Dùng tool ngay không cần đăng nhập</strong>
-        <p>AI, quét video, profile và luồng automation cũ vẫn hoạt động theo chế độ Guest.</p>
-        <a class="guest-link" href="/">Tiếp tục với tư cách Guest →</a>
+        <strong>Dùng ứng dụng ngay không cần đăng nhập</strong>
+        <p>AI, quét video, hồ sơ kênh và các chức năng tự động hóa hiện có vẫn khả dụng ở chế độ khách.</p>
+        <a class="guest-link" href="/">Tiếp tục với tư cách khách →</a>
     </div>
     {% endif %}
 
     <div class="tabs">
         <button id="tab-login" class="tab active" type="button">Đăng nhập</button>
-        <button id="tab-register" class="tab" type="button">Tạo tài khoản USER</button>
+        <button id="tab-register" class="tab" type="button">Tạo tài khoản người dùng</button>
     </div>
 
     <form id="login-form" class="auth-form" autocomplete="on">
@@ -61,16 +61,17 @@
         <input id="register-email" type="email" autocomplete="email" required>
         <label for="register-password">Mật khẩu (ít nhất 10 ký tự)</label>
         <input id="register-password" type="password" minlength="10" autocomplete="new-password" required>
-        <button id="register-submit" class="submit" type="submit">Tạo tài khoản & mở Support</button>
+        <button id="register-submit" class="submit" type="submit">Tạo tài khoản và mở hỗ trợ</button>
     </form>
 
     <div id="message" class="message" role="alert"></div>
-    <div class="role-note">CSKH và Kỹ thuật viên do Admin cấp tài khoản. Tài khoản đăng ký công khai luôn nhận role USER.</div>
+    <div class="role-note">Tài khoản nhân viên CSKH và kỹ thuật viên do quản trị viên cấp. Tài khoản tự đăng ký luôn có vai trò người dùng.</div>
 
     {% if not auth_enforced %}
-    <div class="hint">Persistent Auth/Support cần PostgreSQL. Nếu database chưa được provision, đăng ký/chat có thể chưa khả dụng nhưng Guest vẫn dùng tool bình thường.</div>
+    <div class="hint">Đăng nhập và hỗ trợ lưu dữ liệu cần PostgreSQL. Nếu chưa cấu hình cơ sở dữ liệu, tính năng đăng ký và trao đổi có thể chưa hoạt động; chế độ khách vẫn dùng được các chức năng được phép.</div>
     {% endif %}
 </main>
+<script src="/static/vi_locale.js?v=1.0.0"></script>
 <script>
 const loginTab=document.getElementById('tab-login');
 const registerTab=document.getElementById('tab-register');
@@ -98,7 +99,7 @@ function redirectForRole(role){
 async function postJson(url,body){
     const response=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},credentials:'same-origin',body:JSON.stringify(body)});
     const data=await response.json().catch(()=>({}));
-    if(!response.ok) throw new Error(data.detail||data.error||'Không thể xử lý yêu cầu.');
+    if(!response.ok) throw new Error(window.AutoPostVi.message(data.detail||data.error||'Không thể xử lý yêu cầu.'));
     return data;
 }
 loginTab.addEventListener('click',()=>switchTab('login'));

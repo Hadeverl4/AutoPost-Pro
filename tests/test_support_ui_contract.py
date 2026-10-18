@@ -11,10 +11,10 @@ class SupportUiContractTests(unittest.TestCase):
 
     def test_login_has_guest_login_and_public_user_registration(self):
         html = self.read("web/login.html")
-        self.assertIn("tiếp tục với tư cách guest", html)
+        self.assertIn("tiếp tục với tư cách khách", html)
         self.assertIn("/api/auth/login", html)
         self.assertIn("/api/auth/register", html)
-        self.assertIn("tạo tài khoản user", html)
+        self.assertIn("tạo tài khoản người dùng", html)
         self.assertIn("case 'support'", html)
         self.assertIn("case 'technician'", html)
         self.assertIn("case 'admin'", html)

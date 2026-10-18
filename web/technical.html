@@ -13,7 +13,7 @@
             <div class="portal-mark">KT</div>
             <div>
                 <h1>Giao diện Kỹ thuật viên</h1>
-                <p>Điều tra lỗi logic, selector, session và thay đổi UI nền tảng.</p>
+                <p>Điều tra lỗi xử lý, thành phần giao diện, phiên đăng nhập và thay đổi giao diện nền tảng.</p>
             </div>
         </div>
         <div class="portal-actions">
@@ -25,8 +25,8 @@
     <main class="portal-main">
         <section class="portal-panel portal-sidebar">
             <div class="portal-panel-head">
-                <h2>Ticket kỹ thuật</h2>
-                <p>Chỉ hiển thị ticket escalated/assigned phù hợp.</p>
+                <h2>Yêu cầu kỹ thuật</h2>
+                <p>Chỉ hiển thị các yêu cầu đã chuyển cấp hoặc được phân công phù hợp.</p>
             </div>
             <div class="portal-toolbar">
                 <button id="refresh-tickets" class="portal-btn">Làm mới</button>
@@ -35,18 +35,18 @@
         </section>
         <section class="portal-panel portal-workspace">
             <div id="ticket-head" class="ticket-detail-head">
-                <div><h2>Chọn ticket kỹ thuật</h2><p>Diagnostic context sẽ hiển thị cùng lịch sử chat.</p></div>
+                <div><h2>Chọn yêu cầu kỹ thuật</h2><p>Thông tin chẩn đoán được hiển thị cùng lịch sử trao đổi.</p></div>
             </div>
             <div id="staff-controls" class="portal-toolbar hidden">
                 <select id="ticket-status" class="portal-field">
-                    <option value="FIX_IN_PROGRESS">FIX_IN_PROGRESS</option>
-                    <option value="FIX_READY">FIX_READY</option>
-                    <option value="VERIFYING">VERIFYING</option>
-                    <option value="RESOLVED">RESOLVED</option>
+                    <option value="FIX_IN_PROGRESS">Đang khắc phục</option>
+                    <option value="FIX_READY">Đã sửa xong</option>
+                    <option value="VERIFYING">Đang xác minh</option>
+                    <option value="RESOLVED">Đã giải quyết</option>
                 </select>
                 <button id="update-status" class="portal-btn success">Cập nhật kỹ thuật</button>
             </div>
-            <div id="chat-messages" class="portal-chat"><div class="portal-empty">Chưa chọn ticket.</div></div>
+            <div id="chat-messages" class="portal-chat"><div class="portal-empty">Chưa chọn yêu cầu hỗ trợ.</div></div>
             <form id="message-form" class="portal-composer hidden">
                 <textarea id="message-body" placeholder="Ghi chú phân tích hoặc phản hồi khách hàng..."></textarea>
                 <div class="composer-actions">
@@ -57,6 +57,7 @@
         </section>
     </main>
 </div>
-<script src="/static/support_portal.js?v=1.0.0"></script>
+<script src="/static/vi_locale.js?v=1.0.0"></script>
+<script src="/static/support_portal.js?v=1.0.1"></script>
 </body>
 </html>

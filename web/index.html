@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AutoPost Pro - Batch Scheduler</title>
+    <title>AutoPost Pro - Quản lý và lên lịch đăng bài</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/static/style.css?v=3.3.0">
 </head>
@@ -16,18 +16,18 @@
                 <div class="brand-mark">AP</div>
                 <div>
                     <h1>AutoPost Pro <span class="badge">v3.2</span></h1>
-                    <p>Video publishing workspace</p>
-                    <p id="runtime-stamp" style="margin: 6px 0 0; font-size: 0.78rem; color: var(--text-muted);">Runtime: đang kết nối backend...</p>
+                    <p>Không gian quản lý và đăng video</p>
+                    <p id="runtime-stamp" style="margin: 6px 0 0; font-size: 0.78rem; color: var(--text-muted);">Trạng thái ứng dụng: đang kết nối máy chủ...</p>
                 </div>
             </div>
             <div class="header-actions">
                 <div id="account-actions" class="account-actions">
                     <a id="account-login-link" class="account-button" href="/login">Đăng nhập / Hỗ trợ</a>
-                    <a id="account-portal-link" class="account-button primary" href="/support" hidden>Support</a>
+                    <a id="account-portal-link" class="account-button primary" href="/support" hidden>Hỗ trợ</a>
                     <span id="account-user-chip" class="account-user-chip" hidden></span>
                     <button id="account-logout" class="account-button" type="button" hidden>Đăng xuất</button>
                 </div>
-                <span class="author-tag">by <span class="signature">Fonq</span></span>
+                <span class="author-tag">Phát triển bởi <span class="signature">Fonq</span></span>
                 <button id="theme-toggle" class="icon-button" type="button" title="Chuyển giao diện sáng/tối" aria-label="Chuyển giao diện sáng/tối">
                     <span id="theme-icon">☀</span>
                 </button>
@@ -46,17 +46,17 @@
                 <span class="section-index">01</span>
                 <div>
                     <h2>Cấu hình tự động hóa</h2>
-                    <p>Profile, lịch đăng, thông báo và prompt nội dung</p>
+                    <p>Hồ sơ kênh, lịch đăng, thông báo và hướng dẫn tạo nội dung</p>
                 </div>
             </div>
             
             <div class="form-row profile-row" style="margin-bottom: 20px;">
                 <div class="form-group">
-                    <label>👤 Chọn Profile Kênh Đăng:</label>
+                    <label>👤 Chọn hồ sơ kênh đăng:</label>
                     <div style="display: flex; gap: 10px; width: 100%;">
                         <div class="select-shell" style="flex: 1;">
                             <select id="profile-select">
-                                <option value="browser_profile">Kênh mặc định (Default)</option>
+                                <option value="browser_profile">Kênh mặc định</option>
                                 <option value="browser_profile_kenh_2">Kênh phụ 2</option>
                                 <option value="browser_profile_kenh_3">Kênh phụ 3</option>
                                 <option value="browser_profile_kenh_4">Kênh phụ 4</option>
@@ -72,7 +72,7 @@
             <div class="profile-platform-settings">
                 <div class="profile-platform-heading">
                     <div>
-                        <label>Nền tảng mặc định của Profile</label>
+                        <label>Nền tảng mặc định của hồ sơ kênh</label>
                         <p id="profile-platform-summary">Áp dụng cho các video khi quét danh sách.</p>
                     </div>
                     <button id="btn-save-profile-platforms" class="btn secondary" type="button">Lưu cấu hình</button>
@@ -93,20 +93,20 @@
 
             <div class="form-row">
                 <div class="form-group">
-                    <label>Ngày giờ bắt đầu đăng (Start Time):</label>
+                    <label>Ngày giờ bắt đầu đăng:</label>
                     <input type="datetime-local" id="start-time">
                     <small id="schedule-policy-summary" class="field-hint">Giới hạn sẽ được kiểm tra riêng theo từng nền tảng bạn chọn.</small>
                 </div>
                 <div class="form-group">
-                    <label>Khoảng cách giữa các bài (Days interval):</label>
+                    <label>Khoảng cách giữa các bài (ngày):</label>
                     <input type="number" id="interval-days" value="1" min="1" max="30">
                 </div>
             </div>
 
             <div class="form-group ai-prompt-group">
                 <div class="prompt-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                    <label style="margin: 0;">✨ Prompt AI (Sẽ tự động ghép với Kịch Bản Video):</label>
-                    <button id="btn-lock-prompt" class="btn-icon" title="Khóa/Mở khóa Prompt" style="background: none; border: none; font-size: 1.2rem; cursor: pointer; transition: 0.2s;">🔓</button>
+                    <label style="margin: 0;">✨ Hướng dẫn cho AI (tự ghép với kịch bản video):</label>
+                    <button id="btn-lock-prompt" class="btn-icon" title="Khóa hoặc mở khóa hướng dẫn AI" style="background: none; border: none; font-size: 1.2rem; cursor: pointer; transition: 0.2s;">🔓</button>
                 </div>
                 <textarea id="ai-prompt" rows="9">Bạn là một chuyên gia sáng tạo nội dung đa nền tảng.
 Dưới đây là kịch bản (script) của một video ngắn. Hãy viết tiêu đề và mô tả (description) tối ưu nhất cho kịch bản này trên 6 nền tảng: YouTube, TikTok, Facebook, Instagram, X (Twitter), Threads.
@@ -167,16 +167,16 @@ Kịch bản video:
                 <div class="section-heading publishing-health-heading">
                     <span class="section-index">03</span>
                     <div>
-                        <h2>Trạng thái xuất bản bền</h2>
-                        <p>PlatformAccount, Schedule và PublishTask được đọc trực tiếp từ cơ sở dữ liệu.</p>
+                        <h2>Giám sát hoạt động đăng bài</h2>
+                        <p>Theo dõi tài khoản nền tảng, lịch đăng và tác vụ xuất bản được lưu trong cơ sở dữ liệu.</p>
                     </div>
                 </div>
                 <button id="btn-refresh-publishing-health" class="btn secondary" type="button">↻ Làm mới</button>
             </div>
 
             <div class="persistent-safety-note">
-                <strong>Probe cục bộ an toàn:</strong>
-                không mở Chrome, không gọi nền tảng và không xác nhận phiên đăng nhập live. Trạng thái “profile có mặt” chỉ là bằng chứng cấu hình trên máy.
+                <strong>Kiểm tra cục bộ an toàn:</strong>
+                không mở trình duyệt, không truy cập mạng xã hội và không xác minh phiên đăng nhập thực tế. Việc tìm thấy hồ sơ trình duyệt chỉ xác nhận dữ liệu cấu hình trên máy.
             </div>
 
             <div id="publishing-health-summary" class="persistent-summary-grid">
@@ -189,7 +189,7 @@ Kịch bản video:
                     <strong id="persistent-schedule-count">0</strong>
                 </div>
                 <div class="persistent-summary-card">
-                    <span>PublishTask gần đây</span>
+                    <span>Tác vụ đăng bài gần đây</span>
                     <strong id="persistent-task-count">0</strong>
                 </div>
                 <div id="persistent-attention-card" class="persistent-summary-card">
@@ -197,59 +197,59 @@ Kịch bản video:
                     <strong id="persistent-attention-count">0</strong>
                 </div>
                 <div class="persistent-summary-card">
-                    <span>Worker runtime</span>
-                    <strong id="persistent-runtime-state">OFF</strong>
+                    <span>Bộ xử lý nền</span>
+                    <strong id="persistent-runtime-state">Đã tắt</strong>
                 </div>
             </div>
 
-            <p id="publishing-health-message" class="persistent-status-message">Đang tải trạng thái persistent...</p>
+            <p id="publishing-health-message" class="persistent-status-message">Đang tải trạng thái đã lưu...</p>
 
             <div class="persistent-section persistent-monitoring-section">
                 <div class="persistent-section-title">
                     <div>
-                        <h3>Monitoring drill-down</h3>
-                        <p>Metrics được tính từ dữ liệu persistent owner-scoped; bộ lọc chạy ở API/DB boundary.</p>
+                        <h3>Thống kê và bộ lọc chi tiết</h3>
+                        <p>Thống kê được tính từ dữ liệu của tài khoản đang đăng nhập; bộ lọc được xử lý tại máy chủ và cơ sở dữ liệu.</p>
                     </div>
                 </div>
                 <div class="persistent-monitoring-metrics">
                     <div class="persistent-monitoring-metric">
-                        <span>Terminal PUBLISHED ratio</span>
+                        <span>Tỷ lệ đăng thành công trong các tác vụ đã kết thúc</span>
                         <strong id="monitoring-terminal-published-ratio">—</strong>
                     </div>
                     <div class="persistent-monitoring-metric">
-                        <span>Intervention tasks</span>
+                        <span>Tác vụ cần can thiệp</span>
                         <strong id="monitoring-intervention-count">0</strong>
                     </div>
                     <div class="persistent-monitoring-metric">
-                        <span>Retrying tasks</span>
+                        <span>Tác vụ đang thử lại</span>
                         <strong id="monitoring-retrying-count">0</strong>
                     </div>
                     <div class="persistent-monitoring-metric">
-                        <span>Attempts có lỗi</span>
+                        <span>Lần thực hiện có lỗi</span>
                         <strong id="monitoring-attempt-error-count">0</strong>
                     </div>
                 </div>
                 <div class="persistent-monitoring-filters">
                     <label>
-                        <span>Platform</span>
+                        <span>Nền tảng</span>
                         <select id="monitor-platform-filter">
                             <option value="">Tất cả</option>
                         </select>
                     </label>
                     <label>
-                        <span>Task status</span>
+                        <span>Trạng thái tác vụ</span>
                         <select id="monitor-task-status-filter">
                             <option value="">Tất cả</option>
                         </select>
                     </label>
                     <label>
-                        <span>Error category</span>
+                        <span>Nhóm lỗi</span>
                         <select id="monitor-error-category-filter">
                             <option value="">Tất cả</option>
                         </select>
                     </label>
                     <label>
-                        <span>Schedule status</span>
+                        <span>Trạng thái lịch đăng</span>
                         <select id="monitor-schedule-status-filter">
                             <option value="">Tất cả</option>
                         </select>
@@ -260,14 +260,14 @@ Kịch bản video:
                     </label>
                     <button id="btn-clear-monitoring-filters" class="btn secondary" type="button">Xóa lọc</button>
                 </div>
-                <p id="monitoring-filter-summary" class="persistent-filter-summary">Đang hiển thị dữ liệu persistent trong phạm vi hiện tại.</p>
+                <p id="monitoring-filter-summary" class="persistent-filter-summary">Đang hiển thị dữ liệu đã lưu trong phạm vi hiện tại.</p>
             </div>
 
             <div class="persistent-section persistent-calendar-section">
                 <div class="persistent-section-title">
                     <div>
-                        <h3>Schedule calendar</h3>
-                        <p>Nhóm Schedule theo ngày từ dữ liệu DB; không tự dispatch hoặc chạy worker.</p>
+                        <h3>Lịch đăng theo ngày</h3>
+                        <p>Lịch được nhóm theo ngày từ cơ sở dữ liệu; chỉ hiển thị thông tin, không tự kích hoạt đăng bài.</p>
                     </div>
                 </div>
                 <div id="publishing-schedule-calendar" class="persistent-calendar-grid"></div>
@@ -277,7 +277,7 @@ Kịch bản video:
                 <div class="persistent-section-title">
                     <div>
                         <h3>Cần can thiệp / theo dõi</h3>
-                        <p>Ưu tiên trạng thái cần người dùng xử lý; dashboard chỉ đổi state an toàn, không tự chạy worker hay đăng bài.</p>
+                        <p>Ưu tiên vấn đề cần người dùng xử lý; bảng điều khiển không tự chạy bộ xử lý nền hay đăng bài.</p>
                     </div>
                 </div>
                 <div id="publishing-attention-list" class="persistent-attention-list"></div>
@@ -286,8 +286,8 @@ Kịch bản video:
             <div class="persistent-section">
                 <div class="persistent-section-title">
                     <div>
-                        <h3>PlatformAccount Health</h3>
-                        <p>Circuit breaker + local readiness evidence.</p>
+                        <h3>Tình trạng tài khoản mạng xã hội</h3>
+                        <p>Cảnh báo khóa an toàn và kết quả kiểm tra sẵn sàng trên máy.</p>
                     </div>
                 </div>
                 <div id="platform-health-list" class="platform-health-grid"></div>
@@ -297,8 +297,8 @@ Kịch bản video:
                 <div class="persistent-section">
                     <div class="persistent-section-title">
                         <div>
-                            <h3>Schedule</h3>
-                            <p>Lịch persistent gần nhất của tài khoản hiện tại.</p>
+                            <h3>Lịch đăng</h3>
+                            <p>Các lịch đăng gần nhất đã lưu của tài khoản hiện tại.</p>
                         </div>
                     </div>
                     <div id="schedule-status-list" class="persistent-list"></div>
@@ -306,8 +306,8 @@ Kịch bản video:
                 <div class="persistent-section">
                     <div class="persistent-section-title">
                         <div>
-                            <h3>PublishTask</h3>
-                            <p>Hàng đợi persistent, retry và trạng thái can thiệp.</p>
+                            <h3>Tác vụ xuất bản</h3>
+                            <p>Hàng đợi đã lưu, lượt thử lại và trạng thái cần can thiệp.</p>
                         </div>
                     </div>
                     <div id="publish-task-status-list" class="persistent-list"></div>
@@ -336,11 +336,11 @@ Kịch bản video:
                     <span id="ai-settings-status" class="settings-status">Đang kiểm tra</span>
                 </div>
                 <div class="form-group">
-                    <label for="ai-api-key">Gemini API Key</label>
-                    <input type="password" id="ai-api-key" autocomplete="off" placeholder="Dán API key mới">
+                    <label for="ai-api-key">Khóa API Gemini</label>
+                    <input type="password" id="ai-api-key" autocomplete="off" placeholder="Dán khóa API mới">
                 </div>
                 <div class="form-group">
-                    <label for="ai-model">Model</label>
+                    <label for="ai-model">Mô hình AI</label>
                     <input type="text" id="ai-model" value="gemini-3.5-flash">
                 </div>
                 <div class="settings-actions">
@@ -358,11 +358,11 @@ Kịch bản video:
                 </div>
                 <input type="checkbox" id="telegram-enabled" checked disabled hidden>
                 <div class="form-group">
-                    <label for="telegram-bot-token">Bot Token</label>
+                    <label for="telegram-bot-token">Mã truy cập bot</label>
                     <input type="password" id="telegram-bot-token" autocomplete="off" placeholder="Dán token từ BotFather">
                 </div>
                 <div class="form-group">
-                    <label for="telegram-chat-id">Chat ID</label>
+                    <label for="telegram-chat-id">Mã cuộc trò chuyện</label>
                     <input type="text" id="telegram-chat-id" placeholder="Ví dụ: 123456789">
                 </div>
                 <div class="settings-actions">
@@ -373,7 +373,7 @@ Kịch bản video:
         </aside>
     </div>
 
-    <!-- Custom Modal Dialog -->
+    <!-- Hộp thoại tùy chỉnh -->
     <div id="custom-modal" class="modal-overlay" style="display: none;">
         <div class="modal-content glass">
             <h3 id="modal-title">Thông báo</h3>
@@ -381,11 +381,12 @@ Kịch bản video:
             <input type="text" id="modal-input" style="display: none; width: 100%; margin-bottom: 20px; background: rgba(0,0,0,0.3); border: 1px solid var(--glass-border); color: var(--text-main); padding: 10px; border-radius: 6px;">
             <div class="modal-actions">
                 <button id="modal-btn-cancel" class="btn secondary" style="display: none;">Hủy</button>
-                <button id="modal-btn-ok" class="btn primary">OK</button>
+                <button id="modal-btn-ok" class="btn primary">Đồng ý</button>
             </div>
         </div>
     </div>
 
-    <script src="/static/script.js?v=3.3.0"></script>
+    <script src="/static/vi_locale.js?v=1.0.0"></script>
+    <script src="/static/script.js?v=3.3.1"></script>
 </body>
 </html>

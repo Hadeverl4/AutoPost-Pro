@@ -1,4 +1,5 @@
 (() => {
+    const vi = window.AutoPostVi;
     const esc = (value) => String(value ?? '')
         .replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
         .replaceAll('"','&quot;').replaceAll("'",'&#039;');
@@ -18,7 +19,7 @@
         const data = await response.json().catch(() => ({}));
         if (!response.ok) {
             if (response.status === 401) window.location.assign('/login');
-            throw new Error(data.detail || data.error || 'Yêu cầu không thành công.');
+            throw new Error(vi.message(data.detail || data.error || 'Yêu cầu không thành công.'));
         }
         return data;
     }
@@ -50,16 +51,16 @@
         if (!tbody) return;
         tbody.innerHTML = users.map(user => {
             const roleOptions = roles.map(role =>
-                `<option value="${esc(role.name)}" ${role.name===user.role?'selected':''}>${esc(role.name)}</option>`
+                `<option value="${esc(role.name)}" ${role.name===user.role?'selected':''}>${esc(vi.label(role.name))}</option>`
             ).join('');
             return `
                 <tr>
                     <td>${esc(user.email)}</td>
                     <td>${esc(user.full_name || '—')}</td>
                     <td><select class="portal-field admin-role" data-user-id="${esc(user.id)}">${roleOptions}</select></td>
-                    <td>${user.is_active ? 'ACTIVE' : 'DISABLED'}</td>
+                    <td>${user.is_active ? 'Đang hoạt động' : 'Đã vô hiệu hóa'}</td>
                     <td>
-                        <button class="portal-btn admin-save-role" data-user-id="${esc(user.id)}">Lưu role</button>
+                        <button class="portal-btn admin-save-role" data-user-id="${esc(user.id)}">Lưu vai trò</button>
                         <button class="portal-btn ${user.is_active?'danger':'success'} admin-toggle-user" data-user-id="${esc(user.id)}" data-active="${user.is_active}">
                             ${user.is_active ? 'Vô hiệu hóa' : 'Kích hoạt'}
                         </button>
@@ -76,7 +77,7 @@
                     method:'PUT', body:JSON.stringify({role_name:role}),
                 });
                 await loadUsers();
-                alertMessage('Đã cập nhật role.', true);
+                alertMessage('Đã cập nhật vai trò.', true);
             } catch (error) { alertMessage(error.message); }
         }));
 
@@ -100,11 +101,11 @@
             <a class="ticket-card" href="/staff/support" style="text-decoration:none">
                 <div class="ticket-card-top">
                     <div class="ticket-card-title">${esc(ticket.subject)}</div>
-                    <span class="ticket-badge ${String(ticket.status||'').toLowerCase()}">${esc(ticket.status)}</span>
+                    <span class="ticket-badge ${String(ticket.status||'').toLowerCase()}" title="${esc(ticket.status)}">${esc(vi.label(ticket.status))}</span>
                 </div>
-                <div class="ticket-card-meta">${esc(ticket.created_by?.email || '')} · ${esc(ticket.category)} · ${esc(ticket.assigned_to?.email || 'Chưa gán')}</div>
+                <div class="ticket-card-meta">${esc(ticket.created_by?.email || '')} · ${esc(vi.label(ticket.category))} · ${esc(ticket.assigned_to?.email || 'Chưa gán')}</div>
             </a>
-        `).join('') : '<div class="portal-empty">Chưa có ticket.</div>';
+        `).join('') : '<div class="portal-empty">Chưa có yêu cầu hỗ trợ.</div>';
         document.getElementById('admin-open-count').textContent =
             tickets.filter(x => !['RESOLVED','CLOSED'].includes(x.status)).length;
         document.getElementById('admin-escalated-count').textContent =

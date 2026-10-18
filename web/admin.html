@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>AutoPost Pro - Admin</title>
+    <title>AutoPost Pro - Quản trị hệ thống</title>
     <link rel="stylesheet" href="/static/portal.css?v=1.0.0">
 </head>
 <body class="portal-body">
@@ -12,8 +12,8 @@
         <div class="portal-brand">
             <div class="portal-mark">AD</div>
             <div>
-                <h1>Admin Console</h1>
-                <p>Quản lý nhân sự, role và giám sát support.</p>
+                <h1>Trang quản trị</h1>
+                <p>Quản lý nhân sự, phân quyền và giám sát yêu cầu hỗ trợ.</p>
             </div>
         </div>
         <div class="portal-actions">
@@ -27,14 +27,14 @@
 
     <section class="admin-grid">
         <div class="portal-panel admin-stat"><strong id="admin-user-count">–</strong><span>Tài khoản</span></div>
-        <div class="portal-panel admin-stat"><strong id="admin-open-count">–</strong><span>Ticket đang xử lý</span></div>
-        <div class="portal-panel admin-stat"><strong id="admin-escalated-count">–</strong><span>Ticket escalated</span></div>
+        <div class="portal-panel admin-stat"><strong id="admin-open-count">–</strong><span>Yêu cầu đang xử lý</span></div>
+        <div class="portal-panel admin-stat"><strong id="admin-escalated-count">–</strong><span>Yêu cầu đã chuyển cấp</span></div>
     </section>
 
     <section class="portal-panel" style="margin-top:14px;">
         <div class="portal-panel-head">
             <h2>Tạo tài khoản nhân sự</h2>
-            <p>Admin tạo CSKH/Kỹ thuật viên; USER thường có thể tự đăng ký.</p>
+            <p>Quản trị viên tạo tài khoản nhân viên CSKH và kỹ thuật; người dùng thường có thể tự đăng ký.</p>
         </div>
         <form id="admin-create-user" class="portal-form">
             <div class="portal-inline">
@@ -43,12 +43,12 @@
             </div>
             <div class="portal-inline">
                 <label>Mật khẩu<input id="admin-new-password" class="portal-field" type="password" minlength="10" required></label>
-                <label>Role
+                <label>Vai trò
                     <select id="admin-new-role" class="portal-field">
-                        <option value="SUPPORT">CSKH / SUPPORT</option>
+                        <option value="SUPPORT">Nhân viên chăm sóc khách hàng</option>
                         <option value="TECHNICIAN">Kỹ thuật viên</option>
-                        <option value="USER">User</option>
-                        <option value="ADMIN">Admin</option>
+                        <option value="USER">Người dùng</option>
+                        <option value="ADMIN">Quản trị viên</option>
                     </select>
                 </label>
             </div>
@@ -57,18 +57,19 @@
     </section>
 
     <section class="portal-panel" style="margin-top:14px;">
-        <div class="portal-panel-head"><h2>Người dùng & phân quyền</h2><p>Legacy roles vẫn được giữ để tương thích kỹ thuật.</p></div>
+        <div class="portal-panel-head"><h2>Người dùng và phân quyền</h2><p>Các vai trò tương thích cũ vẫn được giữ nguyên trong hệ thống.</p></div>
         <div class="admin-table-wrap"><table class="admin-table">
-            <thead><tr><th>Email</th><th>Tên</th><th>Role</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+            <thead><tr><th>Email</th><th>Tên</th><th>Vai trò</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
             <tbody id="admin-users"></tbody>
         </table></div>
     </section>
 
     <section class="portal-panel" style="margin-top:14px;margin-bottom:20px;">
-        <div class="portal-panel-head"><h2>Ticket gần đây</h2><p>Admin nhìn toàn bộ luồng Support → Technician.</p></div>
+        <div class="portal-panel-head"><h2>Yêu cầu hỗ trợ gần đây</h2><p>Quản trị viên theo dõi quá trình tiếp nhận, hỗ trợ và xử lý kỹ thuật.</p></div>
         <div id="admin-tickets" class="portal-ticket-list"></div>
     </section>
 </div>
-<script src="/static/admin_portal.js?v=1.0.0"></script>
+<script src="/static/vi_locale.js?v=1.0.0"></script>
+<script src="/static/admin_portal.js?v=1.0.1"></script>
 </body>
 </html>

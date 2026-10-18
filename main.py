@@ -910,6 +910,7 @@ if __name__ == "__main__":
             os.path.join(WEB_DIR, "admin.html"),
             os.path.join(WEB_DIR, "support_portal.js"),
             os.path.join(WEB_DIR, "admin_portal.js"),
+            os.path.join(WEB_DIR, "vi_locale.js"),
             EXCEL_PATH,
         ]
         missing_resources = [path for path in required_resources if not os.path.exists(path)]

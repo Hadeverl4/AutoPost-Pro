@@ -1,4 +1,5 @@
 document.addEventListener('DOMContentLoaded', () => {
+    const vi = window.AutoPostVi;
     const themeToggle = document.getElementById('theme-toggle');
     const themeIcon = document.getElementById('theme-icon');
 
@@ -30,7 +31,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!runtimeStamp) return;
         const { silentPending = false } = options;
         if (!silentPending) {
-            runtimeStamp.textContent = 'Runtime: đang kết nối backend...';
+            runtimeStamp.textContent = 'Trạng thái ứng dụng: đang kết nối máy chủ...';
         }
 
         const controller = new AbortController();
@@ -42,9 +43,9 @@ document.addEventListener('DOMContentLoaded', () => {
             });
             clearTimeout(timeoutId);
             const data = await res.json();
-            if (!data.success) throw new Error('Runtime info unavailable');
+            if (!data.success) throw new Error('Không lấy được thông tin phiên chạy.');
             runtimeStamp.textContent =
-                `Runtime OK: v${data.app_version} | PID ${data.pid} | ${data.runtime_started_at} | ${data.runtime_token}`;
+                `Ứng dụng đang hoạt động · phiên bản ${data.app_version} | Mã tiến trình ${data.pid} | ${data.runtime_started_at} | ${data.runtime_token}`;
             console.info('[AutoPost Runtime]', data);
         } catch (error) {
             clearTimeout(timeoutId);
@@ -53,7 +54,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 ? 'backend phản hồi quá chậm'
                 : 'không kết nối được backend';
             runtimeStamp.textContent =
-                `Runtime lỗi: ${reason}. Hãy reload trang hoặc restart tool để nạp phiên mới.`;
+                `Ứng dụng gặp lỗi: ${reason}. Hãy tải lại trang hoặc khởi động lại ứng dụng.`;
         }
     }
 
@@ -96,7 +97,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function portalForRole(role) {
         switch (String(role || '').toUpperCase()) {
-            case 'ADMIN': return { href: '/admin', label: 'Admin' };
+            case 'ADMIN': return { href: '/admin', label: 'Quản trị' };
             case 'SUPPORT': return { href: '/staff/support', label: 'CSKH' };
             case 'TECHNICIAN': return { href: '/staff/technical', label: 'Kỹ thuật' };
             case 'USER': return { href: '/support', label: 'Hỗ trợ' };
@@ -125,7 +126,8 @@ document.addEventListener('DOMContentLoaded', () => {
         const status = String(statusValue || 'UNKNOWN').toUpperCase();
         const chip = document.createElement('span');
         chip.className = 'persistent-state-chip';
-        chip.textContent = status;
+        chip.textContent = vi.label(status);
+        chip.title = status;
         if (['FAILED', 'AUTH_REQUIRED', 'USER_ACTION_REQUIRED', 'BLOCKED', 'DISABLED'].includes(status)) {
             chip.classList.add('is-danger');
         } else if (['PROCESSING', 'RETRYING', 'SCHEDULED', 'ESCALATED', 'VERIFYING'].includes(status)) {
@@ -205,7 +207,8 @@ document.addEventListener('DOMContentLoaded', () => {
         normalizedValues.forEach(value => {
             const option = document.createElement('option');
             option.value = value;
-            option.textContent = value;
+            option.textContent = select === monitorErrorCategoryFilter
+                ? vi.failureCategory(value) : vi.label(value);
             select.appendChild(option);
         });
         if (previous && normalizedValues.includes(previous)) {
@@ -243,15 +246,15 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!monitoringFilterSummary) return;
         const filters = currentMonitoringFilters();
         const active = [
-            filters.platform ? 'platform=' + filters.platform : null,
-            filters.taskStatus ? 'task=' + filters.taskStatus : null,
-            filters.failureCategory ? 'category=' + filters.failureCategory : null,
-            filters.scheduleStatus ? 'schedule=' + filters.scheduleStatus : null,
-            filters.calendarMonth ? 'month=' + filters.calendarMonth : null,
+            filters.platform ? 'Nền tảng: ' + filters.platform : null,
+            filters.taskStatus ? 'Trạng thái tác vụ: ' + vi.label(filters.taskStatus) : null,
+            filters.failureCategory ? 'Nhóm lỗi: ' + vi.failureCategory(filters.failureCategory) : null,
+            filters.scheduleStatus ? 'Trạng thái lịch: ' + vi.label(filters.scheduleStatus) : null,
+            filters.calendarMonth ? 'Tháng: ' + filters.calendarMonth : null,
         ].filter(Boolean);
         monitoringFilterSummary.textContent = active.length
-            ? 'Bộ lọc API: ' + active.join(' · ') + ' · ' + tasks.length + ' task · ' + schedules.length + ' schedule đang hiển thị.'
-            : tasks.length + ' task · ' + schedules.length + ' schedule gần nhất đang hiển thị; metrics phía trên là tổng owner-scoped.';
+            ? 'Bộ lọc: ' + active.join(' · ') + ' · ' + tasks.length + ' tác vụ · ' + schedules.length + ' lịch đăng đang hiển thị.'
+            : tasks.length + ' tác vụ · ' + schedules.length + ' lịch đăng gần nhất; thống kê phía trên thuộc tài khoản đang đăng nhập.';
     }
 
     function formatEvidenceValue(value) {
@@ -273,13 +276,13 @@ document.addEventListener('DOMContentLoaded', () => {
         const details = document.createElement('details');
         details.className = 'persistent-attempt-details';
         const summary = document.createElement('summary');
-        summary.textContent = 'Attempt / evidence history (' + attempts.length + ')';
+        summary.textContent = 'Lịch sử thực hiện và bằng chứng (' + attempts.length + ')';
         details.appendChild(summary);
 
         const body = document.createElement('div');
         body.className = 'persistent-attempt-history';
         if (!attempts.length) {
-            body.appendChild(createPersistentEmpty('Task chưa có PublishAttempt.'));
+            body.appendChild(createPersistentEmpty('Tác vụ chưa có lần thực hiện nào.'));
         }
         attempts.forEach(attempt => {
             const card = document.createElement('article');
@@ -287,17 +290,17 @@ document.addEventListener('DOMContentLoaded', () => {
             const header = document.createElement('div');
             header.className = 'persistent-attempt-header';
             const title = document.createElement('strong');
-            title.textContent = 'Attempt #' + (attempt.attempt_number || '?');
+            title.textContent = 'Lần thực hiện #' + (attempt.attempt_number || '?');
             header.append(title, createStateChip(attempt.status));
 
             const meta = document.createElement('div');
             meta.className = 'persistent-attempt-meta';
             [
-                'Mode: ' + (attempt.publishing_mode || '—'),
-                'Start: ' + formatPersistentDate(attempt.started_at),
-                'Finish: ' + formatPersistentDate(attempt.finished_at),
-                attempt.error_code ? 'Error code: ' + attempt.error_code : null,
-                attempt.error_message ? 'Error: ' + attempt.error_message : null,
+                'Chế độ: ' + vi.label(attempt.publishing_mode || '—'),
+                'Bắt đầu: ' + formatPersistentDate(attempt.started_at),
+                'Kết thúc: ' + formatPersistentDate(attempt.finished_at),
+                attempt.error_code ? 'Mã lỗi: ' + attempt.error_code : null,
+                attempt.error_message ? 'Lỗi: ' + vi.message(attempt.error_message) : null,
             ].filter(Boolean).forEach(value => {
                 const row = document.createElement('span');
                 row.textContent = value;
@@ -312,8 +315,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 evidenceEntries.forEach(([key, value]) => {
                     const term = document.createElement('dt');
                     const description = document.createElement('dd');
-                    term.textContent = key;
-                    description.textContent = formatEvidenceValue(value);
+                    term.textContent = vi.field(key);
+                    term.title = key;
+                    description.textContent = key === 'failure_category'
+                        ? vi.failureCategory(value)
+                        : ['publishing_mode', 'readiness'].includes(key)
+                            ? vi.label(value) : formatEvidenceValue(value);
                     evidence.append(term, description);
                 });
                 card.append(header, meta, evidence);
@@ -327,14 +334,14 @@ document.addEventListener('DOMContentLoaded', () => {
             const resultCard = document.createElement('article');
             resultCard.className = 'persistent-attempt-card persistent-result-card';
             const title = document.createElement('strong');
-            title.textContent = 'PublishResult';
+            title.textContent = 'Kết quả xuất bản';
             const meta = document.createElement('div');
             meta.className = 'persistent-attempt-meta';
             [
-                'Status: ' + (task.result.status || '—'),
-                'Published: ' + formatPersistentDate(task.result.published_at),
-                'Verified: ' + formatPersistentDate(task.result.verified_at),
-                task.result.external_post_id ? 'External ID: ' + task.result.external_post_id : null,
+                'Trạng thái: ' + vi.label(task.result.status || '—'),
+                'Đã xuất bản: ' + formatPersistentDate(task.result.published_at),
+                'Đã xác minh: ' + formatPersistentDate(task.result.verified_at),
+                task.result.external_post_id ? 'Mã bài đăng trên nền tảng: ' + task.result.external_post_id : null,
             ].filter(Boolean).forEach(value => {
                 const row = document.createElement('span');
                 row.textContent = value;
@@ -353,7 +360,7 @@ document.addEventListener('DOMContentLoaded', () => {
         publishingScheduleCalendar.replaceChildren();
         if (!schedules.length) {
             publishingScheduleCalendar.appendChild(
-                createPersistentEmpty('Không có Schedule trong phạm vi calendar hiện tại.')
+                createPersistentEmpty('Không có lịch đăng trong khoảng thời gian hiện tại.')
             );
             return;
         }
@@ -385,7 +392,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     year: 'numeric',
                 });
             const count = document.createElement('span');
-            count.textContent = daySchedules.length + ' schedule';
+            count.textContent = daySchedules.length + ' lịch đăng';
             header.append(dateLabel, count);
             day.appendChild(header);
 
@@ -406,7 +413,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     .filter(Boolean);
                 detail.textContent = platforms.length
                     ? platforms.join(' · ')
-                    : 'Schedule ' + String(schedule.id || '').slice(0, 8);
+                    : 'Lịch đăng ' + String(schedule.id || '').slice(0, 8);
                 entry.append(time, detail, createStateChip(schedule.status));
                 day.appendChild(entry);
             });
@@ -434,18 +441,18 @@ document.addEventListener('DOMContentLoaded', () => {
             && currentPublishingRuntime?.execution_enabled !== false
         ) {
             await showCustomAlert(
-                'Recovery đang bị khóa an toàn',
-                'Dashboard chỉ cho Resume/Enable khi đã xác nhận Worker execution đang OFF. Trạng thái hiện tại đang ON hoặc chưa xác minh, nên recovery bị khóa để tránh task chạy ngay sau thao tác.'
+                'Khôi phục đang được khóa để bảo đảm an toàn',
+                'Chỉ được tiếp tục hoặc bật lại khi đã xác nhận chức năng đăng bài đang TẮT. Trạng thái hiện tại đang bật hoặc chưa xác minh; thao tác bị khóa để tránh tự động đăng bài.'
             );
             return;
         }
         const labels = {
             disable: 'Tạm dừng tài khoản nền tảng này?',
             enable: 'Bật lại tài khoản nền tảng này?',
-            resume: 'Resume circuit và các task đang chờ của tài khoản này?',
+            resume: 'Khôi phục tài khoản và các tác vụ đang chờ của tài khoản này?',
         };
         const confirmed = await showCustomConfirm(
-            'PlatformAccount Health',
+            'Tình trạng tài khoản mạng xã hội',
             labels[action] || 'Xác nhận thao tác tài khoản nền tảng?'
         );
         if (!confirmed) return;
@@ -454,13 +461,13 @@ document.addEventListener('DOMContentLoaded', () => {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    note: 'Dashboard PlatformAccount health action',
+                    note: 'Thao tác quản lý tài khoản trên bảng điều khiển',
                     details: { source: 'publishing-health-ui' },
                 }),
             });
             await loadPersistentPublishingStatus(currentPublishingUser, { silent: true });
         } catch (error) {
-            await showCustomAlert('Không thể cập nhật PlatformAccount', error.message || String(error));
+            await showCustomAlert('Không thể cập nhật tài khoản mạng xã hội', vi.message(error.message || String(error)));
         }
     }
 
@@ -469,16 +476,16 @@ document.addEventListener('DOMContentLoaded', () => {
             const data = await fetchPersistentJson(`/api/platform-accounts/${account.id}/probe`);
             const probe = data.probe || {};
             const message = [
-                `Readiness: ${probe.readiness || 'UNKNOWN'}`,
+                `Mức độ sẵn sàng: ${vi.label(probe.readiness || 'UNKNOWN')}`,
                 probe.message || 'Không có ghi chú.',
-                `Browser opened: ${probe.browser_opened ? 'có' : 'không'}`,
-                `Network accessed: ${probe.network_accessed ? 'có' : 'không'}`,
-                `Login live verified: ${probe.login_verified ? 'có' : 'không'}`,
+                `Đã mở trình duyệt: ${probe.browser_opened ? 'có' : 'không'}`,
+                `Đã truy cập mạng: ${probe.network_accessed ? 'có' : 'không'}`,
+                `Đã xác minh đăng nhập thực tế: ${probe.login_verified ? 'có' : 'không'}`,
             ].join('\n');
-            await showCustomAlert('Local Session Probe', message);
+            await showCustomAlert('Kiểm tra phiên đăng nhập trên máy', message);
             await loadPersistentPublishingStatus(currentPublishingUser, { silent: true });
         } catch (error) {
-            await showCustomAlert('Local probe thất bại', error.message || String(error));
+            await showCustomAlert('Không thể kiểm tra cục bộ', vi.message(error.message || String(error)));
         }
     }
 
@@ -492,14 +499,14 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!currentPublishingUser || !hasPermission(currentPublishingUser, 'publish.execute')) return;
         if (currentPublishingRuntime?.execution_enabled !== false) {
             await showCustomAlert(
-                'Recovery đang bị khóa an toàn',
-                'Dashboard chỉ cho Resume task khi đã xác nhận Worker execution đang OFF. Trạng thái hiện tại đang ON hoặc chưa xác minh, nên recovery bị khóa để tránh task chạy ngay sau thao tác.'
+                'Khôi phục đang được khóa để bảo đảm an toàn',
+                'Chỉ được khôi phục tác vụ khi đã xác nhận chức năng đăng bài đang TẮT. Trạng thái hiện tại đang bật hoặc chưa xác minh; tác vụ không thể được khôi phục.'
             );
             return;
         }
         const confirmed = await showCustomConfirm(
-            'Resume PublishTask',
-            'Chỉ resume sau khi nguyên nhân can thiệp đã được xử lý. Thao tác này chỉ đưa task về RETRYING; dashboard không tự chạy worker hay đăng bài.'
+            'Khôi phục tác vụ đăng bài',
+            'Chỉ tiếp tục sau khi đã xử lý nguyên nhân gây lỗi. Thao tác này chuyển tác vụ về trạng thái Đang thử lại; bảng điều khiển không tự đăng bài.'
         );
         if (!confirmed) return;
         try {
@@ -508,7 +515,7 @@ document.addEventListener('DOMContentLoaded', () => {
             });
             await loadPersistentPublishingStatus(currentPublishingUser, { silent: true });
         } catch (error) {
-            await showCustomAlert('Không thể resume PublishTask', error.message || String(error));
+            await showCustomAlert('Không thể khôi phục tác vụ', vi.message(error.message || String(error)));
         }
     }
 
@@ -516,35 +523,35 @@ document.addEventListener('DOMContentLoaded', () => {
         const status = String(item?.status || '').toUpperCase();
         if (type === 'account') {
             if (status === 'DISABLED') return 'Tài khoản đang tạm dừng. Chỉ bật lại khi bạn muốn tiếp tục hàng đợi.';
-            if (status === 'AUTH_REQUIRED') return 'Đăng nhập/xác minh lại tài khoản bên ngoài dashboard, sau đó Resume PlatformAccount.';
-            if (status === 'USER_ACTION_REQUIRED') return 'Hoàn tất CAPTCHA/2FA/checkpoint thủ công, sau đó Resume PlatformAccount.';
-            if (status === 'BLOCKED') return 'Circuit breaker đã mở sau lỗi lặp lại. Kiểm tra nguyên nhân trước khi Resume.';
+            if (status === 'AUTH_REQUIRED') return 'Đăng nhập hoặc xác minh lại tài khoản, sau đó khôi phục tài khoản trong bảng điều khiển.';
+            if (status === 'USER_ACTION_REQUIRED') return 'Hoàn tất xác minh CAPTCHA, hai lớp hoặc kiểm tra thủ công trước khi khôi phục tài khoản.';
+            if (status === 'BLOCKED') return 'Tài khoản bị khóa an toàn vì lỗi lặp lại. Hãy kiểm tra nguyên nhân trước khi tiếp tục.';
         }
         if (type === 'task') {
             const attempt = latestTaskAttempt(item) || {};
             const category = String(attempt.evidence?.failure_category || '').toUpperCase();
             if (status === 'FAILED' && category === 'SELECTOR_OR_UI_CONTRACT') {
-                return 'Task đã terminal do selector/UI contract. Cần sửa selector/adapter rồi tạo hoặc đặt lịch lại; không auto-resume.';
+                return 'Tác vụ đã kết thúc do thay đổi thành phần giao diện. Cần sửa bộ chọn hoặc bộ kết nối rồi tạo lịch mới; không tự khôi phục.';
             }
             if (status === 'FAILED') {
-                return 'Task đã terminal. Xử lý nguyên nhân rồi tạo task/lịch mới thay vì tự động retry.';
+                return 'Tác vụ đã kết thúc. Hãy xử lý nguyên nhân và tạo tác vụ hoặc lịch mới thay vì tự động thử lại.';
             }
             if (status === 'RETRYING') {
-                return `Task đang chờ retry lúc ${formatPersistentDate(item.next_attempt_at)}. Theo dõi lỗi lặp lại/circuit breaker; dashboard không ép chạy sớm.`;
+                return `Tác vụ dự kiến thử lại lúc ${formatPersistentDate(item.next_attempt_at)}. Theo dõi lỗi lặp lại và cảnh báo khóa an toàn; không tự ép chạy sớm.`;
             }
             if (['AUTH_REQUIRED', 'USER_ACTION_REQUIRED'].includes(status)) {
                 const accountStatus = String(account?.status || item.platform_account_status || '').toUpperCase();
                 if (accountStatus === 'ACTIVE') {
-                    return 'PlatformAccount đang ACTIVE. Sau khi hoàn tất thao tác người dùng, có thể Resume riêng task này.';
+                    return 'Tài khoản nền tảng đang hoạt động. Sau khi hoàn tất thao tác thủ công, bạn có thể tiếp tục riêng tác vụ này.';
                 }
-                return 'PlatformAccount đang chặn task. Xử lý đăng nhập/CAPTCHA/2FA trước, rồi Resume PlatformAccount để khôi phục các task liên quan.';
+                return 'Tài khoản nền tảng đang chặn tác vụ. Hãy xử lý đăng nhập hoặc xác minh trước, sau đó khôi phục các tác vụ liên quan.';
             }
         }
         if (type === 'schedule') {
-            if (status === 'BLOCKED') return 'Một hoặc nhiều target account đang không ACTIVE. Khôi phục các PlatformAccount đó để schedule có thể quay về SCHEDULED.';
-            if (status === 'FAILED') return 'Schedule đã thất bại. Kiểm tra PublishTask/target liên quan trước khi tạo lịch mới.';
+            if (status === 'BLOCKED') return 'Một hoặc nhiều tài khoản đích đang không hoạt động. Khôi phục chúng để lịch có thể tiếp tục.';
+            if (status === 'FAILED') return 'Lịch đăng thất bại. Kiểm tra các tác vụ và tài khoản đích trước khi tạo lịch mới.';
         }
-        return 'Theo dõi evidence và trạng thái persistent trước khi thực hiện bước tiếp theo.';
+        return 'Kiểm tra bằng chứng và trạng thái đã lưu trước khi thực hiện bước tiếp theo.';
     }
 
     function collectPublishingAttention(accounts, schedules, tasks) {
@@ -599,16 +606,16 @@ document.addEventListener('DOMContentLoaded', () => {
             let account = null;
 
             if (entry.type === 'account') {
-                strong.textContent = item.display_name || item.platform || 'PlatformAccount';
-                subtitle.textContent = `ACCOUNT · ${item.platform || 'platform'} · ${item.publishing_mode || 'mode'}`;
+                strong.textContent = item.display_name || item.platform || 'Tài khoản nền tảng';
+                subtitle.textContent = `TÀI KHOẢN · ${item.platform || 'nền tảng'} · ${vi.label(item.publishing_mode || 'UNKNOWN')}`;
                 account = item;
             } else if (entry.type === 'task') {
-                strong.textContent = `PublishTask ${String(item.id || '').slice(0, 8)}`;
-                subtitle.textContent = `TASK · ${item.platform || 'platform'} · ${item.publishing_mode || 'mode'}`;
+                strong.textContent = `Tác vụ ${String(item.id || '').slice(0, 8)}`;
+                subtitle.textContent = `TÁC VỤ · ${item.platform || 'nền tảng'} · ${vi.label(item.publishing_mode || 'UNKNOWN')}`;
                 account = accountMap.get(String(item.platform_account_id || '')) || null;
             } else {
-                strong.textContent = `Schedule ${String(item.id || '').slice(0, 8)}`;
-                subtitle.textContent = `SCHEDULE · ${formatPersistentDate(item.scheduled_for)}`;
+                strong.textContent = `Lịch đăng ${String(item.id || '').slice(0, 8)}`;
+                subtitle.textContent = `LỊCH ĐĂNG · ${formatPersistentDate(item.scheduled_for)}`;
             }
             title.append(strong, subtitle);
             header.append(title, createStateChip(entry.status));
@@ -617,21 +624,21 @@ document.addEventListener('DOMContentLoaded', () => {
             meta.className = 'persistent-meta';
             const metaRows = [];
             if (entry.type === 'account') {
-                if (item.health_reason) metaRows.push(`Circuit: ${item.health_reason}`);
-                metaRows.push(`Failures: ${item.consecutive_failures || 0}`);
+                if (item.health_reason) metaRows.push(`Lý do khóa an toàn: ${vi.message(item.health_reason)}`);
+                metaRows.push(`Số lần lỗi liên tiếp: ${item.consecutive_failures || 0}`);
             } else if (entry.type === 'task') {
                 const attempt = latestTaskAttempt(item) || {};
                 const evidence = attempt.evidence || {};
-                metaRows.push(`Account: ${item.platform_account_status || account?.status || 'UNKNOWN'}`);
-                if (attempt.error_code) metaRows.push(`Error code: ${attempt.error_code}`);
-                if (evidence.failure_category) metaRows.push(`Category: ${evidence.failure_category}`);
-                if (item.last_error || attempt.error_message) metaRows.push(`Error: ${item.last_error || attempt.error_message}`);
+                metaRows.push(`Tài khoản: ${vi.label(item.platform_account_status || account?.status || 'UNKNOWN')}`);
+                if (attempt.error_code) metaRows.push(`Mã lỗi: ${attempt.error_code}`);
+                if (evidence.failure_category) metaRows.push(`Nhóm lỗi: ${vi.failureCategory(evidence.failure_category)}`);
+                if (item.last_error || attempt.error_message) metaRows.push(`Lỗi: ${vi.message(item.last_error || attempt.error_message)}`);
             } else {
                 const blockedTargets = (item.targets || [])
                     .filter(target => String(target.account_status || '').toUpperCase() !== 'ACTIVE')
-                    .map(target => `${target.platform || 'platform'}:${target.account_status || 'UNKNOWN'}`);
-                if (blockedTargets.length) metaRows.push(`Target: ${blockedTargets.join(' · ')}`);
-                metaRows.push(`Tasks: ${(item.publish_tasks || []).length}`);
+                    .map(target => `${target.platform || 'nền tảng'}: ${vi.label(target.account_status || 'UNKNOWN')}`);
+                if (blockedTargets.length) metaRows.push(`Đích đăng: ${blockedTargets.join(' · ')}`);
+                metaRows.push(`Tác vụ: ${(item.publish_tasks || []).length}`);
             }
             metaRows.forEach(value => {
                 const row = document.createElement('span');
@@ -650,7 +657,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 actionButton.type = 'button';
                 actionButton.className = 'btn primary';
                 const action = entry.status === 'DISABLED' ? 'enable' : 'resume';
-                actionButton.textContent = action === 'enable' ? 'Bật lại account' : 'Resume account';
+                actionButton.textContent = action === 'enable' ? 'Bật lại tài khoản' : 'Khôi phục tài khoản';
                 actionButton.addEventListener('click', () => runPlatformHealthAction(item, action));
                 actions.appendChild(actionButton);
             } else if (
@@ -662,7 +669,7 @@ document.addEventListener('DOMContentLoaded', () => {
                 const taskButton = document.createElement('button');
                 taskButton.type = 'button';
                 taskButton.className = 'btn primary';
-                taskButton.textContent = 'Resume task';
+                taskButton.textContent = 'Khôi phục tác vụ';
                 taskButton.addEventListener('click', () => runTaskResumeAction(item));
                 actions.appendChild(taskButton);
             }
@@ -678,7 +685,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!platformHealthList) return;
         platformHealthList.replaceChildren();
         if (!accounts.length) {
-            platformHealthList.appendChild(createPersistentEmpty('Chưa có PlatformAccount nào trong phạm vi tài khoản này.'));
+            platformHealthList.appendChild(createPersistentEmpty('Chưa có tài khoản mạng xã hội nào trong phạm vi tài khoản này.'));
             return;
         }
 
@@ -692,9 +699,9 @@ document.addEventListener('DOMContentLoaded', () => {
             const title = document.createElement('div');
             title.className = 'persistent-card-title';
             const name = document.createElement('strong');
-            name.textContent = account.display_name || account.platform || 'Platform account';
+            name.textContent = account.display_name || account.platform || 'Tài khoản nền tảng';
             const platform = document.createElement('span');
-            platform.textContent = `${account.platform || 'unknown'} · ${account.publishing_mode || 'ASSISTED'}`;
+            platform.textContent = `${account.platform || 'chưa xác định'} · ${vi.label(account.publishing_mode || 'ASSISTED')}`;
             title.append(name, platform);
             header.append(title, createStateChip(account.status));
 
@@ -702,13 +709,13 @@ document.addEventListener('DOMContentLoaded', () => {
             const meta = document.createElement('div');
             meta.className = 'persistent-meta';
             const rows = [
-                `Local readiness: ${probe.readiness || 'UNKNOWN'}`,
-                `Live login: ${probe.login_verified ? 'đã xác minh' : 'chưa xác minh'}`,
+                `Sẵn sàng cục bộ: ${vi.label(probe.readiness || 'UNKNOWN')}`,
+                `Đăng nhập thực tế: ${probe.login_verified ? 'đã xác minh' : 'chưa xác minh'}`,
                 probe.profile_directory_present === undefined
                     ? null
-                    : `Browser profile: ${probe.profile_directory_present ? 'có trên máy' : 'không tìm thấy'}`,
-                account.health_reason ? `Circuit: ${account.health_reason}` : 'Circuit: không có lỗi đang giữ',
-                `Health checked: ${formatPersistentDate(account.health_checked_at || probe.checked_at)}`,
+                    : `Hồ sơ trình duyệt: ${probe.profile_directory_present ? 'có trên máy' : 'không tìm thấy'}`,
+                account.health_reason ? `Cảnh báo khóa an toàn: ${vi.message(account.health_reason)}` : 'Không có lỗi khóa an toàn',
+                `Kiểm tra gần nhất: ${formatPersistentDate(account.health_checked_at || probe.checked_at)}`,
             ].filter(Boolean);
             rows.forEach(value => {
                 const row = document.createElement('span');
@@ -721,7 +728,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const probeButton = document.createElement('button');
             probeButton.type = 'button';
             probeButton.className = 'btn secondary';
-            probeButton.textContent = 'Probe cục bộ';
+            probeButton.textContent = 'Kiểm tra cục bộ';
             probeButton.addEventListener('click', () => runLocalAccountProbe(account));
             actions.appendChild(probeButton);
 
@@ -734,7 +741,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     actionButton.textContent = 'Bật lại';
                     actionButton.addEventListener('click', () => runPlatformHealthAction(account, 'enable'));
                 } else if (['AUTH_REQUIRED', 'USER_ACTION_REQUIRED', 'BLOCKED'].includes(status)) {
-                    actionButton.textContent = 'Resume';
+                    actionButton.textContent = 'Khôi phục';
                     actionButton.addEventListener('click', () => runPlatformHealthAction(account, 'resume'));
                 } else {
                     actionButton.textContent = 'Tạm dừng';
@@ -752,7 +759,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!scheduleStatusList) return;
         scheduleStatusList.replaceChildren();
         if (!schedules.length) {
-            scheduleStatusList.appendChild(createPersistentEmpty('Chưa có Schedule persistent trong phạm vi hiện tại.'));
+            scheduleStatusList.appendChild(createPersistentEmpty('Chưa có lịch đăng nào được lưu trong phạm vi hiện tại.'));
             return;
         }
         schedules.forEach(schedule => {
@@ -764,9 +771,9 @@ document.addEventListener('DOMContentLoaded', () => {
             const platforms = (schedule.targets || []).map(target => target.platform).filter(Boolean);
             title.textContent = platforms.length
                 ? platforms.join(' · ')
-                : `Schedule ${String(schedule.id || '').slice(0, 8)}`;
+                : `Lịch đăng ${String(schedule.id || '').slice(0, 8)}`;
             const meta = document.createElement('span');
-            meta.textContent = `${formatPersistentDate(schedule.scheduled_for)} · ${(schedule.publish_tasks || []).length} task`;
+            meta.textContent = `${formatPersistentDate(schedule.scheduled_for)} · ${(schedule.publish_tasks || []).length} tác vụ`;
             primary.append(title, meta);
             item.append(primary, createStateChip(schedule.status));
             scheduleStatusList.appendChild(item);
@@ -777,7 +784,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!publishTaskStatusList) return;
         publishTaskStatusList.replaceChildren();
         if (!tasks.length) {
-            publishTaskStatusList.appendChild(createPersistentEmpty('Chưa có PublishTask persistent trong phạm vi hiện tại.'));
+            publishTaskStatusList.appendChild(createPersistentEmpty('Chưa có tác vụ xuất bản nào được lưu trong phạm vi hiện tại.'));
             return;
         }
         tasks.forEach(task => {
@@ -786,17 +793,17 @@ document.addEventListener('DOMContentLoaded', () => {
             const primary = document.createElement('div');
             primary.className = 'persistent-list-primary';
             const title = document.createElement('strong');
-            title.textContent = `${task.platform || 'platform'} · ${task.publishing_mode || 'mode'}`;
+            title.textContent = `${task.platform || 'nền tảng'} · ${vi.label(task.publishing_mode || 'UNKNOWN')}`;
             const meta = document.createElement('span');
             const latestAttempt = latestTaskAttempt(task) || {};
             const evidence = latestAttempt.evidence || {};
             const details = [
-                `Attempt ${task.attempt_count || 0}/${task.max_attempts || 0}`,
-                `Account ${task.platform_account_status || 'UNKNOWN'}`,
-                evidence.failure_category ? `Category ${evidence.failure_category}` : null,
-                latestAttempt.error_code ? `Code ${latestAttempt.error_code}` : null,
+                `Số lần thử ${task.attempt_count || 0}/${task.max_attempts || 0}`,
+                `Tài khoản: ${vi.label(task.platform_account_status || 'UNKNOWN')}`,
+                evidence.failure_category ? `Nhóm lỗi: ${vi.failureCategory(evidence.failure_category)}` : null,
+                latestAttempt.error_code ? `Mã lỗi: ${latestAttempt.error_code}` : null,
                 formatPersistentDate(task.updated_at),
-                task.last_error || latestAttempt.error_message || null,
+                vi.message(task.last_error || latestAttempt.error_message || '') || null,
             ].filter(Boolean);
             meta.textContent = details.join(' · ');
             primary.append(title, meta);
@@ -821,7 +828,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const { silent = false } = options;
         if (!silent && publishingHealthMessage) {
             publishingHealthMessage.classList.remove('is-error');
-            publishingHealthMessage.textContent = 'Đang đọc trạng thái persistent từ database...';
+            publishingHealthMessage.textContent = 'Đang đọc trạng thái đã lưu từ cơ sở dữ liệu...';
         }
         if (refreshPublishingHealthButton) refreshPublishingHealthButton.disabled = true;
         try {
@@ -855,8 +862,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 persistentAttentionCard.classList.toggle('is-alert', attentionCount > 0);
             }
             if (persistentRuntimeState) {
-                const running = runtimeData.running ? 'RUNNING' : 'STOPPED';
-                const execution = runtimeData.execution_enabled ? 'EXEC ON' : 'EXEC OFF';
+                const running = runtimeData.running ? 'ĐANG CHẠY' : 'ĐÃ DỪNG';
+                const execution = runtimeData.execution_enabled ? 'CHO PHÉP ĐĂNG' : 'TẮT ĐĂNG BÀI';
                 persistentRuntimeState.textContent = `${running} · ${execution}`;
             }
             renderPlatformHealth(accounts, user);
@@ -866,7 +873,7 @@ document.addEventListener('DOMContentLoaded', () => {
             renderMonitoringFilterSummary(schedules, tasks);
             if (publishingHealthMessage) {
                 publishingHealthMessage.classList.remove('is-error');
-                publishingHealthMessage.textContent = `Cập nhật ${new Date().toLocaleTimeString('vi-VN')} · dữ liệu owner-scoped theo tài khoản đăng nhập.`;
+                publishingHealthMessage.textContent = `Cập nhật lúc ${new Date().toLocaleTimeString('vi-VN')} · dữ liệu chỉ thuộc tài khoản đang đăng nhập.`;
             }
         } catch (error) {
             if (loadSequence !== persistentPublishingLoadSequence) return;
@@ -875,7 +882,7 @@ document.addEventListener('DOMContentLoaded', () => {
             currentPublishingMonitoring = null;
             if (publishingHealthMessage) {
                 publishingHealthMessage.classList.add('is-error');
-                publishingHealthMessage.textContent = `Không đọc được trạng thái persistent: ${error.message || error}`;
+                publishingHealthMessage.textContent = `Không đọc được trạng thái đã lưu: ${vi.message(error.message || error)}`;
             }
         } finally {
             if (loadSequence === persistentPublishingLoadSequence && refreshPublishingHealthButton) {
@@ -950,7 +957,7 @@ document.addEventListener('DOMContentLoaded', () => {
             accountPortalLink.textContent = target.label;
             accountUserChip.hidden = false;
             accountUserChip.textContent = data.user.full_name || data.user.email;
-            accountUserChip.title = `${data.user.email} · ${data.user.role}`;
+            accountUserChip.title = `${data.user.email} · ${vi.label(data.user.role)}`;
             accountLogout.hidden = false;
             if (hasPermission(data.user, 'publish.read')) {
                 await loadPersistentPublishingStatus(data.user);
@@ -985,7 +992,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function attemptCloseToolWindow() {
         if (runtimeStamp) {
-            runtimeStamp.textContent = 'Runtime: backend đã tắt, đang đóng giao diện...';
+            runtimeStamp.textContent = 'Máy chủ đã dừng, đang đóng giao diện...';
         }
 
         setTimeout(() => {
@@ -1047,7 +1054,7 @@ document.addEventListener('DOMContentLoaded', () => {
         shutdownToggle.disabled = true;
         shutdownToggle.style.opacity = '0.65';
         if (runtimeStamp) {
-            runtimeStamp.textContent = 'Runtime: đang tắt tool theo yêu cầu...';
+            runtimeStamp.textContent = 'Đang tắt ứng dụng theo yêu cầu...';
         }
 
         try {
@@ -1102,7 +1109,7 @@ document.addEventListener('DOMContentLoaded', () => {
             modalTitle.textContent = title;
             modalMessage.textContent = message;
             modalBtnCancel.style.display = 'none';
-            modalBtnOk.textContent = 'OK';
+            modalBtnOk.textContent = 'Đồng ý';
             
             customModal.style.display = 'flex';
             setTimeout(() => customModal.classList.add('show'), 10);
@@ -1587,11 +1594,11 @@ document.addEventListener('DOMContentLoaded', () => {
         meta_targets: ['facebook', 'instagram']
     };
     const DEFAULT_SCHEDULE_POLICY = {
-        youtube: { kind: 'months_end', value: 24, label: 'End of month, 24 months from now' },
-        tiktok: { kind: 'days', value: 30, label: '30 days from now' },
-        meta: { kind: 'days', value: 28, label: '28 days from now' },
-        x: { kind: 'months', value: 18, label: '18 months from now' },
-        threads: { kind: 'days', value: 75, label: '75 days from now' }
+        youtube: { kind: 'months_end', value: 24, label: 'Cuối tháng sau 24 tháng' },
+        tiktok: { kind: 'days', value: 30, label: '30 ngày kể từ hiện tại' },
+        meta: { kind: 'days', value: 28, label: '28 ngày kể từ hiện tại' },
+        x: { kind: 'months', value: 18, label: '18 tháng kể từ hiện tại' },
+        threads: { kind: 'days', value: 75, label: '75 ngày kể từ hiện tại' }
     };
     let schedulePolicy = { ...DEFAULT_SCHEDULE_POLICY };
 
@@ -1850,7 +1857,7 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
         if (platforms.length === 0) {
-            await showCustomAlert('Thiếu nền tảng', 'Hãy chọn ít nhất một nền tảng cho profile.');
+            await showCustomAlert('Thiếu nền tảng', 'Hãy chọn ít nhất một nền tảng cho hồ sơ kênh.');
             return;
         }
 
@@ -1868,7 +1875,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const data = await res.json();
             if (!res.ok || !data.success) throw new Error(data.error || 'Không lưu được cấu hình.');
             applyProfileSettingsToControls(data);
-            await showCustomAlert('Đã lưu', 'Cấu hình nền tảng của profile đã được cập nhật.');
+            await showCustomAlert('Đã lưu', 'Đã cập nhật cấu hình nền tảng của hồ sơ kênh.');
         } catch (e) {
             await showCustomAlert('Lỗi', e.message);
         } finally {
@@ -2012,8 +2019,8 @@ Kịch bản video:
             const data = await res.json();
             aiApiKey.value = '';
             aiApiKey.placeholder = data.configured
-                ? 'API key đã được lưu, để trống nếu không đổi'
-                : 'Dán Gemini API key';
+                ? 'Đã lưu khóa API, để trống nếu không thay đổi'
+                : 'Dán khóa API Gemini';
             aiModel.value = data.model || 'gemma-4-31b-it';
             aiSettingsStatus.textContent = data.configured ? 'Đã cấu hình' : 'Chưa cấu hình';
         } catch (e) {
@@ -2038,10 +2045,10 @@ Kịch bản video:
                 throw new Error(data.error || 'Không thể lưu cấu hình AI.');
             }
             aiApiKey.value = '';
-            aiApiKey.placeholder = 'API key đã được lưu, để trống nếu không đổi';
+            aiApiKey.placeholder = 'Đã lưu khóa API, để trống nếu không thay đổi';
             aiModel.value = data.model;
             aiSettingsStatus.textContent = data.configured ? 'Đã cấu hình' : 'Chưa cấu hình';
-            await showCustomAlert('AI Gemini', 'Đã lưu API và model AI trên máy này.');
+            await showCustomAlert('AI Gemini', 'Đã lưu khóa API và mô hình AI trên máy này.');
         } catch (e) {
             aiSettingsStatus.textContent = 'Lưu thất bại';
             await showCustomAlert('Lỗi cấu hình AI', e.message);
@@ -2058,7 +2065,7 @@ Kịch bản video:
             telegramChatId.value = data.chat_id || '';
             telegramBotToken.value = '';
             telegramBotToken.placeholder = data.configured
-                ? 'Token đã được lưu, để trống nếu không đổi'
+                ? 'Mã truy cập đã lưu, để trống nếu không thay đổi'
                 : 'Dán token từ BotFather';
             telegramStatus.textContent = data.configured ? 'Đã cấu hình' : 'Chưa cấu hình';
         } catch (e) {
@@ -2081,7 +2088,7 @@ Kịch bản video:
             throw new Error(data.error || 'Không thể lưu cấu hình Telegram.');
         }
         telegramBotToken.value = '';
-        telegramBotToken.placeholder = 'Token đã được lưu, để trống nếu không đổi';
+        telegramBotToken.placeholder = 'Mã truy cập đã lưu, để trống nếu không thay đổi';
         telegramStatus.textContent = data.configured ? 'Đã cấu hình' : 'Chưa đủ thông tin';
         return data;
     }
@@ -2331,7 +2338,7 @@ Kịch bản video:
             const element = panel.querySelector(`[data-quality-metric="${name}"]`);
             if (!element) return;
             element.textContent = value === null || value === undefined
-                ? 'N/A'
+                ? 'Chưa có'
                 : `${Number(value).toFixed(1)}`;
         };
 
@@ -2341,7 +2348,7 @@ Kịch bản video:
         setMetric('overall', quality.overall_score);
 
         const status = panel.querySelector('.quality-status');
-        status.textContent = quality.status === 'PASS' ? 'PASS' : 'NEEDS REVIEW';
+        status.textContent = quality.status === 'PASS' ? 'ĐẠT' : 'CẦN XEM LẠI';
         status.classList.remove('pass', 'needs-review', 'stale', 'loading', 'error');
         status.classList.add(quality.status === 'PASS' ? 'pass' : 'needs-review');
 
@@ -2349,7 +2356,7 @@ Kịch bản video:
         const hint = panel.querySelector('.quality-hint');
         hint.textContent = warnings.length
             ? `Cảnh báo: ${warnings.join(', ')}`
-            : 'TF-IDF + Cosine Similarity · kết quả hỗ trợ bước duyệt nội dung.';
+            : 'TF-IDF và độ tương đồng cosin · kết quả hỗ trợ bước duyệt nội dung.';
         panel.dataset.qualityFresh = 'true';
     }
 
@@ -2371,13 +2378,13 @@ Kịch bản video:
         const sourceText = card.querySelector('.script-input')?.value.trim() || video?.script || '';
         if (!sourceText) {
             if (!options.silent) {
-                await showCustomAlert('Quality Analysis', 'Video chưa có kịch bản nguồn để đánh giá mức độ liên quan.');
+                await showCustomAlert('Phân tích chất lượng nội dung', 'Video chưa có kịch bản nguồn để đánh giá mức độ liên quan.');
             }
             return null;
         }
         if (!isCardGenerated(card)) {
             if (!options.silent) {
-                await showCustomAlert('Quality Analysis', 'Hãy tạo hoặc nhập nội dung trước khi chạy đánh giá.');
+                await showCustomAlert('Phân tích chất lượng nội dung', 'Hãy tạo hoặc nhập nội dung trước khi chạy đánh giá.');
             }
             return null;
         }
@@ -2389,7 +2396,7 @@ Kịch bản video:
         status.textContent = 'ĐANG TÍNH';
         status.classList.remove('pass', 'needs-review', 'stale', 'error');
         status.classList.add('loading');
-        hint.textContent = 'Đang vector hóa TF-IDF và tính cosine similarity...';
+        hint.textContent = 'Đang biểu diễn văn bản bằng TF-IDF và tính độ tương đồng cosin...';
 
         try {
             const keywords = cardQualityKeywords(card);
@@ -2405,7 +2412,7 @@ Kịch bản video:
             });
             const data = await response.json();
             if (!response.ok || !data.success) {
-                throw new Error(data.detail || data.error || 'Không thể đánh giá nội dung.');
+                throw new Error(vi.message(data.detail || data.error || 'Không thể đánh giá nội dung.'));
             }
             renderCardQuality(card, data.quality);
             return data.quality;
@@ -2415,7 +2422,7 @@ Kịch bản video:
             status.classList.add('error');
             hint.textContent = error.message || 'Không thể tính điểm chất lượng.';
             if (!options.silent) {
-                await showCustomAlert('Lỗi Quality Analysis', hint.textContent);
+                await showCustomAlert('Lỗi phân tích chất lượng', hint.textContent);
             }
             return null;
         } finally {
@@ -2731,7 +2738,7 @@ Kịch bản video:
                         <div class="video-progress-platform-result">
                             <strong>${meta.label}</strong>
                             ${progress.duration ? `<span>${progress.duration}</span>` : ''}
-                            ${progress.error ? `<span class="video-progress-error" title="${escapeHtmlText(progress.error)}">${escapeHtmlText(progress.error)}</span>` : ''}
+                            ${progress.error ? `<span class="video-progress-error" title="${escapeHtmlText(progress.error)}">${escapeHtmlText(vi.message(progress.error))}</span>` : ''}
                         </div>
                     </div>
                 `).join('')
@@ -2768,10 +2775,10 @@ Kịch bản video:
 
         const errorBox = card.querySelector('.video-detail-error');
         const errorMessages = [];
-        if (progress?.error) errorMessages.push(progress.error);
+        if (progress?.error) errorMessages.push(vi.message(progress.error));
         if (platforms) {
             Object.values(platforms).forEach(item => {
-                if (item?.error) errorMessages.push(`${item.label || platformLabelForCard(item.key)}: ${item.error}`);
+                if (item?.error) errorMessages.push(`${item.label || platformLabelForCard(item.key)}: ${vi.message(item.error)}`);
             });
         }
         if (errorBox) {
@@ -2886,45 +2893,45 @@ Kịch bản video:
 
                             <div class="video-detail-section platform-content-grid">
                         <div class="form-group">
-                            <label>YouTube (Title & Desc):</label>
-                            <input type="text" class="yt-title" placeholder="YouTube Title...">
-                            <textarea class="yt-desc" rows="2" placeholder="YouTube Desc..."></textarea>
+                            <label>YouTube (tiêu đề và mô tả):</label>
+                            <input type="text" class="yt-title" placeholder="Tiêu đề YouTube...">
+                            <textarea class="yt-desc" rows="2" placeholder="Mô tả YouTube..."></textarea>
                         </div>
                         <div class="form-group">
-                            <label>TikTok (Desc):</label>
-                            <textarea class="tt-desc" rows="2" placeholder="TikTok Desc..."></textarea>
+                            <label>TikTok (mô tả):</label>
+                            <textarea class="tt-desc" rows="2" placeholder="Mô tả TikTok..."></textarea>
                         </div>
                         <div class="form-group">
-                            <label>Meta (FB / IG):</label>
-                            <textarea class="fb-desc" rows="2" placeholder="Facebook Desc..."></textarea>
-                            <textarea class="ig-desc" rows="2" placeholder="Instagram Desc..."></textarea>
+                            <label>Meta (Facebook / Instagram):</label>
+                            <textarea class="fb-desc" rows="2" placeholder="Mô tả Facebook..."></textarea>
+                            <textarea class="ig-desc" rows="2" placeholder="Mô tả Instagram..."></textarea>
                         </div>
                         <div class="form-group">
                             <label>X & Threads:</label>
-                            <textarea class="x-desc" rows="2" placeholder="X (Twitter) Desc..."></textarea>
-                            <textarea class="th-desc" rows="2" placeholder="Threads Desc..."></textarea>
+                            <textarea class="x-desc" rows="2" placeholder="Mô tả X (Twitter)..."></textarea>
+                            <textarea class="th-desc" rows="2" placeholder="Mô tả Threads..."></textarea>
                         </div>
                     </div>
 
                             <div class="video-detail-section quality-analysis" data-quality-fresh="false">
                         <div class="quality-analysis-header">
                             <div>
-                                <strong>Content Quality Analysis</strong>
-                                <span>TF-IDF + Cosine Similarity</span>
+                                <strong>Phân tích chất lượng nội dung</strong>
+                                <span>TF-IDF và độ tương đồng cosin</span>
                             </div>
                             <span class="quality-status">CHƯA ĐÁNH GIÁ</span>
                         </div>
                         <div class="quality-metrics">
-                            <div><span>Relevance</span><strong data-quality-metric="relevance">—</strong></div>
-                            <div><span>Keywords</span><strong data-quality-metric="keywords">—</strong></div>
-                            <div><span>Platform</span><strong data-quality-metric="platform">—</strong></div>
-                            <div><span>Overall</span><strong data-quality-metric="overall">—</strong></div>
+                            <div><span>Mức độ liên quan</span><strong data-quality-metric="relevance">—</strong></div>
+                            <div><span>Độ phủ từ khóa</span><strong data-quality-metric="keywords">—</strong></div>
+                            <div><span>Phù hợp nền tảng</span><strong data-quality-metric="platform">—</strong></div>
+                            <div><span>Điểm tổng hợp</span><strong data-quality-metric="overall">—</strong></div>
                         </div>
                         <div class="quality-controls">
                             <input class="quality-keywords" type="text" placeholder="Từ khóa mục tiêu, phân cách bằng dấu phẩy (tùy chọn)">
                             <button type="button" class="btn secondary quality-evaluate-btn">Đánh giá lại</button>
                         </div>
-                        <p class="quality-hint">Điểm hỗ trợ review; không tự động phê duyệt hoặc đăng nội dung.</p>
+                        <p class="quality-hint">Điểm hỗ trợ bước duyệt; không tự động phê duyệt hoặc đăng nội dung.</p>
                             </div>
 
                             <div class="video-detail-section">

@@ -31,10 +31,10 @@ class PublishingDashboardUiContractTests(unittest.TestCase):
         self.assertIn('id="monitoring-attempt-error-count"', self.index)
 
     def test_panel_explains_local_probe_does_not_verify_live_session(self):
-        self.assertIn("không mở Chrome", self.index)
-        self.assertIn("không gọi nền tảng", self.index)
-        self.assertIn("không xác nhận phiên đăng nhập live", self.index)
-        self.assertIn("không tự dispatch hoặc chạy worker", self.index)
+        self.assertIn("không mở trình duyệt", self.index)
+        self.assertIn("không truy cập mạng xã hội", self.index)
+        self.assertIn("không xác minh phiên đăng nhập thực tế", self.index)
+        self.assertIn("không tự kích hoạt đăng bài", self.index)
 
     def test_dashboard_reads_owner_scoped_monitoring_and_filtered_persistent_apis(self):
         self.assertIn("/api/platform-accounts/health", self.script)
@@ -78,13 +78,13 @@ class PublishingDashboardUiContractTests(unittest.TestCase):
         self.assertNotIn("/api/publishing-runtime/tick", self.script)
         self.assertNotIn("PUBLISH_EXECUTION_ENABLED=true", self.index)
         self.assertNotIn("PUBLISH_EXECUTION_ENABLED=true", self.script)
-        self.assertIn("không tự chạy worker hay đăng bài", self.index)
-        self.assertIn("dashboard không tự chạy worker hay đăng bài", self.script)
+        self.assertIn("không tự chạy bộ xử lý nền hay đăng bài", self.index)
+        self.assertIn("bảng điều khiển không tự đăng bài", self.script)
 
     def test_recovery_actions_are_blocked_when_runtime_execution_is_on_or_unverified(self):
         self.assertIn("currentPublishingRuntime?.execution_enabled !== false", self.script)
-        self.assertIn("Recovery đang bị khóa an toàn", self.script)
-        self.assertIn("tránh task chạy ngay sau thao tác", self.script)
+        self.assertIn("Khôi phục đang được khóa để bảo đảm an toàn", self.script)
+        self.assertIn("tránh tự động đăng bài", self.script)
 
     def test_monitoring_request_sequence_ignores_stale_concurrent_responses(self):
         self.assertIn("persistentPublishingLoadSequence", self.script)
@@ -98,7 +98,9 @@ class PublishingDashboardUiContractTests(unittest.TestCase):
         self.assertIn("publishingAttentionList.replaceChildren()", self.script)
         self.assertIn("publishingScheduleCalendar.replaceChildren()", self.script)
         self.assertIn("name.textContent = account.display_name", self.script)
-        self.assertIn("description.textContent = formatEvidenceValue(value)", self.script)
+        self.assertIn("description.textContent = key === 'failure_category'", self.script)
+        self.assertIn("vi.failureCategory(value)", self.script)
+        self.assertIn("vi.label(value) : formatEvidenceValue(value)", self.script)
         self.assertIn("detail.textContent =", self.script)
         self.assertIn("meta.textContent =", self.script)
 
@@ -108,18 +110,18 @@ class PublishingDashboardUiContractTests(unittest.TestCase):
         self.assertIn("platform_account_status", self.script)
         self.assertIn("failure_category", self.script)
         self.assertIn("latest_attempt", self.script)
-        self.assertIn("Resume account", self.script)
-        self.assertIn("Resume task", self.script)
+        self.assertIn("Khôi phục tài khoản", self.script)
+        self.assertIn("Khôi phục tác vụ", self.script)
         self.assertIn("SELECTOR_OR_UI_CONTRACT", self.script)
         self.assertIn("RETRYING", self.script)
-        self.assertIn("dashboard không ép chạy sớm", self.script)
-        self.assertIn("không auto-resume", self.script)
+        self.assertIn("không tự ép chạy sớm", self.script)
+        self.assertIn("không tự khôi phục", self.script)
 
     def test_attempt_evidence_history_and_result_drill_down_are_rendered(self):
         self.assertIn("createAttemptHistoryDetails", self.script)
-        self.assertIn("Attempt / evidence history", self.script)
+        self.assertIn("Lịch sử thực hiện và bằng chứng", self.script)
         self.assertIn("persistent-evidence-grid", self.script)
-        self.assertIn("PublishResult", self.script)
+        self.assertIn("Kết quả xuất bản", self.script)
         self.assertIn("formatEvidenceValue", self.script)
         self.assertIn("createAttemptHistoryDetails(task)", self.script)
 

@@ -27,6 +27,7 @@
     };
 
     const badgeClass = (status) => String(status || '').toLowerCase();
+    const vi = window.AutoPostVi;
 
     async function request(url, options = {}) {
         const response = await fetch(url, {
@@ -43,7 +44,7 @@
                 window.location.assign('/login');
                 throw new Error('Phiên đăng nhập đã hết hạn.');
             }
-            throw new Error(data.detail || data.error || 'Yêu cầu không thành công.');
+            throw new Error(vi.message(data.detail || data.error || 'Yêu cầu không thành công.'));
         }
         return data;
     }
@@ -100,20 +101,20 @@
         const items = filteredTickets();
         if (!ticketList) return;
         if (!items.length) {
-            ticketList.innerHTML = '<div class="portal-empty">Chưa có ticket phù hợp.</div>';
+            ticketList.innerHTML = '<div class="portal-empty">Chưa có yêu cầu hỗ trợ phù hợp.</div>';
             return;
         }
         ticketList.innerHTML = items.map(ticket => {
             const owner = ticket.created_by?.full_name || ticket.created_by?.email || '';
             const assigned = ticket.assigned_to?.full_name || ticket.assigned_to?.email || 'Chưa gán';
             const meta = role === 'USER'
-                ? `${esc(ticket.category)} · ${formatTime(ticket.updated_at)}`
-                : `${esc(owner)} · ${esc(ticket.category)} · ${esc(assigned)}`;
+                ? `${esc(vi.label(ticket.category))} · ${formatTime(ticket.updated_at)}`
+                : `${esc(owner)} · ${esc(vi.label(ticket.category))} · ${esc(assigned)}`;
             return `
                 <button class="ticket-card ${ticket.id === selectedTicketId ? 'active' : ''}" data-ticket-id="${esc(ticket.id)}">
                     <div class="ticket-card-top">
                         <div class="ticket-card-title">${esc(ticket.subject)}</div>
-                        <span class="ticket-badge ${badgeClass(ticket.status)}">${esc(ticket.status)}</span>
+                        <span class="ticket-badge ${badgeClass(ticket.status)}" title="${esc(ticket.status)}">${esc(vi.label(ticket.status))}</span>
                     </div>
                     <div class="ticket-card-meta">${meta}</div>
                 </button>
@@ -134,12 +135,12 @@
         ticketHead.innerHTML = `
             <div style="min-width:0;flex:1">
                 <h2>${esc(ticket.subject)}</h2>
-                <p>#${esc(ticket.id.slice(0, 8))} · ${esc(ticket.category)} · ${esc(ticket.priority)}</p>
+                <p>#${esc(ticket.id.slice(0, 8))} · ${esc(vi.label(ticket.category))} · ${esc(vi.label(ticket.priority))}</p>
                 <div class="ticket-meta-grid">
-                    <div class="meta-chip"><span>Trạng thái</span><strong>${esc(ticket.status)}</strong></div>
+                    <div class="meta-chip"><span>Trạng thái</span><strong title="${esc(ticket.status)}">${esc(vi.label(ticket.status))}</strong></div>
                     <div class="meta-chip"><span>Người báo</span><strong>${esc(owner)}</strong></div>
                     <div class="meta-chip"><span>Phụ trách</span><strong>${esc(assigned)}</strong></div>
-                    <div class="meta-chip"><span>Escalation</span><strong>${esc(ticket.escalated_to_role || '—')}</strong></div>
+                    <div class="meta-chip"><span>Chuyển xử lý đến</span><strong>${esc(vi.label(ticket.escalated_to_role || '—'))}</strong></div>
                 </div>
                 ${diagnostics}
             </div>
@@ -156,14 +157,14 @@
         chatMessages.innerHTML = messages.map(message => {
             const mine = message.sender?.id === sessionUser?.id;
             const internal = message.visibility === 'INTERNAL';
-            const author = message.sender?.full_name || message.sender?.email || 'Unknown';
+            const author = message.sender?.full_name || message.sender?.email || 'Chưa rõ người gửi';
             return `
                 <div class="message-row ${mine ? 'mine' : ''} ${internal ? 'internal' : ''}">
                     <div class="message-bubble">
                         <div class="message-author">
                             <span>${esc(author)}</span>
-                            <span class="ticket-badge">${esc(message.sender?.role || '')}</span>
-                            ${internal ? '<span class="ticket-badge">INTERNAL</span>' : ''}
+                            <span class="ticket-badge">${esc(message.sender?.role ? vi.label(message.sender.role) : '')}</span>
+                            ${internal ? '<span class="ticket-badge">Ghi chú nội bộ</span>' : ''}
                             <span class="message-time">${esc(formatTime(message.created_at))}</span>
                         </div>
                         <div class="message-body">${esc(message.body)}</div>
@@ -179,7 +180,7 @@
         if (!select) return;
         const current = ticket.assigned_to?.id || '';
         select.innerHTML = '<option value="">Chưa gán</option>' + staffDirectory
-            .map(user => `<option value="${esc(user.id)}" ${user.id === current ? 'selected' : ''}>${esc(user.role)} · ${esc(user.full_name || user.email)}</option>`)
+            .map(user => `<option value="${esc(user.id)}" ${user.id === current ? 'selected' : ''}>${esc(vi.label(user.role))} · ${esc(user.full_name || user.email)}</option>`)
             .join('');
     }
 
@@ -338,12 +339,12 @@
                 body: JSON.stringify({
                     target_role: targetRole,
                     assigned_to_user_id: compatible ? selected : null,
-                    note: `CSKH chuyển ticket tới ${targetRole} để xử lý lỗi kỹ thuật/logic.`,
+                    note: `CSKH chuyển yêu cầu đến ${vi.label(targetRole)} để xử lý lỗi kỹ thuật.`,
                 }),
             });
             await loadTickets();
             await selectTicket(selectedTicketId, {silent: true});
-            showTransient(`Đã chuyển ticket tới ${targetRole}.`, true);
+            showTransient(`Đã chuyển yêu cầu đến ${vi.label(targetRole)}.`, true);
         } catch (error) {
             showTransient(error.message);
         }
