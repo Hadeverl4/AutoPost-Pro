@@ -4428,4 +4428,29 @@ QA state after batch: 21 gates = 12 PASS (includes helper readiness, not migrati
 
 Next session must first examine owner migration output and independently verify live QA revision/table count, then and only then mark QA-07 PASS; QA-08 requires separate QA app setup, Auth/RBAC/Support E2E.
 
+# 61. LIVE POSTGRES QA MIGRATION VERIFIED + ISOLATED AUTH/SUPPORT QA LAUNCH PREPARED — 18/10/2026
+
+Owner executed `python tools/migrate_qa_database.py` locally with private password. Owner supplied actual console output:
+
+- destination `autopost_qa@127.0.0.1:5432/autopost_klcn_qa`;
+- owner/current_user/non-superuser validated; preflight objects 0 and extra schemas 0;
+- exactly 5 Alembic upgrades completed, from initial `a488ab672eba` through `d91a7c5e4b20`;
+- `[PASS] QA migrated to: d91a7c5e4b20`, `[PASS] Public schema objects: 21`;
+- helper reports no .env/other DB modified. No password shared.
+
+**QA-07 and QA-22 PASS** on owner-supplied real PostgreSQL output. `QA-08` moved BLOCKED -> PENDING; Auth/Support E2E not yet run. Evidence `docs/evidence/FINAL_QA_LIVE_POSTGRES_MIGRATION_PASS_2026-10-18.md`.
+
+Prepared **isolated local QA HTTP launcher** `tools/run_qa_server.py`. Owner must run `.\.venv\Scripts\python.exe -m tools.run_qa_server` in repo root, enter `autopost_qa` password only locally. Script revalidates QA identity/owner + Alembic head before starting a child Uvicorn server bound to **127.0.0.1:8001**, with credential-free `DATABASE_URL` and temporary `PGPASSWORD` child environment, `AUTH_ENFORCE=true`, `GUEST_TOOL_ACCESS_ENABLED=false`, random session secret, `PUBLISH_RUNTIME_ENABLED=false`, `PUBLISH_EXECUTION_ENABLED=false`. No .env or current 8000 server changes. Browser QA URL **http://localhost:8001/login** (distinct cookie host from 127.0.0.1 existing server).
+
+Safety tests: `tests/test_qa_server_isolation.py` added six cases (busy port, blank password, wrong migration head, correct head, fixed env safety, password not in command args/log). Focused six QA launcher + six migration safety cases PASS. Full project regression **209/209 PASS in 94.900s**; compileall, pip check, JS syntax, git diff check PASS.
+
+Artifacts updated:
+- `docs/FINAL_QA_TRACKER.csv`: 23 gates = 15 PASS, 7 PENDING, 1 HISTORICAL, 0 BLOCKED; note QA-23 is **launcher readiness** only and QA-08 actual authenticated E2E remains PENDING;
+- `docs/FINAL_QA_TEST_PLAN_2026-10-18.md`: updated QA-07/08/22/23 and regression;
+- `docs/KLCN_POSTGRESQL_QA_SETUP_RUNBOOK_2026-10-18.md`: marked actual migration PASS, old not-yet-migrated notes historical;
+- `docs/KLCN_LIVE_AUTH_SUPPORT_QA_RUNBOOK_2026-10-18.md`: one-step owner launch and read-only HTTP checks;
+- `docs/evidence/FINAL_QA_LIVE_POSTGRES_MIGRATION_PASS_2026-10-18.md`: actual observed migration transcript and limits.
+
+Next: owner runs QA server, shares **redacted** console result for startup and read-only `/api/runtime-info`, `/api/auth/session`; only then proceed to create disposable USER/test ticket on QA database with owner's action. No automatic test accounts created by assistant. No live publishing, platform browser access or real Gemini usage.
+
 **END OF AUTHORITATIVE HANDOFF — 2026-10-18**

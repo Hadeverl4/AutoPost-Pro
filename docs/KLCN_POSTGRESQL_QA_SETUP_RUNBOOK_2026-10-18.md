@@ -2,6 +2,8 @@
 
 Purpose: unblock AutoPost Pro Auth/RBAC/Support and persistent Content/Scheduler E2E testing without touching existing production or personal data.
 
+**CURRENT RESULT 18/10:** Owner has now run the guarded PostgreSQL 18 migration on `autopost_klcn_qa` successfully: `[PASS] QA migrated to: d91a7c5e4b20` and 21 public objects. Earlier notes below saying 'not yet migrated' are historical pre-migration steps. **Do not run migrations again just to start the app.** Proceed using `docs/KLCN_LIVE_AUTH_SUPPORT_QA_RUNBOOK_2026-10-18.md` and `python -m tools.run_qa_server` to verify real Auth/Support over localhost:8001. The launcher performs DB identity/head verification read-only, requires local QA password, and locks all publishing OFF.
+
 ## 0. Current evidence
 
 **Update 18/10 after owner installation:** PostgreSQL 18 service `postgresql-x64-18` is Running/Automatic, TCP 5432 listening. `tools/database_setup.py --check` now reaches the server but returns `FATAL: password authentication failed for user "autopost"` against the existing `autopost_pro` configuration. Do not reset the old role's password or migrate the existing database. Follow section 2 and create a separate QA role/database under owner control.
