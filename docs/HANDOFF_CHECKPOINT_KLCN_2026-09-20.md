@@ -4453,4 +4453,34 @@ Artifacts updated:
 
 Next: owner runs QA server, shares **redacted** console result for startup and read-only `/api/runtime-info`, `/api/auth/session`; only then proceed to create disposable USER/test ticket on QA database with owner's action. No automatic test accounts created by assistant. No live publishing, platform browser access or real Gemini usage.
 
+# 62. REAL AUTH-ENFORCED QA SERVER LIVE HTTP SMOKE — 18/10/2026
+
+Owner launched the isolated QA server with `.venv/Scripts/python.exe -m tools.run_qa_server` and provided the console transcript:
+
+- fixed target `autopost_qa@127.0.0.1:5432/autopost_klcn_qa`; owner and live Alembic revision confirmed, public objects=21;
+- `AUTH_ENFORCE=True`, `GUEST_TOOL_ACCESS_ENABLED=False`, durable publishing worker and real publishing OFF;
+- Uvicorn started at `127.0.0.1:8001`, PID 28568; app v2.7, `/login` 200;
+- startup `[AUTH] RBAC ready | users=0 | enforce=True`. This is a fresh QA DB onboarding state; it is not an error. No users existed at the time of startup;
+- Python 3.9 Google Auth EOL warnings are non-blocking, but should be recorded as tech debt.
+
+Assistant independently ran ONLY unauthenticated read-only GET localhost:8001 endpoints:
+
+- `/api/runtime-info` => HTTP 200, app v2.7;
+- `/api/auth/session` => HTTP 200, `authenticated=False`;
+- `/login` => HTTP 200;
+- `/api/auth/me` => HTTP 401 as expected for Guest;
+- `/api/support/tickets` => HTTP 401 as expected for Guest.
+
+Do NOT interpret 401 as an app failure or actual authenticated workflow proof. No real register/login/ticket has yet been executed. No credentials/cookies, .env, browser profile or DB records modified by assistant.
+
+Persistent docs updated:
+
+- `docs/evidence/FINAL_QA_LIVE_LOCAL_AUTH_GUEST_2026-10-18.md` (owner log + read-only live GET evidence);
+- `docs/FINAL_QA_TRACKER.csv`: `QA-24` PASS for actual auth-enforced server and Guest boundary; `QA-08` remains PENDING for authenticated registration/login/Support;
+- `docs/FINAL_QA_TEST_PLAN_2026-10-18.md`: status alignment.
+
+24 gates as of #62: 16 PASS / 7 PENDING / 1 HISTORICAL, zero BLOCKED and zero FAIL. Last full regression 209/209 PASS at checkpoint #61; doc-only checkpoint #62 does not change code.
+
+Next user action: in private/incognito browser open **http://localhost:8001/login** (not old 8000). Use **Tao tai khoan USER** tab, disposable `qa-user-01@example.invalid`, local unique password >=10 characters (not shared). Observe role redirect to `/support` and screenshots only without credentials. Register via UI itself modifies the **isolated QA DB**; owner does the action, not assistant. Later check browser login/session/logout, ticket flow, then safely provision QA ADMIN/SUPPORT/TECHNICIAN and test role boundaries.
+
 **END OF AUTHORITATIVE HANDOFF — 2026-10-18**

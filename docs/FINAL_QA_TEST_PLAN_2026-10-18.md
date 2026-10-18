@@ -38,7 +38,7 @@ Quy ước trạng thái tracker trong `docs/FINAL_QA_TRACKER.csv`:
 | QA-05 | JavaScript syntax | PASS | `node --check` cho `web/script.js`, `web/support_portal.js`, `web/admin_portal.js` |
 | QA-06 | Controlled E2E/intervention | PASS | Regression bao phủ Worker/Gateway/Adapter + CAPTCHA/2FA/network/selector bằng fixture; KHÔNG phải live publish |
 | QA-07 | PostgreSQL QA connection + migration | PASS (owner terminal) | Real guarded Alembic upgrade completed through 5 revisions to `d91a7c5e4b20` against verified `autopost_klcn_qa`; 21 public objects. Evidence `docs/evidence/FINAL_QA_LIVE_POSTGRES_MIGRATION_PASS_2026-10-18.md` |
-| QA-08 | Fresh DB + HTTP golden path | PENDING | PostgreSQL QA schema ready; live session login, RBAC, Support Center and application HTTP golden path not yet tested |
+| QA-08 | Fresh DB + HTTP golden path | PENDING | Actual QA server started on port 8001, anonymous GET checks PASS; authenticated registration/login, Support Center and application E2E not yet tested |
 | QA-09 | EXE baseline cũ + integrity | HISTORICAL | `AutoPost-Pro-Test-a9ee294.exe`; **87,402,521 bytes**; SHA-256 `E951022B1A5CD439FEE0A65B58BEE13D4222C2F7DEE107DD0E9E98CD54986BD2` |
 | QA-10 | EXE của current source | PENDING | Chưa build/frozen smoke trên `a7f6b6b`; artifact a9ee294 không đại diện code hiện tại |
 | QA-11 | QA demo offline/assisted | PENDING | Chưa chạy kiểm thử UI trên máy demo theo kịch bản |
@@ -54,6 +54,7 @@ Quy ước trạng thái tracker trong `docs/FINAL_QA_TRACKER.csv`:
 | QA-21 | Guarded migration CLI readiness | PASS | `tools/migrate_qa_database.py` is limited to isolated QA DB and interactive hidden password, with 6/6 isolated safety tests PASS. **No live schema mutation yet**; see `docs/evidence/FINAL_QA_MIGRATION_HELPER_READINESS_2026-10-18.md` |
 | QA-22 | Real PostgreSQL migration proof | PASS (owner terminal) | QA target, non-superuser and empty schema checked; actual 5 Alembic revisions executed; head `d91a7c5e4b20`, public objects 21; default DB untouched |
 | QA-23 | Isolated authenticated QA HTTP launcher readiness | PASS (automated safety tests) | `tools/run_qa_server.py` prepared for QA database only, localhost 8001, enforced Auth, publishing OFF. **Not a claim of live HTTP PASS**. See `docs/KLCN_LIVE_AUTH_SUPPORT_QA_RUNBOOK_2026-10-18.md` |
+| QA-24 | Real isolated QA HTTP Guest access checks | PASS | Owner actual Uvicorn startup on `127.0.0.1:8001` with QA database, auth enforced; assistant read-only GET independently verified `/api/runtime-info` 200, `/api/auth/session` 200 Guest, `/login` 200, `/api/auth/me` 401 and `/api/support/tickets` 401. Authenticated operations still PENDING. Evidence `docs/evidence/FINAL_QA_LIVE_LOCAL_AUTH_GUEST_2026-10-18.md` |
 
 **Lưu ý:** Các dòng `[OK] PostgreSQL connection successful` xuất hiện bên trong unittest `test_database_setup` là **mock/test double**. Không được dùng làm live PostgreSQL PASS. `synthetic platform error`/HTTP 403/500/503 trong test log là fixture lỗi có chủ đích; full test suite vẫn PASS.
 
