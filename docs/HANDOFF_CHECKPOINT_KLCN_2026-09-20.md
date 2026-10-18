@@ -4349,4 +4349,19 @@ Tracker QA-18 now PASS; QA-02 baseline updated to 197; remaining QA-07/08 BLOCKE
 3. When approved isolated QA DB is present, verify migration+RBAC and Support E2E; ensure PUBLISH_EXECUTION_ENABLED=false, no real posting.
 4. Align Tu's PTTK document versus actual source before report finalization; no assertion that Template and floating widget are already done.
 
+# 56. POSTGRESQL 18 INSTALLED — LIVE SERVER OK, APP AUTH BLOCKER — 18/10/2026
+
+Owner installed PostgreSQL 18 and ran the requested read-only PowerShell checks:
+
+- `postgresql-x64-18` status Running, StartType Automatic.
+- TCP 5432 is LISTENING at `::` and `0.0.0.0` (consider host firewall restrictions; local QA does not need network exposure).
+- Assistant independently executed only `.venv/Scripts/python.exe tools/database_setup.py --check` in repository. Error changed from ConnectionTimeout to `FATAL: password authentication failed for user "autopost"`; server accepted network connection but current .env credentials are invalid for the existing default `autopost_pro` target. Role existence is NOT inferred from generic error.
+- **NO DB OR CONFIG CHANGE:** no role created, migration executed, credential reset, service modified, or live platform used.
+
+Evidence: `docs/evidence/FINAL_QA_POSTGRES_RUNNING_AUTH_FAILED_2026-10-18.md`.
+
+Tracker: QA-07 and QA-08 remain BLOCKED, now for missing dedicated QA credentials/database rather than listener; other statuses unchanged. Update `docs/KLCN_POSTGRESQL_QA_SETUP_RUNBOOK_2026-10-18.md` with actual PostgreSQL 18 status.
+
+Next steps: user opens pgAdmin 4 and connects with `postgres` admin user and password they set during PostgreSQL installation (do not share password). With explicit owner action create dedicated non-superuser `autopost_qa` and empty database `autopost_klcn_qa` owned by that role. Do not modify existing `autopost_pro` or `.env`. Later set `DATABASE_URL` session-only, read-only check, and migrate isolated QA DB only with user permission. Keep publishing execution OFF.
+
 **END OF AUTHORITATIVE HANDOFF — 2026-10-18**

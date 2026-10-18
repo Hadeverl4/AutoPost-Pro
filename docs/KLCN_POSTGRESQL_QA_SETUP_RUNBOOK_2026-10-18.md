@@ -4,6 +4,8 @@ Purpose: unblock AutoPost Pro Auth/RBAC/Support and persistent Content/Scheduler
 
 ## 0. Current evidence
 
+**Update 18/10 after owner installation:** PostgreSQL 18 service `postgresql-x64-18` is Running/Automatic, TCP 5432 listening. `tools/database_setup.py --check` now reaches the server but returns `FATAL: password authentication failed for user "autopost"` against the existing `autopost_pro` configuration. Do not reset the old role's password or migrate the existing database. Follow section 2 and create a separate QA role/database under owner control.
+
 - Windows PostgreSQL service query returned empty; port 5432 has no listener; database_setup.py --check timed out against 127.0.0.1:5432.
 - Current app runs in compatibility mode with AUTH_ENFORCE=false and PUBLISH_RUNTIME_ENABLED=false; PUBLISH_EXECUTION_ENABLED=false.
 - No installation, DB change or role creation has been performed by assistant. Existing .env is unchanged.
