@@ -18,6 +18,9 @@ build/
 !AutoPost_Pro_Test.spec
 !AutoPost_Pro_Beta.spec
 artifacts/
+# Keep the user-supplied source workbook as a local copy; only the vetted
+# checksum-locked packaging/danh_sach_video.xlsx is allowed in Beta builds.
+packaging/AutoPost_Beta_Empty_Template.xlsx
 
 # Browser Profile (CRITICAL: contains sensitive active login sessions/cookies!)
 browser_profile/

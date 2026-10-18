@@ -7,6 +7,7 @@ It does not inspect .env, run PyInstaller, delete folders or use the network.
 
 import argparse
 import hashlib
+import json
 import re
 import sys
 from pathlib import Path
@@ -17,6 +18,7 @@ SAFE_WORKBOOK_SHA256 = "578b6d39b4c50b14f5f65b5e8da8570c73fadc7d16f143ea9fe562f5
 SAFE_SPEC = Path("AutoPost_Pro_Beta.spec")
 BETA_VERSION_PATTERN = re.compile(r"^0\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$")
 SAFE_DATA_DECLARATION = '("packaging/danh_sach_video.xlsx", ".")'
+VERSION_DATA_DECLARATION = '("packaging/beta_version.json", ".")'
 
 
 def check_beta_source(root: Path, version: str):
@@ -32,6 +34,8 @@ def check_beta_source(root: Path, version: str):
         spec = spec_path.read_text(encoding="utf-8")
         if SAFE_DATA_DECLARATION not in spec:
             errors.append("Beta spec must bundle only the approved empty workbook.")
+        if VERSION_DATA_DECLARATION not in spec:
+            errors.append("Beta spec must bundle the exact Beta version marker.")
         # Intentionally forbid the developer's working workbook as a source.
         if re.search(r'\(\s*["\x27]danh_sach_video\.xlsx["\x27]\s*,', spec):
             errors.append("Beta spec references the live working Excel.")
@@ -50,9 +54,23 @@ def check_beta_source(root: Path, version: str):
         if digest != SAFE_WORKBOOK_SHA256:
             errors.append("Beta workbook checksum mismatch; refusing unknown Excel contents.")
 
+    version_file = root / "packaging/beta_version.json"
+    if not version_file.is_file():
+        errors.append("Missing packaged Beta version marker.")
+    else:
+        try:
+            version_data = json.loads(version_file.read_text(encoding="utf-8"))
+            if (
+                version_data.get("channel") != "beta"
+                or version_data.get("version") != version
+            ):
+                errors.append("Packaged Beta version does not match build version.")
+        except (ValueError, OSError, AttributeError):
+            errors.append("Invalid packaged Beta version marker.")
+
     if (root / ".env").exists():
         warnings.append("Local .env exists but is not opened or included in the Beta spec.")
-    warnings.append("Private GitHub repo: release downloads require collaborator access.")
+    warnings.append("Updates use the separate public GitHub Releases repository.")
     warnings.append("Full RBAC/CSKH needs a separate online support backend; local EXE alone is insufficient.")
     warnings.append("Browser automation needs a compatible Chrome and authorized session.")
     return not errors, errors, warnings

@@ -115,6 +115,7 @@ class TestBuildContractTests(unittest.TestCase):
         self.assertIn('os.path.join(web_dir, "support_portal.js")', text)
         self.assertIn('os.path.join(web_dir, "admin_portal.js")', text)
         self.assertIn('os.path.join(web_dir, "vi_locale.js")', text)
+        self.assertIn('os.path.join(web_dir, "beta_updates.js")', text)
         self.assertIn("excel_path", text)
         self.assertIn("autopost_disable_browser_open", text)
         self.assertIn("autopost_port", text)

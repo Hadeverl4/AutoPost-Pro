@@ -9,12 +9,13 @@ It was generated as a blank workbook with one sheet named `Videos` containing on
 the header row **File Video**, **Kịch bản**. It contains no test account, video,
 real script, API credentials, cookie, profile or product data.
 
-Owner must download the assistant-generated `AutoPost_Beta_Empty_Template.xlsx`,
-verify its SHA-256 locally, and save it under this directory with the exact name
+The owner-provided workbook was verified by SHA-256 and **copied**, retaining the
+original as a separate local file, under this directory with the exact name
 `danh_sach_video.xlsx` (not in the project root).
 
 The read-only guard `python -m tools.beta_release_guard --version 0.1.0-beta.1`
-will block build when this file is absent or differs. Never bypass this check.
+will block build when this file is absent or differs. Preflight PASS does not
+mean an EXE has been built or published. Never bypass this check.
 
 GitHub Actions is manual only and requires further owner authorization to
 register its workflow on the default branch `master`. No build is run by merely

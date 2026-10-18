@@ -10,6 +10,7 @@ binary_datas, binary_bins, binary_hidden = collect_all("psycopg_binary")
 datas = [
     ("web", "web"),
     ("packaging/danh_sach_video.xlsx", "."),
+    ("packaging/beta_version.json", "."),
     (".env.example", "."),
 ]
 datas += playwright_datas + psycopg_datas + binary_datas

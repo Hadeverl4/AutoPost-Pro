@@ -4573,4 +4573,20 @@ Automated evidence: tests/test_beta_distribution.py 12/12 PASS, full suite 243/2
 
 Owner next: download template, use Test-Path / Get-FileHash for packaging/danh_sach_video.xlsx only, approve separate manual CI workflow registration and CI artifact build after source reviewed. No live distribution, GitHub Releases, persistent support server, auto update behavior or actual frozen EXE PASS claimed. Protect account secrets in .env and browser profiles.
 
+# 70. PUBLIC BINARY RELEASE REPOSITORY CREATED + CONSENT-BASED BETA UPDATE CHECK — 18/10/2026
+
+Owner explicitly requested a separate PUBLIC repository to distribute AutoPost Pro EXEs and support updates. Via the owner's GitHub CLI account Hadeverl4, created PUBLIC https://github.com/Hadeverl4/AutoPost-Pro-Releases, main default branch. Source Hadeverl4/AutoPost-Pro remains PRIVATE on klcn-refactor. Public repo has only a safe README, update/schema.json and update/beta.json with schema_version=1, channel=beta and published=false. Independently verified anonymous GET of the public raw manifest returned HTTP 200 and published=false. No GitHub Release or binary is publicly available yet.
+
+Source: core/beta_update_manifest.py now pins public download URLs and validates schema, channel, publication state, semver, SHA256 and release path; core/beta_update_router.py provides safe GET /api/beta-update/status (local only) and user-click GET /api/beta-update/check (fixed HTTPS manifest; 16 KB limit, timeout, redirect origin/path restrictions; no credentials or executable downloads). core/auth/middleware.py allows these non-sensitive read-only endpoints without QA DB login. web/index.html + web/beta_updates.js adds a manual Check Update button visible only for frozen Beta builds, never checks GitHub automatically, never installs/executes an EXE. main.py mounts the router and includes beta_updates.js in frozen resources smoke. packaging/beta_version.json embeds isolated version 0.1.0-beta.1 in AutoPost_Pro_Beta.spec with PyInstaller destination '.', and tools/beta_release_guard.py enforces exact package version during build.
+
+Found user-provided packaging/AutoPost_Beta_Empty_Template.xlsx on local Windows with SHA256 578B6D39B4C50B14F5F65B5E8DA8570C73FADC7D16F143EA9FE562F5E03A6733, matching the approved safe empty workbook. Copied it read-only to NEW packaging/danh_sach_video.xlsx (no overwrite); the original file and repo-root working Excel untouched. Beta source preflight now PASS. Duplicate named source workbook is ignored by exact .gitignore entry, never deleted.
+
+Evidence: focused 23 public-update tests PASS, full source regression 254/254 PASS in 111.665s; compileall, pip check, JS syntax and git diff --check PASS. New docs/PUBLIC_RELEASE_CHANNEL_2026-10-18.md; QA-34 PUBLIC repo PASS and QA-35 updater source PASS automated only, QA-36 actual public EXE Release still PENDING, as are QA-33 frozen Windows artifact and QA-30 multi-role live support.
+
+Do NOT run PyInstaller/Build_Test_EXE.bat without separate owner approval: old BAT has recursive build/test and dist/test cleanup and may package working Excel. Manual private CI workflow only exists on development branch and requires authorized registration on default master. No public EXE, GitHub Release, tag, CI job, database mutation, server shutdown, change to browser profiles, account secret read or auto-installer action performed.
+
+Next owner decision: approve registering manual CI workflow on private source default branch master (without merging unrelated work) and running an isolated Windows Beta artifact build, then clean-machine test and separate approval to publish the validated binary to public Releases. Public manifest remains published=false until vetted asset is accessible.
+
+QA totals after additions: 36 gates: 25 PASS, 10 PENDING, 1 HISTORICAL.
+
 **END OF AUTHORITATIVE HANDOFF — 2026-10-18**

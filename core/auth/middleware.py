@@ -17,6 +17,8 @@ PUBLIC_PATHS = {
     "/api/auth/login",
     "/api/auth/register",
     "/api/auth/session",
+    "/api/beta-update/status",
+    "/api/beta-update/check",
 }
 PUBLIC_PREFIXES = ("/static/",)
 

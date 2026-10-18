@@ -32,7 +32,7 @@ Quy ước trạng thái tracker trong `docs/FINAL_QA_TRACKER.csv`:
 | ID | Gate | Trạng thái | Bằng chứng |
 |---|---|---|---|
 | QA-01 | Git baseline clean | PASS | `a7f6b6b == origin/klcn-refactor`; `git status -sb` sạch trước batch tài liệu |
-| QA-02 | Unit + integration regression | PASS | `python -m unittest discover -s tests -q`; **243/243 PASS**, **78.983s**, 18/10 including safe Beta pipeline and offline update manifest validation |
+| QA-02 | Unit + integration regression | PASS | `python -m unittest discover -s tests -q`; **254/254 PASS**, 18/10 after public GitHub Release channel and user-initiated Beta update checker |
 | QA-03 | Python compileall + import | PASS | `compileall` và `import main` → `AUTOMATED_REGRESSION_IMPORT_OK` |
 | QA-04 | Dependency consistency | PASS | `python -m pip check`; `No broken requirements found` |
 | QA-05 | JavaScript syntax | PASS | `node --check` cho `web/script.js`, `web/support_portal.js`, `web/admin_portal.js` |
@@ -63,7 +63,10 @@ Quy ước trạng thái tracker trong `docs/FINAL_QA_TRACKER.csv`:
 | QA-30 | E2E ba role trên PostgreSQL QA thật | PENDING | Chưa có kiểm thử trình duyệt owner trên mã nguồn đã cập nhật; cần ADMIN tạo SUPPORT, escalated_to_role=ADMIN, Developer public reply và USER chỉ thấy CUSTOMER. Runbook `docs/SUPPORT_3_ROLE_LIVE_QA_RUNBOOK_2026-10-18.md` |
 | QA-31 | Portal navigation role-aware + quay lại ADMIN từ ticket | PASS (automated) | Owner reported missing return link; updated header navigation and role-gated admin return; six tests render real Jinja templates for ADMIN/SUPPORT/USER/legacy TECHNICIAN and check route links, no JS history dependency; live browser recheck pending |
 | QA-32 | Internal Beta source + safety CI groundwork | PASS (automated only) | Read-only `tools.beta_release_guard` blocks developer workbook/missing approved template; Beta PyInstaller spec isolates resources; `workflow_dispatch` CI is manual artifact-only; pure `core.beta_update_manifest` validator cannot download/execute. 12 new tests PASS; GitHub repo is PRIVATE and no Release exists |
-| QA-33 | Beta EXE build, checksum and tester delivery | PENDING | Blocked until owner places SHA256-approved blank workbook, registers workflow on default master, separately approves manual CI build and verifies frozen EXE on clean Windows machine. See `docs/BETA_EXE_RELEASE_UPDATE_PLAN_2026-10-18.md` |
+| QA-33 | Beta EXE build, checksum and tester delivery | PENDING | Owner-provided blank workbook now verified SHA-256 and copied; preflight PASS. Still needs owner permission to register workflow on default master, manually build and verify frozen EXE on clean Windows machine. See `docs/BETA_EXE_RELEASE_UPDATE_PLAN_2026-10-18.md` |
+| QA-34 | Public GitHub binary-only Releases repository | PASS | Created `Hadeverl4/AutoPost-Pro-Releases` PUBLIC, default `main`, README + `update/schema.json` and `update/beta.json` with `published:false`. No actual release asset yet |
+| QA-35 | Manual Beta update checker | PASS (automated only) | Pinned public HTTPS URL, strict schema/version/redirect/hash, bounded manifest, no network when source mode, button shown only on frozen Beta; 23 focused and 254 full tests PASS. Frozen UI check pending |
+| QA-36 | First vetted EXE Release public | PENDING | No EXE artifact or GitHub Release published. Workbook checksum preflight PASS but CI registration/build/QA/explicit owner sign-off still required |
 
 **Lưu ý:** Các dòng `[OK] PostgreSQL connection successful` xuất hiện bên trong unittest `test_database_setup` là **mock/test double**. Không được dùng làm live PostgreSQL PASS. `synthetic platform error`/HTTP 403/500/503 trong test log là fixture lỗi có chủ đích; full test suite vẫn PASS.
 

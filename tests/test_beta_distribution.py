@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from core.beta_update_manifest import inspect_beta_manifest
+from core import beta_update_router as update_router
 from tools import beta_release_guard as guard
 
 
@@ -19,6 +20,10 @@ class SafeBetaReleaseTests(unittest.TestCase):
         (self.root / "packaging").mkdir()
         (self.root / guard.SAFE_SPEC).write_text(
             (ROOT / guard.SAFE_SPEC).read_text(encoding="utf-8"),
+            encoding="utf-8",
+        )
+        (self.root / "packaging/beta_version.json").write_text(
+            '{"channel": "beta", "version": "0.1.0-beta.1"}',
             encoding="utf-8",
         )
 
@@ -63,6 +68,15 @@ class SafeBetaReleaseTests(unittest.TestCase):
         self.assertFalse(safe)
         self.assertIn("Version", " ".join(errors))
 
+    def test_packaged_version_mismatch_blocks_release(self):
+        (self.root / "packaging/beta_version.json").write_text(
+            '{"channel": "beta", "version": "0.1.0-beta.7"}',
+            encoding="utf-8",
+        )
+        safe, errors, _ = guard.check_beta_source(self.root, "0.1.0-beta.1")
+        self.assertFalse(safe)
+        self.assertIn("does not match build version", " ".join(errors))
+
     def test_privacy_guard_is_read_only(self):
         (self.root / ".env").write_text("SENTINEL_PRIVATE_VALUE=do-not-read", encoding="utf-8")
         guard.check_beta_source(self.root, "0.1.0-beta.1")
@@ -84,9 +98,11 @@ class SafeBetaReleaseTests(unittest.TestCase):
 class BetaManifestTests(unittest.TestCase):
     def sample(self):
         return {
+            "schema_version": 1,
             "channel": "beta",
+            "published": True,
             "version": "0.1.0-beta.2",
-            "download_url": ("https://github.com/Hadeverl4/AutoPost-Pro/"
+            "download_url": ("https://github.com/Hadeverl4/AutoPost-Pro-Releases/"
                              "releases/download/v0.1.0-beta.2/AutoPost_Pro_Beta.exe"),
             "sha256": "f" * 64,
         }
@@ -97,6 +113,10 @@ class BetaManifestTests(unittest.TestCase):
         self.assertTrue(result["requires_consent"])
         self.assertFalse(result["downloaded"])
         self.assertFalse(result["installed"])
+        self.assertEqual(
+            result["release_url"],
+            "https://github.com/Hadeverl4/AutoPost-Pro-Releases/releases/tag/v0.1.0-beta.2",
+        )
 
     def test_same_and_older_versions_do_not_offer_update(self):
         manifest = self.sample()
@@ -106,10 +126,10 @@ class BetaManifestTests(unittest.TestCase):
     def test_invalid_or_hostile_urls_are_rejected(self):
         manifest = self.sample()
         for url in (
-            "http://github.com/Hadeverl4/AutoPost-Pro/releases/download/v0.1.0-beta.2/AutoPost_Pro_Beta.exe",
+            "http://github.com/Hadeverl4/AutoPost-Pro-Releases/releases/download/v0.1.0-beta.2/AutoPost_Pro_Beta.exe",
             "https://evil.test/payload.exe",
-            "https://github.com.evil.test/Hadeverl4/AutoPost-Pro/releases/download/v0.1.0-beta.2/AutoPost_Pro_Beta.exe",
-            "https://github.com/Hadeverl4/AutoPost-Pro/releases/download/v0.1.0-beta.2/other.exe",
+            "https://github.com.evil.test/Hadeverl4/AutoPost-Pro-Releases/releases/download/v0.1.0-beta.2/AutoPost_Pro_Beta.exe",
+            "https://github.com/Hadeverl4/AutoPost-Pro-Releases/releases/download/v0.1.0-beta.2/other.exe",
             manifest["download_url"] + "?token=secret",
         ):
             manifest["download_url"] = url
@@ -125,3 +145,94 @@ class BetaManifestTests(unittest.TestCase):
         manifest["channel"] = "stable"
         with self.assertRaises(ValueError):
             inspect_beta_manifest(manifest, "0.1.0-beta.1")
+
+    def test_no_release_is_safe_and_has_no_download(self):
+        result = inspect_beta_manifest(
+            {"schema_version": 1, "channel": "beta", "published": False},
+            "0.1.0-beta.1",
+        )
+        self.assertFalse(result["release_published"])
+        self.assertFalse(result["update_available"])
+        self.assertNotIn("download_url", result)
+
+    def test_wrong_manifest_schema_rejected(self):
+        manifest = self.sample()
+        manifest["schema_version"] = 9
+        with self.assertRaises(ValueError):
+            inspect_beta_manifest(manifest, "0.1.0-beta.1")
+
+
+class BetaUpdateRouteTests(unittest.TestCase):
+    def test_source_mode_never_contacts_external_server(self):
+        with patch.object(update_router, "is_frozen", return_value=False), patch.object(
+            update_router, "read_public_beta_manifest"
+        ) as network:
+            self.assertFalse(update_router.check_beta_update()["enabled"])
+            self.assertFalse(update_router.beta_update_status()["enabled"])
+            network.assert_not_called()
+
+    def test_frozen_version_marker_is_checked(self):
+        with tempfile.TemporaryDirectory() as temp:
+            marker = Path(temp) / "beta_version.json"
+            marker.write_text('{"channel":"beta","version":"0.1.0-beta.1"}', encoding="utf-8")
+            with patch.object(update_router, "is_frozen", return_value=True), patch.object(
+                update_router, "resource_path", return_value=str(marker)
+            ):
+                self.assertEqual(update_router.installed_beta_version(), "0.1.0-beta.1")
+                marker.write_text('{"channel":"stable","version":"0.1.0-beta.1"}', encoding="utf-8")
+                self.assertIsNone(update_router.installed_beta_version())
+
+    def test_explicit_check_returns_newer_release_without_installing(self):
+        candidate = BetaManifestTests().sample()
+        with patch.object(update_router, "installed_beta_version", return_value="0.1.0-beta.1"), patch.object(
+            update_router, "read_public_beta_manifest", return_value=candidate
+        ):
+            payload = update_router.check_beta_update()
+            self.assertTrue(payload["update_available"])
+            self.assertFalse(payload["installed"])
+            self.assertFalse(payload["downloaded"])
+
+    def test_invalid_manifest_does_not_produce_a_download(self):
+        with patch.object(update_router, "installed_beta_version", return_value="0.1.0-beta.1"), patch.object(
+            update_router, "read_public_beta_manifest", return_value={"channel": "other"}
+        ):
+            payload = update_router.check_beta_update()
+            self.assertTrue(payload["check_failed"])
+            self.assertFalse(payload["update_available"])
+            self.assertNotIn("download_url", payload)
+
+    def test_network_manifest_has_fixed_https_host_and_16kb_limit(self):
+        class FakeResponse:
+            status = 200
+            def __init__(self, data, url):
+                self.data = data
+                self.url = url
+            def __enter__(self):
+                return self
+            def __exit__(self, *_):
+                return False
+            def geturl(self):
+                return self.url
+            def read(self, size):
+                return self.data[:size]
+        from core.beta_update_manifest import PUBLIC_MANIFEST_URL
+        with patch.object(
+            update_router.urllib.request,
+            "urlopen",
+            return_value=FakeResponse(b'{"published":false}', PUBLIC_MANIFEST_URL),
+        ):
+            self.assertFalse(update_router.read_public_beta_manifest()["published"])
+        with patch.object(
+            update_router.urllib.request,
+            "urlopen",
+            return_value=FakeResponse(b" " * 17000, PUBLIC_MANIFEST_URL),
+        ):
+            with self.assertRaises(ValueError):
+                update_router.read_public_beta_manifest()
+        with patch.object(
+            update_router.urllib.request,
+            "urlopen",
+            return_value=FakeResponse(b'{"published":true}', "https://evil.example/beta.json"),
+        ):
+            with self.assertRaises(ValueError):
+                update_router.read_public_beta_manifest()
