@@ -4535,4 +4535,16 @@ Tracker: QA-28 **PASS** (owner-confirmed real QA ADMIN creation), QA-27 **PENDIN
 
 Owner next: DO NOT rerun bootstrap. Keep QA server `localhost:8001` running. In separate private browser session open `http://localhost:8001/login`, login with `qa-admin-01@example.invalid` and own local ADMIN password, verify landing at `/admin` and visible Admin Console. If PASS, owner can create a distinct SUPPORT QA staff account through existing `Tạo tài khoản nhân sự` UI, using role `SUPPORT` and unique test password. Then staff logs in, sees existing USER ticket, replies; USER logs in again and verifies reply; check internal note invisibility. Avoid port 8000, real accounts, publishing, passwords or cookies in chat.
 
+# 67. BA ROLE USER / SUPPORT / ADMIN-DEVELOPER CHOT — 18/10/2026
+
+Owner confirmed the product support architecture: USER → SUPPORT (CSKH) → ADMIN (Developer). ADMIN is the actual developer, can handle technical issues, post public replies directly to USER when needed, and create INTERNAL notes. Normal flow is USER → SUPPORT → USER; complex technical flow USER → SUPPORT → ADMIN → SUPPORT → USER.
+
+Implementation: new support staff directory and assignees are SUPPORT/ADMIN; new escalation only accepts ADMIN; new Admin API create/role-assignment only permits USER/SUPPORT/ADMIN; admin ticket card deep-links to existing staff support view with ticket_id and Developer can directly reply via CUSTOMER visibility. Legacy TECHNICIAN/EDITOR/PUBLISHER/VIEWER accounts, roles, migrations and technical route stay intact for existing records. No live DB/account/.env/service/publishing mutations.
+
+Docs: docs/SUPPORT_3_ROLE_ARCHITECTURE_DECISION_2026-10-18.md and docs/SUPPORT_3_ROLE_LIVE_QA_RUNBOOK_2026-10-18.md. Tu's source Word remains unchanged; its three analysis actors match the new mapping but floating chatbox and Excel FAQ templates are not falsely claimed implemented.
+
+Automated evidence: focused Auth/Support/Support UI PASS; full regression 225/225 PASS in 67.575s, compileall, pip check, JS syntax, git diff check PASS. Tracker 30 gates: 20 PASS, 9 PENDING, 1 HISTORICAL. QA-29 means automated architecture readiness only; QA-30 needs owner live QA browser roundtrip. QA-27 login and QA-08 full flow still PENDING.
+
+Next: owner manually restarts only isolated QA server 8001 to load updated Python code (old QA cookies expire), signs in as ADMIN, creates disposable SUPPORT in QA UI, triages and transfers USER ticket to ADMIN, verifies Developer public reply and USER-hidden INTERNAL note. Keep legacy port 8000 and database autopost_pro untouched.
+
 **END OF AUTHORITATIVE HANDOFF — 2026-10-18**

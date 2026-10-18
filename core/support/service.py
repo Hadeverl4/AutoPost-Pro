@@ -48,7 +48,10 @@ TICKET_CATEGORIES = {
 
 TICKET_PRIORITIES = {"LOW", "NORMAL", "HIGH", "URGENT"}
 
+# Legacy TECHNICIAN accounts/tickets remain readable for backwards compatibility.
+# New support assignments and escalation flows use only SUPPORT and ADMIN.
 STAFF_ROLES = {"SUPPORT", "TECHNICIAN", "ADMIN"}
+ACTIVE_SUPPORT_ROLES = {"SUPPORT", "ADMIN"}
 
 
 def now_utc() -> datetime:
@@ -280,7 +283,7 @@ def list_staff(db: Session, principal: AuthPrincipal) -> List[User]:
             select(User)
             .join(Role, User.role_id == Role.id)
             .where(User.is_active.is_(True))
-            .where(Role.name.in_(["SUPPORT", "TECHNICIAN", "ADMIN"]))
+            .where(Role.name.in_(["SUPPORT", "ADMIN"]))
             .order_by(Role.name.asc(), User.email.asc())
         ).all()
     )
@@ -319,7 +322,7 @@ def assign_ticket(
         assignee = _validate_assignee(
             db,
             assigned_to_user_id,
-            allowed_roles={"SUPPORT", "TECHNICIAN", "ADMIN"},
+            allowed_roles=ACTIVE_SUPPORT_ROLES,
         )
 
     ticket.assigned_to_user_id = assignee.id if assignee else None
@@ -358,15 +361,15 @@ def escalate_ticket(
         raise PermissionError("Support ticket is not accessible.")
 
     role = _normalize(target_role)
-    if role not in {"TECHNICIAN", "ADMIN"}:
-        raise ValueError("Escalation target must be TECHNICIAN or ADMIN.")
+    if role != "ADMIN":
+        raise ValueError("Escalation target must be ADMIN (Developer).")
 
     assignee = None
     if assigned_to_user_id is not None:
         assignee = _validate_assignee(
             db,
             assigned_to_user_id,
-            allowed_roles={role, "ADMIN"} if role == "TECHNICIAN" else {"ADMIN"},
+            allowed_roles={"ADMIN"},
         )
 
     ticket.status = "ESCALATED"

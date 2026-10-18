@@ -1,5 +1,6 @@
 (() => {
     const vi = window.AutoPostVi;
+    const activeRoles = new Set(['ADMIN', 'SUPPORT', 'USER']);
     const esc = (value) => String(value ?? '')
         .replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
         .replaceAll('"','&quot;').replaceAll("'",'&#039;');
@@ -50,7 +51,9 @@
         const tbody = document.getElementById('admin-users');
         if (!tbody) return;
         tbody.innerHTML = users.map(user => {
-            const roleOptions = roles.map(role =>
+            const roleOptions = roles.filter(role =>
+                activeRoles.has(role.name) || role.name === user.role
+            ).map(role =>
                 `<option value="${esc(role.name)}" ${role.name===user.role?'selected':''}>${esc(vi.label(role.name))}</option>`
             ).join('');
             return `
@@ -98,7 +101,7 @@
         const target=document.getElementById('admin-tickets');
         if (!target) return;
         target.innerHTML = tickets.length ? tickets.slice(0,30).map(ticket => `
-            <a class="ticket-card" href="/staff/support" style="text-decoration:none">
+            <a class="ticket-card" href="/staff/support?ticket_id=${encodeURIComponent(ticket.id)}" style="text-decoration:none">
                 <div class="ticket-card-top">
                     <div class="ticket-card-title">${esc(ticket.subject)}</div>
                     <span class="ticket-badge ${String(ticket.status||'').toLowerCase()}" title="${esc(ticket.status)}">${esc(vi.label(ticket.status))}</span>

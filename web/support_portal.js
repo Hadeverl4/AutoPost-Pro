@@ -333,13 +333,13 @@
         try {
             const selected = document.getElementById('assign-user')?.value || null;
             const selectedStaff = staffDirectory.find(item => item.id === selected);
-            const compatible = selectedStaff && (selectedStaff.role === targetRole || selectedStaff.role === 'ADMIN');
+            const compatible = selectedStaff && selectedStaff.role === 'ADMIN';
             await request(`/api/support/tickets/${encodeURIComponent(selectedTicketId)}/escalate`, {
                 method: 'POST',
                 body: JSON.stringify({
                     target_role: targetRole,
                     assigned_to_user_id: compatible ? selected : null,
-                    note: `CSKH chuyển yêu cầu đến ${vi.label(targetRole)} để xử lý lỗi kỹ thuật.`,
+                    note: 'CSKH đã phân loại và chuyển sự cố cần sửa mã nguồn cho Developer.',
                 }),
             });
             await loadTickets();
@@ -350,7 +350,6 @@
         }
     }
 
-    document.getElementById('escalate-tech')?.addEventListener('click', () => escalate('TECHNICIAN'));
     document.getElementById('escalate-admin')?.addEventListener('click', () => escalate('ADMIN'));
 
     document.getElementById('update-status')?.addEventListener('click', async () => {
@@ -373,8 +372,12 @@
         if (!await loadSession()) return;
         await loadStaff();
         await loadTickets({keepSelection: false});
+        const targetId = new URLSearchParams(window.location.search).get('ticket_id');
+        if (targetId && tickets.some(ticket => ticket.id === targetId)) {
+            selectedTicketId = targetId;
+        }
         if (tickets.length) {
-            selectedTicketId = tickets[0].id;
+            selectedTicketId = selectedTicketId || tickets[0].id;
             await selectTicket(selectedTicketId);
         }
         pollTimer = setInterval(async () => {

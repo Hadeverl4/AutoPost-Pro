@@ -24,7 +24,7 @@ class SupportTicketAssignRequest(BaseModel):
 
 
 class SupportTicketEscalateRequest(BaseModel):
-    target_role: str = Field(default="TECHNICIAN", max_length=64)
+    target_role: str = Field(default="ADMIN", max_length=64)
     assigned_to_user_id: Optional[uuid.UUID] = None
     note: Optional[str] = Field(default=None, max_length=12000)
 

@@ -189,16 +189,16 @@ class AuthApiTests(unittest.TestCase):
         )
         self.assertEqual(duplicate.status_code, 400)
 
-    def test_admin_can_create_support_and_technician_roles(self):
+    def test_admin_can_create_only_three_active_roles(self):
         self.assertEqual(
             self.login("admin@example.com", "admin-password-123").status_code,
             200,
         )
-        for role_name in ("SUPPORT", "TECHNICIAN"):
+        for role_name in ("SUPPORT", "USER", "ADMIN"):
             response = self.client.post(
                 "/api/auth/users",
                 json={
-                    "email": "{}@example.com".format(role_name.lower()),
+                    "email": "new-{}@example.com".format(role_name.lower()),
                     "password": "{}-password-123".format(role_name.lower()),
                     "full_name": role_name.title(),
                     "role_name": role_name,
@@ -206,6 +206,17 @@ class AuthApiTests(unittest.TestCase):
             )
             self.assertEqual(response.status_code, 201, response.text)
             self.assertEqual(response.json()["user"]["role"], role_name)
+
+        for role_name in ("TECHNICIAN", "EDITOR", "PUBLISHER", "VIEWER"):
+            blocked = self.client.post(
+                "/api/auth/users",
+                json={
+                    "email": "new-{}@example.com".format(role_name.lower()),
+                    "password": "test-password-123",
+                    "role_name": role_name,
+                },
+            )
+            self.assertEqual(blocked.status_code, 400, blocked.text)
 
         response = self.login("admin@example.com", "admin-password-123")
         self.assertEqual(response.status_code, 200)
@@ -224,24 +235,35 @@ class AuthApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.client.get("/api/auth/users").status_code, 403)
 
-    def test_admin_can_create_user_and_assign_role(self):
+    def test_admin_can_create_user_but_cannot_assign_legacy_role(self):
         self.assertEqual(self.login("admin@example.com", "admin-password-123").status_code, 200)
         response = self.client.post(
             "/api/auth/users",
             json={
-                "email": "editor@example.com",
-                "password": "editor-password-123",
-                "full_name": "Editor",
-                "role_name": "EDITOR",
+                "email": "support-new@example.com",
+                "password": "support-password-123",
+                "full_name": "Support",
+                "role_name": "SUPPORT",
             },
         )
         self.assertEqual(response.status_code, 201)
-        self.assertEqual(response.json()["user"]["role"], "EDITOR")
+        self.assertEqual(response.json()["user"]["role"], "SUPPORT")
+        user_id = response.json()["user"]["id"]
+        denied = self.client.put(
+            "/api/auth/users/{}/role".format(user_id),
+            json={"role_name": "TECHNICIAN"},
+        )
+        self.assertEqual(denied.status_code, 400)
+        preserved = self.client.get("/api/auth/users")
+        self.assertEqual(
+            next(item["role"] for item in preserved.json()["users"] if item["id"] == user_id),
+            "SUPPORT",
+        )
 
         users = self.client.get("/api/auth/users")
         self.assertEqual(users.status_code, 200)
         emails = {item["email"] for item in users.json()["users"]}
-        self.assertIn("editor@example.com", emails)
+        self.assertIn("support-new@example.com", emails)
 
     def test_change_password_invalidates_session(self):
         self.assertEqual(self.login("viewer@example.com", "viewer-password-123").status_code, 200)

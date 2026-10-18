@@ -32,6 +32,10 @@ from core.db.session import get_db
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
+# Only these three support-product roles can be provisioned or newly assigned.
+# Keep legacy RBAC records/permissions intact for existing installations.
+ACTIVE_ACCOUNT_ROLES = frozenset({"USER", "SUPPORT", "ADMIN"})
+
 
 def principal_payload(principal: AuthPrincipal):
     return {
@@ -180,6 +184,8 @@ def add_user(
     _principal: AuthPrincipal = Depends(require_permission(USERS_MANAGE)),
     db: Session = Depends(get_db),
 ):
+    if req.role_name.strip().upper() not in ACTIVE_ACCOUNT_ROLES:
+        raise HTTPException(status_code=400, detail="This role is not available for new accounts.")
     try:
         user = create_user(
             db,
@@ -201,6 +207,8 @@ def update_role(
     principal: AuthPrincipal = Depends(require_permission(USERS_MANAGE)),
     db: Session = Depends(get_db),
 ):
+    if req.role_name.strip().upper() not in ACTIVE_ACCOUNT_ROLES:
+        raise HTTPException(status_code=400, detail="This role is not available for role assignment.")
     user = get_user_by_id(db, user_id)
     if user is None:
         raise HTTPException(status_code=404, detail="User not found.")

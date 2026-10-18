@@ -12,15 +12,14 @@
         <div class="portal-brand">
             <div class="portal-mark">AD</div>
             <div>
-                <h1>Trang quản trị</h1>
-                <p>Quản lý nhân sự, phân quyền và giám sát yêu cầu hỗ trợ.</p>
+                <h1>Developer / Quản trị hệ thống</h1>
+                <p>Tiếp nhận sự cố do CSKH chuyển đến, phản hồi trực tiếp khi cần và quản lý tài khoản hỗ trợ.</p>
             </div>
         </div>
         <div class="portal-actions">
             <span class="portal-user">{{ principal.full_name or principal.email }}</span>
             <a class="portal-btn" href="/">AutoPost</a>
-            <a class="portal-btn" href="/staff/support">CSKH</a>
-            <a class="portal-btn" href="/staff/technical">Kỹ thuật</a>
+            <a class="portal-btn" href="/staff/support">Xử lý yêu cầu / Trả lời người dùng</a>
             <button id="portal-logout" class="portal-btn danger">Đăng xuất</button>
         </div>
     </header>
@@ -34,7 +33,7 @@
     <section class="portal-panel" style="margin-top:14px;">
         <div class="portal-panel-head">
             <h2>Tạo tài khoản nhân sự</h2>
-            <p>Quản trị viên tạo tài khoản nhân viên CSKH và kỹ thuật; người dùng thường có thể tự đăng ký.</p>
+            <p>Developer tạo tài khoản CSKH khi cần; người dùng thường có thể tự đăng ký tài khoản hỗ trợ.</p>
         </div>
         <form id="admin-create-user" class="portal-form">
             <div class="portal-inline">
@@ -46,9 +45,8 @@
                 <label>Vai trò
                     <select id="admin-new-role" class="portal-field">
                         <option value="SUPPORT">Nhân viên chăm sóc khách hàng</option>
-                        <option value="TECHNICIAN">Kỹ thuật viên</option>
                         <option value="USER">Người dùng</option>
-                        <option value="ADMIN">Quản trị viên</option>
+                        <option value="ADMIN">Developer / Quản trị</option>
                     </select>
                 </label>
             </div>
@@ -57,7 +55,7 @@
     </section>
 
     <section class="portal-panel" style="margin-top:14px;">
-        <div class="portal-panel-head"><h2>Người dùng và phân quyền</h2><p>Các vai trò tương thích cũ vẫn được giữ nguyên trong hệ thống.</p></div>
+        <div class="portal-panel-head"><h2>Người dùng và phân quyền</h2><p>Ba vai trò đang dùng: USER, SUPPORT, ADMIN (Developer). Vai trò cũ chỉ được giữ để tương thích dữ liệu.</p></div>
         <div class="admin-table-wrap"><table class="admin-table">
             <thead><tr><th>Email</th><th>Tên</th><th>Vai trò</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
             <tbody id="admin-users"></tbody>
@@ -65,11 +63,11 @@
     </section>
 
     <section class="portal-panel" style="margin-top:14px;margin-bottom:20px;">
-        <div class="portal-panel-head"><h2>Yêu cầu hỗ trợ gần đây</h2><p>Quản trị viên theo dõi quá trình tiếp nhận, hỗ trợ và xử lý kỹ thuật.</p></div>
+        <div class="portal-panel-head"><h2>Yêu cầu hỗ trợ gần đây</h2><p>Developer theo dõi các sự cố được chuyển cấp; chọn một yêu cầu để xem và trả lời trực tiếp khi cần.</p></div>
         <div id="admin-tickets" class="portal-ticket-list"></div>
     </section>
 </div>
 <script src="/static/vi_locale.js?v=1.0.0"></script>
-<script src="/static/admin_portal.js?v=1.0.1"></script>
+<script src="/static/admin_portal.js?v=1.1.0"></script>
 </body>
 </html>

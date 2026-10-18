@@ -178,7 +178,7 @@ class SupportCenterApiTests(unittest.TestCase):
         self.assertEqual(len(visible), 2)
         self.assertFalse(any(item["visibility"] == "INTERNAL" for item in visible))
 
-    def test_support_assigns_escalates_and_technician_handles_fix_workflow(self):
+    def test_support_escalates_to_developer_then_admin_fixes_and_replies(self):
         ticket = self.create_customer_ticket()
         self.logout()
         self.login("support@example.com", "support-password-123")
@@ -187,7 +187,8 @@ class SupportCenterApiTests(unittest.TestCase):
         self.assertEqual(staff.status_code, 200, staff.text)
         items = staff.json()["items"]
         support_id = next(item["id"] for item in items if item["role"] == "SUPPORT")
-        tech_id = next(item["id"] for item in items if item["role"] == "TECHNICIAN")
+        admin_id = next(item["id"] for item in items if item["role"] == "ADMIN")
+        self.assertEqual({item["role"] for item in items}, {"SUPPORT", "ADMIN"})
 
         assigned = self.client.post(
             "/api/support/tickets/{}/assign".format(ticket["id"]),
@@ -202,18 +203,24 @@ class SupportCenterApiTests(unittest.TestCase):
         )
         self.assertEqual(illegal_support_status.status_code, 403)
 
+        forbidden_legacy = self.client.post(
+            "/api/support/tickets/{}/escalate".format(ticket["id"]),
+            json={"target_role": "TECHNICIAN"},
+        )
+        self.assertEqual(forbidden_legacy.status_code, 400)
+
         escalated = self.client.post(
             "/api/support/tickets/{}/escalate".format(ticket["id"]),
             json={
-                "target_role": "TECHNICIAN",
-                "assigned_to_user_id": tech_id,
-                "note": "UI/selector issue needs a code update.",
+                "target_role": "ADMIN",
+                "assigned_to_user_id": admin_id,
+                "note": "Support triaged: UI/selector issue requires developer.",
             },
         )
         self.assertEqual(escalated.status_code, 200, escalated.text)
         self.assertEqual(escalated.json()["ticket"]["status"], "ESCALATED")
         self.assertEqual(
-            escalated.json()["ticket"]["escalated_to_role"], "TECHNICIAN"
+            escalated.json()["ticket"]["escalated_to_role"], "ADMIN"
         )
 
         self.logout()
@@ -221,7 +228,10 @@ class SupportCenterApiTests(unittest.TestCase):
         tech_list = self.client.get("/api/support/tickets")
         self.assertEqual(tech_list.status_code, 200, tech_list.text)
         ids = {item["id"] for item in tech_list.json()["items"]}
-        self.assertIn(ticket["id"], ids)
+        self.assertNotIn(ticket["id"], ids)
+
+        self.logout()
+        self.login("support-admin@example.com", "admin-password-123")
 
         fixing = self.client.put(
             "/api/support/tickets/{}/status".format(ticket["id"]),
@@ -232,12 +242,6 @@ class SupportCenterApiTests(unittest.TestCase):
         )
         self.assertEqual(fixing.status_code, 200, fixing.text)
         self.assertEqual(fixing.json()["ticket"]["status"], "FIX_IN_PROGRESS")
-
-        invalid_tech_status = self.client.put(
-            "/api/support/tickets/{}/status".format(ticket["id"]),
-            json={"status": "WAITING_USER"},
-        )
-        self.assertEqual(invalid_tech_status.status_code, 403)
 
         ready = self.client.put(
             "/api/support/tickets/{}/status".format(ticket["id"]),
@@ -251,6 +255,27 @@ class SupportCenterApiTests(unittest.TestCase):
         )
         self.assertEqual(resolved.status_code, 200, resolved.text)
         self.assertIsNotNone(resolved.json()["ticket"]["resolved_at"])
+
+        # Developer can answer the customer without assigning the ticket back.
+        direct = self.client.post(
+            "/api/support/tickets/{}/messages".format(ticket["id"]),
+            json={"body": "Developer confirms the issue is fixed.", "visibility": "CUSTOMER"},
+        )
+        self.assertEqual(direct.status_code, 201, direct.text)
+        internal = self.client.post(
+            "/api/support/tickets/{}/messages".format(ticket["id"]),
+            json={"body": "Private developer diagnostics.", "visibility": "INTERNAL"},
+        )
+        self.assertEqual(internal.status_code, 201, internal.text)
+
+        self.logout()
+        self.login("customer@example.com", "customer-password-123")
+        customer = self.client.get("/api/support/tickets/{}".format(ticket["id"]))
+        self.assertEqual(customer.status_code, 200)
+        bodies = [m["body"] for m in customer.json()["ticket"]["messages"]]
+        self.assertIn("Developer confirms the issue is fixed.", bodies)
+        self.assertNotIn("Private developer diagnostics.", bodies)
+        self.assertNotIn("Support triaged: UI/selector issue requires developer.", bodies)
 
     def test_customer_internal_message_is_forced_public_and_can_close_own_ticket(self):
         ticket = self.create_customer_ticket()
@@ -295,7 +320,7 @@ class SupportCenterApiTests(unittest.TestCase):
         staff = self.client.get("/api/support/staff")
         self.assertEqual(staff.status_code, 200, staff.text)
         roles = {item["role"] for item in staff.json()["items"]}
-        self.assertTrue({"ADMIN", "SUPPORT", "TECHNICIAN"}.issubset(roles))
+        self.assertEqual(roles, {"ADMIN", "SUPPORT"})
 
     def test_technician_cannot_read_ticket_escalated_only_to_admin(self):
         ticket = self.create_customer_ticket()

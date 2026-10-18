@@ -12,8 +12,8 @@
         <div class="portal-brand">
             <div class="portal-mark">CS</div>
             <div>
-                <h1>Giao diện CSKH</h1>
-                <p>Tiếp nhận, hướng dẫn và chuyển lỗi kỹ thuật.</p>
+                <h1>{{ 'Developer — Xử lý sự cố' if principal.role_name == 'ADMIN' else 'Giao diện CSKH' }}</h1>
+                <p>{{ 'Xem sự cố được chuyển cấp, ghi chú kỹ thuật và trả lời USER khi cần.' if principal.role_name == 'ADMIN' else 'Tiếp nhận, giải đáp và phân loại trước khi chuyển Developer.' }}</p>
             </div>
         </div>
         <div class="portal-actions">
@@ -26,7 +26,7 @@
         <section class="portal-panel portal-sidebar">
             <div class="portal-panel-head">
                 <h2>Hàng đợi hỗ trợ</h2>
-                <p>Ưu tiên phân loại đúng trước khi chuyển kỹ thuật.</p>
+                <p>CSKH xử lý thông thường; lỗi mã nguồn được chuyển Developer.</p>
             </div>
             <div class="portal-toolbar">
                 <select id="ticket-filter" class="portal-field">
@@ -49,8 +49,7 @@
             <div id="staff-controls" class="portal-toolbar hidden">
                 <select id="assign-user" class="portal-field"><option value="">Chưa gán</option></select>
                 <button id="assign-ticket" class="portal-btn">Gán xử lý</button>
-                <button id="escalate-tech" class="portal-btn">Chuyển kỹ thuật</button>
-                <button id="escalate-admin" class="portal-btn">Báo quản trị viên</button>
+                <button id="escalate-admin" class="portal-btn">Chuyển Developer</button>
                 <select id="ticket-status" class="portal-field">
                     <option value="IN_PROGRESS">Đang xử lý</option>
                     <option value="WAITING_USER">Chờ người dùng</option>
@@ -71,6 +70,6 @@
     </main>
 </div>
 <script src="/static/vi_locale.js?v=1.0.0"></script>
-<script src="/static/support_portal.js?v=1.0.1"></script>
+<script src="/static/support_portal.js?v=1.1.0"></script>
 </body>
 </html>

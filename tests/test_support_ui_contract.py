@@ -76,10 +76,21 @@ class SupportUiContractTests(unittest.TestCase):
         html = self.read("web/admin.html")
         script = self.read("web/admin_portal.js")
         self.assertIn('value="support"', html)
-        self.assertIn('value="technician"', html)
+        self.assertNotIn('value="technician"', html)
+        self.assertIn("developer / quản trị", html)
+        self.assertIn("filter(role", script)
+        self.assertIn("/staff/support?ticket_id=", script)
         self.assertIn("/api/auth/users", script)
         self.assertIn("/api/auth/roles", script)
         self.assertIn("/api/support/tickets", script)
+
+    def test_support_only_escalates_to_admin_developer(self):
+        html = self.read("web/support_staff.html")
+        script = self.read("web/support_portal.js")
+        self.assertIn('id="escalate-admin"', html)
+        self.assertNotIn('id="escalate-tech"', html)
+        self.assertIn("escalate('admin')", script)
+        self.assertNotIn("escalate('technician')", script)
 
     def test_guest_access_flag_is_documented_in_env_example(self):
         env = self.read(".env.example")
