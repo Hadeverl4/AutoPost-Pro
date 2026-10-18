@@ -37,8 +37,8 @@ Quy ước trạng thái tracker trong `docs/FINAL_QA_TRACKER.csv`:
 | QA-04 | Dependency consistency | PASS | `python -m pip check`; `No broken requirements found` |
 | QA-05 | JavaScript syntax | PASS | `node --check` cho `web/script.js`, `web/support_portal.js`, `web/admin_portal.js` |
 | QA-06 | Controlled E2E/intervention | PASS | Regression bao phủ Worker/Gateway/Adapter + CAPTCHA/2FA/network/selector bằng fixture; KHÔNG phải live publish |
-| QA-07 | PostgreSQL live check | BLOCKED | Read-only `tools/database_setup.py --check`: `ConnectionTimeout`, exit=2 tới `127.0.0.1:5432` |
-| QA-08 | Fresh DB + HTTP golden path | BLOCKED | Chưa có PostgreSQL test DB thực; không chạy migration vào database đang có |
+| QA-07 | PostgreSQL QA connection + migration | PENDING | Owner psql confirmed `autopost_qa` logged in to `autopost_klcn_qa` owned by `autopost_qa`. DB schema/migration head not verified; do not upgrade before owner approval |
+| QA-08 | Fresh DB + HTTP golden path | BLOCKED | Isolated QA DB exists but migration and real Auth/Support/API golden path are not yet executed |
 | QA-09 | EXE baseline cũ + integrity | HISTORICAL | `AutoPost-Pro-Test-a9ee294.exe`; **87,402,521 bytes**; SHA-256 `E951022B1A5CD439FEE0A65B58BEE13D4222C2F7DEE107DD0E9E98CD54986BD2` |
 | QA-10 | EXE của current source | PENDING | Chưa build/frozen smoke trên `a7f6b6b`; artifact a9ee294 không đại diện code hiện tại |
 | QA-11 | QA demo offline/assisted | PENDING | Chưa chạy kiểm thử UI trên máy demo theo kịch bản |
@@ -49,6 +49,7 @@ Quy ước trạng thái tracker trong `docs/FINAL_QA_TRACKER.csv`:
 | QA-16 | Live compatibility HTTP startup smoke | PASS | Owner confirmed live app `2.7` from BAT; independent read-only HTTP GET: `/api/runtime-info` OK, `/` 200, `/login` 200, `/api/videos` returned 10. Does not prove browser rendering or persistent DB |
 | QA-17 | Browser dashboard visual render | PASS (owner screenshot) | Screenshot shows runtime OK and 10 visible video cards matching GET count=10. Detail/Settings interactions and end-to-end flow are NOT verified. Evidence: `docs/evidence/FINAL_QA_OWNER_DASHBOARD_2026-10-18.md` |
 | QA-18 | Account actions in Guest UI | PASS | UI fix source `01140b1`; Guest local headless Chrome shows Login only, simulated authenticated USER shows portal/user/logout. Focused 25/25 PASS and full suite 197/197 PASS. Real PostgreSQL login remains BLOCKED. See `docs/evidence/FINAL_QA_AUTH_UI_FIX_2026-10-18.md`. |
+| QA-19 | QA role/database connection and ownership | PASS | Owner's real read-only psql output shows `current_user=autopost_qa`, `current_database=autopost_klcn_qa`, `db_owner=autopost_qa`. Source Alembic head is `d91a7c5e4b20`; DB migration unverified. See `docs/evidence/FINAL_QA_PGSQL_LOGIN_OWNER_PASS_2026-10-18.md`. |
 
 **Lưu ý:** Các dòng `[OK] PostgreSQL connection successful` xuất hiện bên trong unittest `test_database_setup` là **mock/test double**. Không được dùng làm live PostgreSQL PASS. `synthetic platform error`/HTTP 403/500/503 trong test log là fixture lỗi có chủ đích; full test suite vẫn PASS.
 

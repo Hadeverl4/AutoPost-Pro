@@ -4374,4 +4374,22 @@ Next action for owner: check database Properties -> General -> Name=autopost_klc
 
 Evidence `docs/evidence/FINAL_QA_PGADMIN_QA_ROLE_DB_VISIBLE_2026-10-18.md`; updated QA-07/08 next actions in `docs/FINAL_QA_TRACKER.csv`. No source/config/db/service change by assistant, no live publishing.
 
+# 58. QA POSTGRES LOGIN/OWNER VERIFIED — 18/10/2026
+
+Owner returned actual psql output from PostgreSQL 18 after setting up isolated QA database:
+
+    current_user = autopost_qa
+    current_database = autopost_klcn_qa
+    db_owner = autopost_qa
+
+These match the specified QA role, database and owner. This is a **real DB connection**, unlike mocked unittest success. No passwords were shared.
+
+Assistant independently ran only read-only local `python -m alembic heads` against source metadata, confirming source migration head `d91a7c5e4b20`. This does **not** prove current QA database migration state.
+
+Tracker QA-19 PASS (QA login + owner), QA-07 PENDING (needs table count, migration and validation), QA-08 BLOCKED (not migrated/HTTP tested). Overall 19 gates: 10 PASS, 1 BLOCKED, 7 PENDING, 1 HISTORICAL. Evidence `docs/evidence/FINAL_QA_PGSQL_LOGIN_OWNER_PASS_2026-10-18.md`; plan table updated.
+
+Next user step (read-only): run psql -X with dedicated QA role on autopost_klcn_qa and query COUNT(*) FROM information_schema.tables WHERE table_schema='public' AND table_type='BASE TABLE'. Expect 0. If nonzero stop and inspect. **No migration or credential/config changes without explicit consent**, no contact with autopost_pro. If empty and owner approves isolated DB modification, stage a session-only DATABASE_URL without secrets in logs and run Alembic only against verified QA target, then start separate QA app and perform Auth/Support E2E. Publish flags remain OFF.
+
+No code, SQL database, system service or .env changes during this documentation batch.
+
 **END OF AUTHORITATIVE HANDOFF — 2026-10-18**
