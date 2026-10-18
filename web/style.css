@@ -3039,6 +3039,11 @@ body.video-detail-open {
     gap: 7px;
 }
 
+/* Explicit author-level hidden rule: .account-button uses inline-flex below. */
+.account-actions [hidden] {
+    display: none !important;
+}
+
 .account-button {
     min-height: 34px;
     display: inline-flex;

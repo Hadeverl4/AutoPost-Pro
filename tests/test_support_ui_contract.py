@@ -31,6 +31,26 @@ class SupportUiContractTests(unittest.TestCase):
         self.assertIn("/staff/technical", script)
         self.assertIn("/support", script)
 
+    def test_guest_ui_never_displays_hidden_account_actions(self):
+        html = self.read("web/index.html")
+        style = self.read("web/style.css")
+        script = self.read("web/script.js")
+        self.assertRegex(html, r'id="account-portal-link"[^>]*\bhidden\b')
+        self.assertRegex(html, r'id="account-logout"[^>]*\bhidden\b')
+        # Author-defined inline-flex must not override the HTML hidden state.
+        self.assertRegex(
+            style,
+            r"\.account-actions\s+\[hidden\]\s*\{\s*display:\s*none\s*!important\s*;",
+        )
+        # Both guest paths (unauthenticated response and request failure)
+        # must hide all authenticated-only account controls.
+        start = script.index("async function loadaccountsession()")
+        end = script.index("accountlogout?.addeventlistener", start)
+        session_loader = script[start:end]
+        self.assertGreaterEqual(session_loader.count("accountportallink.hidden = true;"), 2)
+        self.assertGreaterEqual(session_loader.count("accountuserchip.hidden = true;"), 2)
+        self.assertGreaterEqual(session_loader.count("accountlogout.hidden = true;"), 2)
+
     def test_role_portals_are_real_static_resources_with_shared_support_client(self):
         for relative in (
             "web/support_user.html",

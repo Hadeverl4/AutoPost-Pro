@@ -964,6 +964,9 @@ document.addEventListener('DOMContentLoaded', () => {
             currentPublishingUser = null;
             setPersistentPanelVisible(false);
             accountLoginLink.hidden = false;
+            accountPortalLink.hidden = true;
+            accountUserChip.hidden = true;
+            accountLogout.hidden = true;
         }
     }
 
