@@ -1,0 +1,81 @@
+name: Prepare AutoPost Native Beta (manual private QA)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Native Beta version (must match packaging/beta_version.json)"
+        required: true
+        type: string
+        default: "0.1.0-beta.2"
+      acknowledgement:
+        description: "Type BUILD_NATIVE_QA for private QA artifact only"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: autopost-native-beta-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  native-windows-qa:
+    if: github.ref == 'refs/heads/klcn-refactor' && inputs.acknowledgement == 'BUILD_NATIVE_QA'
+    runs-on: windows-2022
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+          cache: pip
+          cache-dependency-path: requirements.lock.txt
+      - name: Fail closed on unapproved native resources
+        shell: pwsh
+        env:
+          BETA_VERSION: ${{ inputs.version }}
+        run: python -m tools.native_release_guard --version "$env:BETA_VERSION"
+      - name: Install locked runtime, build and WebView2 shell dependencies
+        shell: pwsh
+        run: |
+          python -m pip install -r requirements.lock.txt
+          python -m pip install -r requirements-build.txt
+          python -m pip install -r requirements-native.txt
+          python -m pip check
+      - name: Run full regression (mocked GUI lifecycle; no real publishing)
+        shell: pwsh
+        run: python -m unittest discover -s tests -q
+      - name: Build native Beta EXE on isolated GitHub runner
+        shell: pwsh
+        run: |
+          python -m PyInstaller AutoPost_Pro_Native_Beta.spec --noconfirm --clean --workpath build/native-ci --distpath dist/native-ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Bundled resources smoke without starting GUI or backend
+        shell: pwsh
+        run: |
+          $env:AUTOPOST_NATIVE_SMOKE_TEST = '1'
+          $env:AUTOPOST_DATA_DIR = Join-Path $env:RUNNER_TEMP 'autopost-native-ci-sandbox'
+          $env:PUBLISH_RUNTIME_ENABLED = 'false'
+          $env:PUBLISH_EXECUTION_ENABLED = 'false'
+          $env:AUTH_ENFORCE = 'false'
+          & 'dist/native-ci/AutoPost_Pro_Native_Beta.exe'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Compute native EXE SHA256
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash -Algorithm SHA256 'dist/native-ci/AutoPost_Pro_Native_Beta.exe').Hash.ToLowerInvariant()
+          Set-Content -Path 'dist/native-ci/AutoPost_Pro_Native_Beta.exe.sha256.txt' -Value $hash -NoNewline -Encoding ascii
+          Write-Output ('NATIVE_BETA_SHA256=' + $hash)
+      - name: Upload private native QA artifact only
+        uses: actions/upload-artifact@v4
+        with:
+          name: AutoPost-Native-Beta-${{ inputs.version }}-${{ github.sha }}
+          path: |
+            dist/native-ci/AutoPost_Pro_Native_Beta.exe
+            dist/native-ci/AutoPost_Pro_Native_Beta.exe.sha256.txt
+          retention-days: 7
+          if-no-files-found: error
