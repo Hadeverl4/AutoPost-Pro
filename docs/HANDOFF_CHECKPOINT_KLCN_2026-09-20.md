@@ -4645,4 +4645,18 @@ Automated focused tests **35/35 PASS**; full source regression **266/266 PASS** 
 
 Next: commit/push source on `klcn-refactor`, manually dispatch existing private GitHub Actions Native workflow with `version=0.1.0-beta.3` and `BUILD_NATIVE_QA`; observe CI and record EXE checksum before owner privately tests in-app close. Do not publish any EXE in public release repository or touch running servers 8000/8001.
 
+# 75. NATIVE BETA.3 PRIVATE CI ARTIFACT VERIFIED — 18/10/2026
+
+After owner confirmed previous Native Beta.2 window worked, implemented isolated `Tắt tool` close via `NativeWindowBridge.request_close()` (pywebview JS bridge) in source commit `baff5465d3df16a66c299c3243247f9c72ccbcb8`. Source fully tested: 266/266 PASS locally, Node checks, compileall, pip check, native packaging guard PASS. Button's Native path bypasses blocked `POST /api/shutdown-app`; all mutation/publication endpoints remain blocked HTTP 403; no DB bootstrap and no automatic publishing.
+
+Manually dispatched existing GitHub Actions Native private workflow from `klcn-refactor`, version `0.1.0-beta.3`. Run https://github.com/Hadeverl4/AutoPost-Pro/actions/runs/39146164810 SUCCESS, job 117730330287, 4m07s: Native preflight PASS, **266 Windows tests PASS** (36.152s), PyInstaller frozen EXE PASS, non-GUI resource/WebView smoke PASS, SHA256 and upload private artifact PASS. No source merge into master or public release.
+
+Private artifact ID **12143313686**, name `AutoPost-Native-Beta-0.1.0-beta.3-baff5465d3df16a66c299c3243247f9c72ccbcb8`, ZIP size **88,809,556 bytes**, expires **2026-10-25 16:45:41 UTC**; EXE `AutoPost_Pro_Native_Beta.exe` SHA256 **f5acded0bd3d6ee703a886db7f10f42d5d8a5e769fbb883eab7c2ab5b9a4a69d**. Evidence docs/evidence/NATIVE_BETA3_INAPP_CLOSE_PRIVATE_CI_PASS_2026-10-18.md.
+
+QA-43 now PASS **for CI build only**; UI click-to-close must still be retested by owner on isolated Windows profile, as must overall QA-40 full clean-machine release acceptance. QA gates total 43: **31 PASS, 11 PENDING, 1 HISTORICAL**. Public repo Hadeverl4/AutoPost-Pro-Releases still has no Release, manifest `published:false`. Do not confuse beta.3 with beta.2 or old superseded beta.2/13b42b9 artifact.
+
+There is a newly appeared unrelated/untracked PNG in local working directory (Vietnamese filename); it was **not** read, deleted, staged or published. Any officially approved AutoPost Pro icon must be supplied or approved before use; do not use Hyperix art or arbitrary user files.
+
+Owner next: download correct Beta.3 artifact directly from private run; compare extracted EXE hash, open it on Windows with WebView2, test **Tắt tool → Xác nhận** and standard X separately, ensure QA 8001/other processes remain running. Report whether both buttons work. No assistant local process termination or public binary publishing occurred.
+
 **END OF AUTHORITATIVE HANDOFF — 2026-10-18**
