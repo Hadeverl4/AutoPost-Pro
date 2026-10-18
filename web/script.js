@@ -2174,6 +2174,25 @@ Kịch bản video:
 
     // Elements
     const btnScan = document.getElementById('btn-scan');
+    const btnOpenVideoFolder = document.getElementById('btn-open-video-folder');
+    function activateNativeVideoFolder() {
+        if (!btnOpenVideoFolder || typeof window.pywebview?.api?.open_video_folder !== 'function') return;
+        btnOpenVideoFolder.hidden = false;
+    }
+    activateNativeVideoFolder();
+    window.addEventListener('pywebviewready', activateNativeVideoFolder);
+    btnOpenVideoFolder?.addEventListener('click', async () => {
+        if (typeof window.pywebview?.api?.open_video_folder !== 'function') return;
+        btnOpenVideoFolder.disabled = true;
+        try {
+            const result = await window.pywebview.api.open_video_folder();
+            if (!result?.success) alert('Không thể mở thư mục video.');
+        } catch (_error) {
+            alert('Không thể mở thư mục video.');
+        } finally {
+            btnOpenVideoFolder.disabled = false;
+        }
+    });
     const btnAiGen = document.getElementById('btn-ai-gen');
     const btnStopAiGen = document.getElementById('btn-stop-ai-gen');
     const btnStopBatch = document.getElementById('btn-stop-batch');

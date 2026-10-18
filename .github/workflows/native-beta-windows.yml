@@ -7,7 +7,7 @@ on:
         description: "Native Beta version (must match packaging/beta_version.json)"
         required: true
         type: string
-        default: "0.1.0-beta.4"
+        default: "0.1.0-beta.5"
       acknowledgement:
         description: "Type BUILD_NATIVE_QA for private QA artifact only"
         required: true

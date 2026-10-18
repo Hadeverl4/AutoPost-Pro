@@ -3193,3 +3193,7 @@ body.video-detail-open {
 @media (prefers-reduced-motion: reduce) {
     .brand-splash { transition: none; }
 }
+
+#btn-open-video-folder[hidden] {
+    display: none !important;
+}

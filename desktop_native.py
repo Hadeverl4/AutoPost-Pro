@@ -115,7 +115,7 @@ def await_server_url(server, thread, timeout_seconds=STARTUP_TIMEOUT_SECONDS):
 
 
 class NativeWindowBridge:
-    """Expose only window close to the trusted page; no backend/API privileges."""
+    """Only safe, fixed desktop actions; never accept a filesystem path from JS."""
 
     def __init__(self):
         self._window = None
@@ -134,6 +134,20 @@ class NativeWindowBridge:
         # This closes only the window owned by this native process. The
         # run_native_shell finally block then stops only its Uvicorn server.
         window.destroy()
+        return {"success": True}
+
+    def open_video_folder(self):
+        """Open the current app's uploads directory in Windows Explorer."""
+        from core.config import UPLOADS_DIR
+        folder = Path(UPLOADS_DIR).resolve()
+        if not folder.is_dir():
+            return {"success": False, "error": "Video folder is unavailable."}
+        if not sys.platform.startswith("win"):
+            return {"success": False, "error": "Windows only."}
+        try:
+            os.startfile(str(folder))
+        except OSError:
+            return {"success": False, "error": "Cannot open video folder."}
         return {"success": True}
 
 

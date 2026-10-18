@@ -183,8 +183,25 @@ class NativeShellTests(unittest.TestCase):
         self.assertEqual(
             [name for name in dir(bridge)
              if not name.startswith("_") and callable(getattr(bridge, name))],
-            ["request_close"],
+            ["open_video_folder", "request_close"],
         )
+
+    def test_native_video_folder_opens_only_configured_uploads_path(self):
+        with tempfile.TemporaryDirectory() as folder, patch(
+            "core.config.UPLOADS_DIR", folder
+        ), patch.object(desktop_native.sys, "platform", "win32"), patch.object(
+            desktop_native.os, "startfile", create=True
+        ) as explorer:
+            self.assertEqual(desktop_native.NativeWindowBridge().open_video_folder(), {"success": True})
+            explorer.assert_called_once_with(str(Path(folder).resolve()))
+
+    def test_native_video_folder_does_not_create_missing_directory(self):
+        with tempfile.TemporaryDirectory() as folder, patch(
+            "core.config.UPLOADS_DIR", str(Path(folder) / "missing")
+        ), patch.object(desktop_native.os, "startfile", create=True) as explorer:
+            result = desktop_native.NativeWindowBridge().open_video_folder()
+            self.assertFalse(result["success"])
+            explorer.assert_not_called()
 
     def test_native_close_button_uses_js_bridge_without_http_write(self):
         script = (ROOT / "web/script.js").read_text(encoding="utf-8")

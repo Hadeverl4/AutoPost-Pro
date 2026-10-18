@@ -14,11 +14,16 @@
         <img src="/static/assets/autopost-icon.png" alt="AutoPost Pro" width="180" height="180">
     </div>
     <script>
+        const splashStartedAt = performance.now();
         window.addEventListener('load', () => {
             const splash = document.getElementById('brand-splash');
             if (!splash) return;
-            splash.classList.add('brand-splash-done');
-            splash.addEventListener('transitionend', () => splash.remove(), { once: true });
+            const remaining = Math.max(0, 1700 - (performance.now() - splashStartedAt));
+            setTimeout(() => {
+                splash.classList.add('brand-splash-done');
+                splash.addEventListener('transitionend', () => splash.remove(), { once: true });
+                if (getComputedStyle(splash).transitionDuration === '0s') splash.remove();
+            }, remaining);
         }, { once: true });
     </script>
     <div class="scene-background" aria-hidden="true"></div>
@@ -157,6 +162,7 @@ Kịch bản video:
                         <span class="scan-button-icon" aria-hidden="true">↻</span>
                         <span class="scan-button-text">Quét lại</span>
                     </button>
+                    <button id="btn-open-video-folder" class="btn secondary" type="button" hidden title="Mở thư mục uploads đang được AutoPost sử dụng">📁 Mở thư mục video</button>
                     <label id="select-all-label" style="display: none; align-items: center; gap: 6px; font-weight: 600; font-size: 0.95rem; cursor: pointer; color: var(--text-muted); user-select: none;">
                         <input type="checkbox" id="select-all-checkbox" checked style="width: 18px; height: 18px; cursor: pointer; margin: 0;"> Chọn tất cả
                     </label>
