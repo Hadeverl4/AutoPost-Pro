@@ -32,7 +32,7 @@ Quy ước trạng thái tracker trong `docs/FINAL_QA_TRACKER.csv`:
 | ID | Gate | Trạng thái | Bằng chứng |
 |---|---|---|---|
 | QA-01 | Git baseline clean | PASS | `a7f6b6b == origin/klcn-refactor`; `git status -sb` sạch trước batch tài liệu |
-| QA-02 | Unit + integration regression | PASS | `python -m unittest discover -s tests -v`; **196/196 PASS**, **150.995s**, 18/10 |
+| QA-02 | Unit + integration regression | PASS | Source fix `01140b1`: `python -m unittest discover -s tests -v`; **197/197 PASS**, **98.399s**, 18/10 |
 | QA-03 | Python compileall + import | PASS | `compileall` và `import main` → `AUTOMATED_REGRESSION_IMPORT_OK` |
 | QA-04 | Dependency consistency | PASS | `python -m pip check`; `No broken requirements found` |
 | QA-05 | JavaScript syntax | PASS | `node --check` cho `web/script.js`, `web/support_portal.js`, `web/admin_portal.js` |
@@ -48,7 +48,7 @@ Quy ước trạng thái tracker trong `docs/FINAL_QA_TRACKER.csv`:
 | QA-15 | Live platform verification tùy chọn | PENDING | Chưa có explicit authorization, không được mặc định là PASS |
 | QA-16 | Live compatibility HTTP startup smoke | PASS | Owner confirmed live app `2.7` from BAT; independent read-only HTTP GET: `/api/runtime-info` OK, `/` 200, `/login` 200, `/api/videos` returned 10. Does not prove browser rendering or persistent DB |
 | QA-17 | Browser dashboard visual render | PASS (owner screenshot) | Screenshot shows runtime OK and 10 visible video cards matching GET count=10. Detail/Settings interactions and end-to-end flow are NOT verified. Evidence: `docs/evidence/FINAL_QA_OWNER_DASHBOARD_2026-10-18.md` |
-| QA-18 | Account actions in Guest UI | FAIL | Guest screenshot shows `Support` and `Đăng xuất` although `GET /api/auth/session` reports `authenticated=false`. CSS `.account-button { display:inline-flex }` overrides intended `[hidden]` state. Live portal access remains protected (`401`); source UI fix and regression needed. See `docs/evidence/FINAL_QA_AUTH_SUPPORT_GAP_2026-10-18.md`. |
+| QA-18 | Account actions in Guest UI | PASS | UI fix source `01140b1`; Guest local headless Chrome shows Login only, simulated authenticated USER shows portal/user/logout. Focused 25/25 PASS and full suite 197/197 PASS. Real PostgreSQL login remains BLOCKED. See `docs/evidence/FINAL_QA_AUTH_UI_FIX_2026-10-18.md`. |
 
 **Lưu ý:** Các dòng `[OK] PostgreSQL connection successful` xuất hiện bên trong unittest `test_database_setup` là **mock/test double**. Không được dùng làm live PostgreSQL PASS. `synthetic platform error`/HTTP 403/500/503 trong test log là fixture lỗi có chủ đích; full test suite vẫn PASS.
 

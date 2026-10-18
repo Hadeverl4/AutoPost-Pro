@@ -4306,4 +4306,47 @@ No source code/config/DB/service changes in this audit; documentation only. Next
 
 ---
 
+# 55. GUEST AUTH UI FIX + TU SUPPORT DESIGN REVIEW — 18/10/2026
+
+User approved the earlier proposal to fix Guest account visibility and provided the DOCX `Phan_tich_thiet_ke_AutoPost (1).docx`, prepared by Tu. User also requested guidance for a safe isolated PostgreSQL QA environment. No PostgreSQL/service install or mutations were authorized/executed in this session.
+
+## Source change — commit 01140b1
+
+- `web/style.css`: `.account-actions [hidden] { display: none !important; }`, overriding inline-flex button styles while honoring the HTML hidden attribute.
+- `web/script.js`: catch branch of loadAccountSession now hides portal, user chip and Logout on session fetch exceptions.
+- `tests/test_support_ui_contract.py`: new test covers HTML defaults, author CSS hidden rule and both Guest reset branches.
+
+## Test verification
+
+- Focused Auth + Support + UI-contract tests: 25/25 PASS in 27.405s.
+- Full regression: 197/197 PASS in 98.399s on source tree of 01140b1.
+- compileall, pip check, JS script/support/admin syntax checks and git diff check PASS.
+- Isolated ephemeral Chrome headless browser, localhost only, no existing browser profile: real anonymous session showed Login visible, portal/user chip/Logout hidden; all corresponding computed CSS correct.
+- In same isolated browser class, mock intercepted `/api/auth/session` with synthetic USER response and observed Login hidden while portal/user chip/Logout visible. **This is front-end simulation, NOT real login/DB E2E.**
+- No platform/network posting, no credentials, no AI provider requests, no service/database or .env changes.
+
+Tracker QA-18 now PASS; QA-02 baseline updated to 197; remaining QA-07/08 BLOCKED by PostgreSQL timeout; QA-11 full demo PENDING. Total 18 QA gates: 9 PASS, 2 BLOCKED, 1 HISTORICAL, 6 PENDING, 0 FAIL.
+
+## Tu DOCX design versus implementation
+
+- Original user-attached DOCX was read only; not overwritten or copied into Git.
+- Title is a separate PTTK course assignment for **CSKH system**, not the full KLCN thesis. Has 3 chapters, 9 UC and 3 business actors Customer/CSKH/Admin.
+- Design expects floating chatbox bottom-right, CSKH -> Admin -> CSKH routing and a FAQ Template Excel CRUD/search. Current source uses separate support portal, ROLE TECHNICIAN, SupportTicket/SupportMessage and ActivityLog; no dedicated Excel Template workflow identified.
+- DOCX source says 7 tables but enumerates six relational tables (3.2.1-3.2.6) plus a Template Excel file (3.2.7); five `[ Chèn hình ... ]` UI figure placeholders (3.2-3.6), unfilled cover names/MSSVs and typo remain.
+- `docs/KLCN_TU_SUPPORT_DESIGN_CROSSWALK_2026-10-18.md` provides UC01-09 comparison, data mapping and alignment questions. Do not replace live SQLAlchemy ERD with Tu's proposed ERD without labeling it as design.
+- Scope priority: finalize actual KLCN and DB tests, not expand to unimplemented floating chatbox/template close to defense absent explicit advisor instruction.
+
+## New follow-up artifacts
+
+- `docs/evidence/FINAL_QA_AUTH_UI_FIX_2026-10-18.md` records tests and visual conditions.
+- `docs/KLCN_POSTGRESQL_QA_SETUP_RUNBOOK_2026-10-18.md` gives owner manual installation/check steps and isolated QA DB safety boundary. No install or DB modifications run.
+- `docs/FINAL_QA_TRACKER.csv` and `docs/FINAL_QA_TEST_PLAN_2026-10-18.md` updated.
+
+## Next actions
+
+1. User presses Ctrl+Shift+R on existing dashboard and verifies Guest-only Login link appears.
+2. User checks whether PostgreSQL is installed anywhere, and (if not) installs it manually under owner control from official source, then shares read-only service/5432 listener status. **Do not create DB, change .env or run Setup_Database.bat until a separate QA DB target and user authorization are confirmed.**
+3. When approved isolated QA DB is present, verify migration+RBAC and Support E2E; ensure PUBLISH_EXECUTION_ENABLED=false, no real posting.
+4. Align Tu's PTTK document versus actual source before report finalization; no assertion that Template and floating widget are already done.
+
 **END OF AUTHORITATIVE HANDOFF — 2026-10-18**
