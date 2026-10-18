@@ -21,16 +21,20 @@ SHUTDOWN_TIMEOUT_SECONDS = 8.0
 _CONFLICT_PORTS = (8000, 8001)
 
 
-def prepare_native_environment(env=None):
+def prepare_native_environment(env=None, *, full=False):
     """Explicit native beta flags, set BEFORE importing main/core.config."""
     environ = os.environ if env is None else env
-    environ["AUTOPOST_LAUNCH_MODE"] = "native"
+    environ["AUTOPOST_LAUNCH_MODE"] = "native_full" if full else "native"
     environ["AUTOPOST_DISABLE_BROWSER_OPEN"] = "1"
     # This is a pre-release desktop shell; never start the durable worker.
     # Interactive platform automation remains available only on user action.
     environ["PUBLISH_RUNTIME_ENABLED"] = "false"
     environ["PUBLISH_EXECUTION_ENABLED"] = "false"
-    # Native beta.2 is an isolated UI preview, NOT a production-capable client.
+    if full:
+        # Keep the configured database and user account settings. Never
+        # elevate permissions, enable autonomous publishing, or overwrite .env.
+        return
+    # The existing preview remains isolated and read-only.
     # Do not touch local developer PostgreSQL (including the default DB URL).
     environ["DATABASE_URL"] = (
         "postgresql+psycopg://native_preview_disabled@127.0.0.1:1/native_preview_disabled"
@@ -136,7 +140,7 @@ class NativeWindowBridge:
 def run_native_shell():
     if not sys.platform.startswith("win"):
         raise RuntimeError("Native Beta supports Windows 10/11 only.")
-    prepare_native_environment()
+    prepare_native_environment(full=os.environ.get("AUTOPOST_NATIVE_PREVIEW") != "1")
 
     # Lazy imports keep unit tests and existing browser/QA execution unchanged.
     import uvicorn
@@ -211,6 +215,8 @@ def native_frozen_smoke():
         resource_path("web", "index.html"),
         resource_path("web", "script.js"),
         resource_path("web", "style.css"),
+        resource_path("web", "assets", "autopost-icon.png"),
+        resource_path("web", "assets", "autopost-icon.ico"),
         resource_path("danh_sach_video.xlsx"),
         resource_path("beta_version.json"),
     )
