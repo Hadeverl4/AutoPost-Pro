@@ -4617,4 +4617,20 @@ Source evidence: tests/test_desktop_native.py 8/8 PASS, full 262/262 regression 
 
 Next: commit/push only source, docs and manual workflow to klcn-refactor; privately build Native Beta on an isolated GitHub Windows runner after owner-approved workflow registration on default master. Never overwrite browser-based Beta artifact; no public GitHub Release update until Windows GUI acceptance and additional explicit owner sign-off.
 
+# 73. HARDENED NATIVE BETA PRIVATE WINDOWS CI — VERIFIED — 18/10/2026
+
+User requested continue. At turn start git was already clean and synchronized on klcn-refactor source commit e66d874a0f932eaea497e877f417301b962bd051, which added Native Beta readonly DB/API isolation. Last local comprehensive unittest 264/264 PASS in 75.018s, Python compileall, pip check, Node syntax, git diff --check PASS. Native preflight with --version 0.1.0-beta.2 PASS.
+
+Previously the first Native run 39140585663 source 13b42b9 SUCCESS had NOT blocked default developer DB or mutations; that artifact is SUPERSEDED and must NEVER be distributed/tested. Hardened desktop_native.py now sets DATABASE_URL to loopback port 1 unreachable, AUTH_ENFORCE=false, PUBLISH_RUNTIME_ENABLED=false, PUBLISH_EXECUTION_ENABLED=false; main.py Native middleware rejects non-GET/HEAD/OPTIONS methods (HTTP 403) and skips DB bootstrap/worker at startup. Legacy browser-based app untouched. Security mocked regression included.
+
+The registered native-beta-windows.yml workflow on private source repo master was verified byte-identical to klcn-refactor (via Git hash-object and GitHub Contents sha). Triggered a fresh manual GitHub Actions run 39142838634 from hardened source e66d874, version 0.1.0-beta.2, acknowledgement BUILD_NATIVE_QA. CI SUCCESS, job 117720606002, 3m45s on windows-2022: guard PASS; 264/264 tests PASS (37.128 seconds); PyInstaller Native EXE build PASS; non-GUI frozen modules/resources smoke PASS; SHA256 and private artifact upload PASS.
+
+CI artifact ID 12141344687, name AutoPost-Native-Beta-0.1.0-beta.2-e66d874a0f932eaea497e877f417301b962bd051, ZIP bytes 88808912, expires 2026-10-25 16:01:35 UTC. EXE AutoPost_Pro_Native_Beta.exe CI SHA256 98fed98b9267b1bc28ac7050a92d9b60a7451a4ce005268b003cadbbaef578fd. Evidence docs/evidence/NATIVE_BETA_HARDENED_GITHUB_ACTIONS_PASS_2026-10-18.md. This is runner-computed hash; downloaded EXE on owner/tester has not been independently rehashed.
+
+QA-39 now PASS for private CI frozen packaging only; QA-40 remains PENDING for a real WebView2 Windows GUI smoke and QA-36 public distribution remains PENDING. QA totals: 40 gates, 28 PASS, 11 PENDING, 1 HISTORICAL. Public Hadeverl4/AutoPost-Pro-Releases still has no EXE/tag; update/beta.json published=false.
+
+Important UX limitation: native read-only middleware also rejects POST /api/shutdown-app. Thus current UI button 'Tắt tool' intentionally returns 403, and tester must exit via Windows titlebar X. Do not claim this button works yet. Account/ticket writes/AI/publishing are also intentionally disabled; this is Native UI preview, not the full featured ready-to-ship app. Standard Win titlebar should close the owned window, stopping its internal Uvicorn thread; actual GUI test not run on owner machine.
+
+Next owner action: download NEW artifact from https://github.com/Hadeverl4/AutoPost-Pro/actions/runs/39142838634 before expiry; extract into isolated Windows 10/11 user profile or VM with WebView2 Runtime, independently compare Get-FileHash to SHA256 above, test only window/resize/dashboard/theme/localhost no-impact/close via X, do not press live publishing or enter real credentials. Submit sanitized evidence. NEVER use old Native artifact 39140585663. No further CI/public release without necessity and owner approval.
+
 **END OF AUTHORITATIVE HANDOFF — 2026-10-18**
