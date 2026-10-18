@@ -32,7 +32,7 @@ Quy ước trạng thái tracker trong `docs/FINAL_QA_TRACKER.csv`:
 | ID | Gate | Trạng thái | Bằng chứng |
 |---|---|---|---|
 | QA-01 | Git baseline clean | PASS | `a7f6b6b == origin/klcn-refactor`; `git status -sb` sạch trước batch tài liệu |
-| QA-02 | Unit + integration regression | PASS | `python -m unittest discover -s tests -q`; **231/231 PASS**, **70.368s**, 18/10 after role-aware portal navigation fix |
+| QA-02 | Unit + integration regression | PASS | `python -m unittest discover -s tests -q`; **243/243 PASS**, **78.983s**, 18/10 including safe Beta pipeline and offline update manifest validation |
 | QA-03 | Python compileall + import | PASS | `compileall` và `import main` → `AUTOMATED_REGRESSION_IMPORT_OK` |
 | QA-04 | Dependency consistency | PASS | `python -m pip check`; `No broken requirements found` |
 | QA-05 | JavaScript syntax | PASS | `node --check` cho `web/script.js`, `web/support_portal.js`, `web/admin_portal.js` |
@@ -62,6 +62,8 @@ Quy ước trạng thái tracker trong `docs/FINAL_QA_TRACKER.csv`:
 | QA-29 | Chốt ba role USER SUPPORT ADMIN (Developer) trong code | PASS (automated) | API fixture: CSKH chuyển lỗi chỉ ADMIN; Developer trực tiếp phản hồi CUSTOMER; USER không thấy INTERNAL; không cấp mới TECHNICIAN/legacy role; 225/225 PASS. Thiết kế `docs/SUPPORT_3_ROLE_ARCHITECTURE_DECISION_2026-10-18.md` |
 | QA-30 | E2E ba role trên PostgreSQL QA thật | PENDING | Chưa có kiểm thử trình duyệt owner trên mã nguồn đã cập nhật; cần ADMIN tạo SUPPORT, escalated_to_role=ADMIN, Developer public reply và USER chỉ thấy CUSTOMER. Runbook `docs/SUPPORT_3_ROLE_LIVE_QA_RUNBOOK_2026-10-18.md` |
 | QA-31 | Portal navigation role-aware + quay lại ADMIN từ ticket | PASS (automated) | Owner reported missing return link; updated header navigation and role-gated admin return; six tests render real Jinja templates for ADMIN/SUPPORT/USER/legacy TECHNICIAN and check route links, no JS history dependency; live browser recheck pending |
+| QA-32 | Internal Beta source + safety CI groundwork | PASS (automated only) | Read-only `tools.beta_release_guard` blocks developer workbook/missing approved template; Beta PyInstaller spec isolates resources; `workflow_dispatch` CI is manual artifact-only; pure `core.beta_update_manifest` validator cannot download/execute. 12 new tests PASS; GitHub repo is PRIVATE and no Release exists |
+| QA-33 | Beta EXE build, checksum and tester delivery | PENDING | Blocked until owner places SHA256-approved blank workbook, registers workflow on default master, separately approves manual CI build and verifies frozen EXE on clean Windows machine. See `docs/BETA_EXE_RELEASE_UPDATE_PLAN_2026-10-18.md` |
 
 **Lưu ý:** Các dòng `[OK] PostgreSQL connection successful` xuất hiện bên trong unittest `test_database_setup` là **mock/test double**. Không được dùng làm live PostgreSQL PASS. `synthetic platform error`/HTTP 403/500/503 trong test log là fixture lỗi có chủ đích; full test suite vẫn PASS.
 

@@ -1,0 +1,74 @@
+name: Prepare AutoPost Pro Beta (manual and private)
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Internal Beta version (example: 0.1.0-beta.1)"
+        required: true
+        default: "0.1.0-beta.1"
+        type: string
+      acknowledgement:
+        description: "Type PREPARE_QA_BETA to confirm an internal QA artifact only"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: autopost-private-beta-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-internal-beta:
+    if: github.ref == 'refs/heads/klcn-refactor' && inputs.acknowledgement == 'PREPARE_QA_BETA'
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+          cache: pip
+          cache-dependency-path: requirements.lock.txt
+      - name: Stop on non-approved workbook, spec or version
+        shell: pwsh
+        env:
+          BETA_VERSION: ${{ inputs.version }}
+        run: |
+          python -m tools.beta_release_guard --version "$env:BETA_VERSION"
+      - name: Install locked runtime and build dependencies
+        shell: pwsh
+        run: |
+          python -m pip install -r requirements.lock.txt
+          python -m pip install -r requirements-build.txt
+          python -m pip check
+      - name: Run automated regression
+        shell: pwsh
+        run: python -m unittest discover -s tests -q
+      - name: Build isolated Beta EXE on ephemeral Windows runner
+        shell: pwsh
+        run: |
+          python -m PyInstaller AutoPost_Pro_Beta.spec --noconfirm --clean --workpath build/beta-ci --distpath dist/beta-ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Frozen isolated HTTP smoke (publishing disabled)
+        shell: pwsh
+        run: python tools/frozen_http_smoke.py dist/beta-ci/AutoPost_Pro_Beta.exe --timeout 60
+      - name: Record SHA256
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash -Algorithm SHA256 'dist/beta-ci/AutoPost_Pro_Beta.exe').Hash.ToLowerInvariant()
+          Set-Content -Path 'dist/beta-ci/AutoPost_Pro_Beta.exe.sha256.txt' -Value $hash -NoNewline -Encoding ascii
+          Write-Output ('BETA_SHA256=' + $hash)
+      - name: Upload private QA artifact only (NOT a Release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: AutoPost-Beta-${{ inputs.version }}-${{ github.sha }}
+          path: |
+            dist/beta-ci/AutoPost_Pro_Beta.exe
+            dist/beta-ci/AutoPost_Pro_Beta.exe.sha256.txt
+          retention-days: 7
+          if-no-files-found: error

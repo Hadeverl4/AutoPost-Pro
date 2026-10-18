@@ -4557,4 +4557,20 @@ New tests/test_portal_navigation.py renders real Jinja templates for ADMIN, SUPP
 
 Evidence docs/evidence/FINAL_QA_ADMIN_LOGIN_OWNER_AND_NAV_2026-10-18.md. Existing QA Uvicorn on localhost:8001 remains running, untouched. New changes are static HTML and CSS only, so owner can use Ctrl+F5 to reload without restarting server. Need ask owner to verify navigation once new files served.
 
+# 69. SAFE INTERNAL BETA EXE AND GITHUB UPDATE FOUNDATIONS — 18/10/2026
+
+Owner approved preparing Beta EXE for team testers and a GitHub-based release/update path. Scope is non-destructive preparation ONLY; assistant did not run PyInstaller, release/tag/merge, modify .env/database, publish videos, terminate existing QA server or install/updater binaries.
+
+Read-only GitHub CLI check: Hadeverl4/AutoPost-Pro is PRIVATE; default branch master; no Releases. Local project branch klcn-refactor clean before changes. Existing Build_Test_EXE.bat deletes build/test and dist/test and packages tracked developer workbook danh_sach_video.xlsx (risk of exposing working data); DO NOT use for tester distribution without explicit review.
+
+New AutoPost_Pro_Beta.spec references ONLY packaging/danh_sach_video.xlsx (approved blank template) and whitelisted web/ .env.example resources, not repo-root developer workbook or profiles. Updated .gitignore exception so spec is tracked. Created blank template outside Windows repo in assistant container at /mnt/data/AutoPost_Beta_Empty_Template.xlsx, SHA256 578b6d39b4c50b14f5f65b5e8da8570c73fadc7d16f143ea9fe562f5e03a6733, with File Video and Kịch bản headers and no rows. An attempt to transfer via manually reproduced base64 did not work and left NO packaging workbook; correct next action: owner downloads verified assistant artifact, saves to packaging/danh_sach_video.xlsx and validates SHA256, then commit after review. Never overwrite repo-root workbook.
+
+New tools/beta_release_guard.py read-only fail-closed preflight checks approved hash and excludes live workbook/private env/profiles. It intentionally returns BLOCKED if approved template missing. New .github/workflows/beta-windows.yml is manual-only workflow_dispatch with confirmation PREPARE_QA_BETA, Windows CI isolated build/tests/frozen smoke/SHA-256, private Actions artifact for 7 days, no GitHub Release or automatic installation. IMPORTANT GitHub default master must first register the workflow file; no master merge/branch edits performed by assistant.
+
+New core/beta_update_manifest.py is an OFFLINE parser/validator for future beta release metadata (version, HTTPS GitHub download path, sha256, consent flag); it cannot download or install. Private repo means an updater cannot anonymously fetch Releases; collaborator login or separate signed distribution endpoint requires owner decision. No shared hosted Support Center/backend exists; QA DB stays localhost only.
+
+Automated evidence: tests/test_beta_distribution.py 12/12 PASS, full suite 243/243 PASS in 78.983s; compileall, pip check and git diff --check PASS. Updated docs/BETA_EXE_RELEASE_UPDATE_PLAN_2026-10-18.md and packaging/README.md, QA-32 PASS preparatory source, QA-33 PENDING actual EXE build/distribution; QA-10 still PENDING. Gates 33: 23 PASS, 9 PENDING, 1 HISTORICAL.
+
+Owner next: download template, use Test-Path / Get-FileHash for packaging/danh_sach_video.xlsx only, approve separate manual CI workflow registration and CI artifact build after source reviewed. No live distribution, GitHub Releases, persistent support server, auto update behavior or actual frozen EXE PASS claimed. Protect account secrets in .env and browser profiles.
+
 **END OF AUTHORITATIVE HANDOFF — 2026-10-18**

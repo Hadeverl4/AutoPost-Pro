@@ -16,6 +16,7 @@ build/
 *.spec
 !AutoPost_Pro.spec
 !AutoPost_Pro_Test.spec
+!AutoPost_Pro_Beta.spec
 artifacts/
 
 # Browser Profile (CRITICAL: contains sensitive active login sessions/cookies!)
