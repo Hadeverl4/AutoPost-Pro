@@ -4547,4 +4547,14 @@ Automated evidence: focused Auth/Support/Support UI PASS; full regression 225/22
 
 Next: owner manually restarts only isolated QA server 8001 to load updated Python code (old QA cookies expire), signs in as ADMIN, creates disposable SUPPORT in QA UI, triages and transfers USER ticket to ADMIN, verifies Developer public reply and USER-hidden INTERNAL note. Keep legacy port 8000 and database autopost_pro untouched.
 
+# 68. QA ADMIN LOGIN OWNER PASS AND PORTAL NAVIGATION FIX — 18/10/2026
+
+Owner explicitly confirmed successful QA ADMIN login and Developer dashboard access on isolated localhost:8001 after source update. QA-27 is now PASS based on owner-confirmed browser experience only (assistant did not obtain session or inspect private API data). Owner identified navigation bug: Admin ticket link navigates to /staff/support but support portal had no link back to /admin.
+
+Fixed web/admin.html, web/support_staff.html, web/support_user.html, web/technical.html and web/portal.css: consistent role-aware section links and active-route indication, explicit `← Quay lại quản trị` for ADMIN ticket screen, responsive wrapping for narrow displays, no browser-history dependency. Support role has no admin link. ADMIN ticket portal also displays allowed technical statuses; SUPPORT does not. No backend changes or database writes.
+
+New tests/test_portal_navigation.py renders real Jinja templates for ADMIN, SUPPORT, USER and legacy TECHNICIAN: 6 new tests PASS. Focused UI suite 18 PASS and full regression 231/231 PASS in 70.368s, compileall/pip/JS syntax/diff checks PASS. Source and QA tracker updated with QA-31 automated PASS, owner visual navigation confirmation still pending. QA-30 USER/SUPPORT/ADMIN live ticket roundtrip still pending. QA gates 31: 22 PASS, 8 PENDING, 1 HISTORICAL.
+
+Evidence docs/evidence/FINAL_QA_ADMIN_LOGIN_OWNER_AND_NAV_2026-10-18.md. Existing QA Uvicorn on localhost:8001 remains running, untouched. New changes are static HTML and CSS only, so owner can use Ctrl+F5 to reload without restarting server. Need ask owner to verify navigation once new files served.
+
 **END OF AUTHORITATIVE HANDOFF — 2026-10-18**

@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>AutoPost Pro - Hỗ trợ người dùng</title>
-    <link rel="stylesheet" href="/static/portal.css?v=1.0.0">
+    <link rel="stylesheet" href="/static/portal.css?v=1.1.0">
 </head>
 <body class="portal-body" data-support-role="USER">
 <div class="portal-shell">
@@ -18,7 +18,10 @@
         </div>
         <div class="portal-actions">
             <span class="portal-user">{{ principal.full_name or principal.email }}</span>
-            <a class="portal-btn" href="/">Dùng AutoPost</a>
+            <nav class="portal-navigation" aria-label="Điều hướng người dùng">
+                <a class="portal-btn" href="/">Trang chủ</a>
+                <a class="portal-btn portal-nav-current" href="/support" aria-current="page">Hỗ trợ của tôi</a>
+            </nav>
             <button id="portal-logout" class="portal-btn danger">Đăng xuất</button>
         </div>
     </header>

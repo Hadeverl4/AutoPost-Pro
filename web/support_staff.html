@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>AutoPost Pro - CSKH</title>
-    <link rel="stylesheet" href="/static/portal.css?v=1.0.0">
+    <link rel="stylesheet" href="/static/portal.css?v=1.1.0">
 </head>
 <body class="portal-body" data-support-role="SUPPORT">
 <div class="portal-shell">
@@ -18,7 +18,13 @@
         </div>
         <div class="portal-actions">
             <span class="portal-user">{{ principal.full_name or principal.email }}</span>
-            <a class="portal-btn" href="/">AutoPost</a>
+            <nav class="portal-navigation" aria-label="Điều hướng hỗ trợ">
+                <a class="portal-btn" href="/">Trang chủ</a>
+                {% if principal.role_name == 'ADMIN' %}
+                <a id="back-to-admin" class="portal-btn portal-back-link" href="/admin">← Quay lại quản trị</a>
+                {% endif %}
+                <a class="portal-btn portal-nav-current" href="/staff/support" aria-current="page">Xử lý ticket</a>
+            </nav>
             <button id="portal-logout" class="portal-btn danger">Đăng xuất</button>
         </div>
     </header>
@@ -49,10 +55,17 @@
             <div id="staff-controls" class="portal-toolbar hidden">
                 <select id="assign-user" class="portal-field"><option value="">Chưa gán</option></select>
                 <button id="assign-ticket" class="portal-btn">Gán xử lý</button>
+                {% if principal.role_name == 'SUPPORT' %}
                 <button id="escalate-admin" class="portal-btn">Chuyển Developer</button>
+                {% endif %}
                 <select id="ticket-status" class="portal-field">
                     <option value="IN_PROGRESS">Đang xử lý</option>
                     <option value="WAITING_USER">Chờ người dùng</option>
+                    {% if principal.role_name == 'ADMIN' %}
+                    <option value="FIX_IN_PROGRESS">Đang khắc phục</option>
+                    <option value="FIX_READY">Đã sửa xong</option>
+                    <option value="VERIFYING">Đang xác minh</option>
+                    {% endif %}
                     <option value="RESOLVED">Đã giải quyết</option>
                     <option value="CLOSED">Đã đóng</option>
                 </select>
