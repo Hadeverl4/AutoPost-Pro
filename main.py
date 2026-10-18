@@ -378,6 +378,18 @@ def shutdown_launched_session_tree():
 def schedule_app_shutdown(reason: str = "manual-request", delay_seconds: float = 1.0):
     def _shutdown():
         print(f"[RUNTIME] Shutdown tool | reason={reason} | pid={RUNTIME_PID}")
+        if LAUNCH_MODE == "native":
+            # The WebView2 window owns the app lifecycle. Never use os._exit()
+            # or close a console/process tree in native desktop mode.
+            close_window = getattr(app.state, "native_close_window", None)
+            if callable(close_window):
+                try:
+                    close_window()
+                except Exception:
+                    logging.getLogger(__name__).warning(
+                        "Native window close failed; use the system titlebar."
+                    )
+            return
         if shutdown_launched_session_tree():
             return
         console_close_requested = close_console_window()

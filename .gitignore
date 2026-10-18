@@ -17,6 +17,7 @@ build/
 !AutoPost_Pro.spec
 !AutoPost_Pro_Test.spec
 !AutoPost_Pro_Beta.spec
+!AutoPost_Pro_Native_Beta.spec
 artifacts/
 # Keep the user-supplied source workbook as a local copy; only the vetted
 # checksum-locked packaging/danh_sach_video.xlsx is allowed in Beta builds.

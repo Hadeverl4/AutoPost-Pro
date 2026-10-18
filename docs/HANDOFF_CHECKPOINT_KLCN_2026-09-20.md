@@ -4603,4 +4603,18 @@ Evidence docs/evidence/BETA_PRIVATE_GITHUB_ACTIONS_BUILD_PASS_2026-10-18.md; QA-
 
 Next: owner logs into private GitHub repo, downloads Actions artifact before expiry, extracts in isolated test folder, checks EXE SHA256 using Get-FileHash, performs clean Windows startup/dashboard/update-check and local data isolation check without external posting/real profile/credentials; separately approve public binary Release and update manifest after security/quality review. DO NOT publish the artifact automatically; no production DB, QA server 8001 or app 8000 was touched.
 
+# 72. NATIVE DESKTOP SHELL WITH EXISTING UI — 18/10/2026
+
+Owner explicitly confirmed switching AutoPost Pro to a Windows-native desktop-window experience **without redesigning the current HTML/CSS/JS frontend**. We implemented a separate optional pywebview + Edge WebView2 Windows desktop entrypoint, not a rewrite and not a destructive replacement of the browser-based Beta EXE. Native shell: desktop_native.py; dedicated AutoPost_Pro_Native_Beta.spec, requirements-native.txt pins pywebview 6.2.1. New Native Beta version marker: packaging/beta_version.json version 0.1.0-beta.2. Existing browser-based v0.1.0-beta.1 private CI artifact remains available (run 39137133293); its source SHA is unchanged.
+
+Native entrypoint starts FastAPI via uvicorn.Server on OS-chosen 127.0.0.1:0, obtains actual bound port, launches pywebview's edgechromium renderer on the main thread with a standard resizable Windows titlebar (min/max/close), stores WebView local session data in APP_DATA_ROOT/webview, and stops only its own server when GUI closes. Mutex scoped by data root prevents duplicate Native instances. Read-only localhost runtime probes avoid opening Native simultaneously with legacy app/QA if both point at SAME data directory. Tests use mocks, no GUI started on owner machine.
+
+PUBLISH_RUNTIME_ENABLED=false, PUBLISH_EXECUTION_ENABLED=false, AUTOPOST_DISABLE_BROWSER_OPEN=1 are forced BEFORE importing main in Native Beta mode; existing manual Smart Batch / browser automation actions still require explicit safety isolation. Existing main.py /api/shutdown-app native-mode branch uses webview window close callback, never taskkill or os._exit; old browser/QA paths retain behavior. No changes to web/index.html/web/style.css/web/script.js, auth/RBAC, production/QA PostgreSQL, live publishing or machine services.
+
+New native packaging preflight tools/native_release_guard.py checks both approved empty workbook/spec and new Native spec, version and pinned dependency; PASS with explicit --version 0.1.0-beta.2. Added manual-only GitHub Actions workflow .github/workflows/native-beta-windows.yml (source branch only at this checkpoint) to build private Native EXE and run non-GUI frozen module/resource smoke; nothing published publicly. No WebView2 GUI clean-machine proof yet; requires Edge WebView2 Runtime and isolated Windows QA.
+
+Source evidence: tests/test_desktop_native.py 8/8 PASS, full 262/262 regression PASS in 85.903s, compileall/pip check/JS syntax/diff check PASS. New architecture/runbook docs/NATIVE_DESKTOP_SHELL_IMPLEMENTATION_2026-10-18.md. QA gates after this source change: 40 total, 27 PASS, 12 PENDING, 1 HISTORICAL; QA-38 source implementation PASS, QA-39 Native CI packaging PENDING, QA-40 GUI acceptance PENDING.
+
+Next: commit/push only source, docs and manual workflow to klcn-refactor; privately build Native Beta on an isolated GitHub Windows runner after owner-approved workflow registration on default master. Never overwrite browser-based Beta artifact; no public GitHub Release update until Windows GUI acceptance and additional explicit owner sign-off.
+
 **END OF AUTHORITATIVE HANDOFF — 2026-10-18**

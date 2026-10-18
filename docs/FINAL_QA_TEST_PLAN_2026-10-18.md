@@ -32,7 +32,7 @@ Quy ước trạng thái tracker trong `docs/FINAL_QA_TRACKER.csv`:
 | ID | Gate | Trạng thái | Bằng chứng |
 |---|---|---|---|
 | QA-01 | Git baseline clean | PASS | `a7f6b6b == origin/klcn-refactor`; `git status -sb` sạch trước batch tài liệu |
-| QA-02 | Unit + integration regression | PASS | `python -m unittest discover -s tests -q`; **254/254 PASS**, 18/10 after public GitHub Release channel and user-initiated Beta update checker |
+| QA-02 | Unit + integration regression | PASS | `python -m unittest discover -s tests -q`; **262/262 PASS**, 18/10 including Native WebView2 desktop shell lifecycle mocks and legacy browser regression |
 | QA-03 | Python compileall + import | PASS | `compileall` và `import main` → `AUTOMATED_REGRESSION_IMPORT_OK` |
 | QA-04 | Dependency consistency | PASS | `python -m pip check`; `No broken requirements found` |
 | QA-05 | JavaScript syntax | PASS | `node --check` cho `web/script.js`, `web/support_portal.js`, `web/admin_portal.js` |
@@ -68,6 +68,9 @@ Quy ước trạng thái tracker trong `docs/FINAL_QA_TRACKER.csv`:
 | QA-35 | Manual Beta update checker | PASS (automated only) | Pinned public HTTPS URL, strict schema/version/redirect/hash, bounded manifest, no network when source mode, button shown only on frozen Beta; 23 focused and 254 full tests PASS. Frozen UI check pending |
 | QA-36 | First vetted EXE Release public | PENDING | Private EXE artifact is built and available, but no QA-approved public GitHub Release exists. Owner must check clean-machine usage, security/SmartScreen and approve public publication |
 | QA-37 | GitHub Actions private Windows Beta CI build | PASS (frozen smoke) | Owner approved manual CI. `master` registered only workflow (commit `34884e3`), build source `8482c0b`, run `39137133293` SUCCESS, **254 Windows tests PASS**, PyInstaller PASS, frozen HTTP smoke PASS, private artifact ID `12139877572` and CI SHA256 `32c8132fc9d24c55b1902ec65e3b20d57b466cc16cac1e193341f0333d6a6105`. Owner clean-machine testing still pending |
+| QA-38 | Native WebView2 shell (giữ nguyên HTML/CSS/JS) | PASS (mocked/source) | `desktop_native.py` + Native Beta spec separate, per-profile singleton mutex, dynamic loopback port, no auto publishing and managed shutdown; eight native lifecycle tests PASS, full 262 PASS. No real Windows GUI has been launched |
+| QA-39 | Private Windows CI build Native Beta | PENDING | `AutoPost_Pro_Native_Beta.spec` and `.github/workflows/native-beta-windows.yml` prepared, native preflight PASS; owner approval and CI run pending |
+| QA-40 | Native window GUI clean-machine acceptance | PENDING | Must see real WebView2 window/titlebar/resize/dashboard/close with no Chrome tab or impact on old QA 8000/8001. Source-level tests do not validate Windows UI |
 
 **Lưu ý:** Các dòng `[OK] PostgreSQL connection successful` xuất hiện bên trong unittest `test_database_setup` là **mock/test double**. Không được dùng làm live PostgreSQL PASS. `synthetic platform error`/HTTP 403/500/503 trong test log là fixture lỗi có chủ đích; full test suite vẫn PASS.
 
