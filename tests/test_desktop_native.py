@@ -2,6 +2,7 @@
 import io
 import json
 import os
+import asyncio
 import tempfile
 import threading
 import unittest
@@ -9,6 +10,7 @@ from contextlib import nullcontext
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock, patch
+from fastapi.testclient import TestClient
 
 import desktop_native
 import main as web_app
@@ -44,8 +46,38 @@ class NativeShellTests(unittest.TestCase):
         self.assertEqual(env["PUBLISH_EXECUTION_ENABLED"], "false")
         self.assertEqual(env["AUTOPOST_DISABLE_BROWSER_OPEN"], "1")
         self.assertEqual(env["AUTOPOST_LAUNCH_MODE"], "native")
-        self.assertEqual(env["AUTH_ENFORCE"], "true")
-        self.assertEqual(env["DATABASE_URL"], "do-not-modify")
+        self.assertEqual(env["AUTH_ENFORCE"], "false")
+        self.assertEqual(env["GUEST_TOOL_ACCESS_ENABLED"], "true")
+        self.assertIn("@127.0.0.1:1/", env["DATABASE_URL"])
+        self.assertNotIn("do-not-modify", env["DATABASE_URL"])
+
+    def test_native_beta_http_apis_reject_all_mutating_requests(self):
+        with patch.object(web_app, "LAUNCH_MODE", "native"):
+            client = TestClient(web_app.app)
+            for method, path in (
+                ("post", "/api/start-batch"),
+                ("post", "/api/start-smart-batch"),
+                ("post", "/api/setup-profile"),
+                ("post", "/api/test-telegram"),
+                ("post", "/api/auth/login"),
+                ("put", "/api/profile-platform-settings"),
+                ("delete", "/api/some-resource"),
+            ):
+                with self.subTest(method=method, path=path):
+                    response = client.request(method.upper(), path, json={})
+                    self.assertEqual(response.status_code, 403, response.text)
+                    self.assertIn("read-only", response.json()["error"])
+            status = client.get("/api/runtime-info")
+            self.assertEqual(status.status_code, 200)
+            self.assertTrue(status.json()["success"])
+
+    def test_native_startup_never_initializes_database_or_worker(self):
+        with patch.object(web_app, "LAUNCH_MODE", "native"), patch.object(
+            web_app, "initialize_auth"
+        ) as auth, patch.object(web_app, "get_default_runtime") as runtime:
+            asyncio.run(web_app.log_runtime_startup())
+            auth.assert_not_called()
+            runtime.assert_not_called()
 
     def test_random_loopback_listener_url_only(self):
         def server_for(ip, port):

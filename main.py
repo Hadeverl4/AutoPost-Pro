@@ -82,6 +82,22 @@ RUNTIME_TOKEN = f"{datetime.now().strftime('%m%d-%H%M%S')}-pid{RUNTIME_PID}"
 LAUNCH_MODE = os.environ.get("AUTOPOST_LAUNCH_MODE", "").strip().lower()
 
 app = FastAPI(title="AutoPost Pro")
+
+@app.middleware("http")
+async def guard_native_beta_preview(request: Request, call_next):
+    # The first native Windows Beta verifies window/rendering/updates only.
+    # Never allow writes, AI calls, browser login, platform posting, CSKH
+    # mutations or Telegram tests through its HTTP API.
+    if LAUNCH_MODE == "native" and request.method.upper() not in {"GET", "HEAD", "OPTIONS"}:
+        return JSONResponse(
+            status_code=403,
+            content={
+                "success": False,
+                "error": "Native Beta preview is read-only; editing and publishing are disabled.",
+            },
+        )
+    return await call_next(request)
+
 app.add_middleware(AuthEnforcementMiddleware)
 app.add_middleware(
     SessionMiddleware,
@@ -410,6 +426,9 @@ async def log_runtime_startup():
         f"PID={info['pid']} | started_at={info['runtime_started_at']} | "
         f"token={info['runtime_token']}"
     )
+    if LAUNCH_MODE == "native":
+        print("[NATIVE] Read-only preview mode; DB bootstrap and worker startup skipped.")
+        return
     auth_status = initialize_auth()
     if auth_status["database_ready"]:
         print(

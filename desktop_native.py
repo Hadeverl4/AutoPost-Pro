@@ -30,6 +30,13 @@ def prepare_native_environment(env=None):
     # Interactive platform automation remains available only on user action.
     environ["PUBLISH_RUNTIME_ENABLED"] = "false"
     environ["PUBLISH_EXECUTION_ENABLED"] = "false"
+    # Native beta.2 is an isolated UI preview, NOT a production-capable client.
+    # Do not touch local developer PostgreSQL (including the default DB URL).
+    environ["DATABASE_URL"] = (
+        "postgresql+psycopg://native_preview_disabled@127.0.0.1:1/native_preview_disabled"
+    )
+    environ["AUTH_ENFORCE"] = "false"
+    environ["GUEST_TOOL_ACCESS_ENABLED"] = "true"
 
 
 def find_shared_data_runtime(app_data_root, ports=_CONFLICT_PORTS, opener=None):
