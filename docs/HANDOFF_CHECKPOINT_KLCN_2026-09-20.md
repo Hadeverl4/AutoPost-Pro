@@ -4589,4 +4589,18 @@ Next owner decision: approve registering manual CI workflow on private source de
 
 QA totals after additions: 36 gates: 25 PASS, 10 PENDING, 1 HISTORICAL.
 
+# 71. FIRST PRIVATE WINDOWS GITHUB ACTIONS BETA EXE BUILD PASS — 18/10/2026
+
+Owner explicitly approved the first Windows CI Beta build. Read-only safety preflight on local Windows returned PASS and current source commit 8482c0bdd18d7853e2ffec3b672e7728e32df2a2 was verified identical to remote klcn-refactor. GitHub Actions was enabled with read-only default token permissions.
+
+Registered **only** .github/workflows/beta-windows.yml on private source repo default master via GitHub Contents API, commit 34884e393aeaa72e4ca3985ce2da0229c0ff0f4a; verified the workflow blob SHA matches klcn-refactor. No source merge into master, no local EXE build, no DB service changes. Dispatched workflow manually with ref klcn-refactor, version 0.1.0-beta.1, acknowledgement PREPARE_QA_BETA.
+
+Run: https://github.com/Hadeverl4/AutoPost-Pro/actions/runs/39137133293, GitHub ID 39137133293, job 117703829958, status SUCCESS. Windows 2022 ephemeral runner 3m59s. Stages PASS: checkout Python 3.9, approved workbook/version guard, locked dependencies and pip check, full 254 tests in 36.925s, PyInstaller AutoPost_Pro_Beta.spec one-file build, isolated frozen HTTP smoke with publishing OFF (runtime-info, dashboard, persistent monitoring and login pages, frozen=True), SHA256, private Actions artifact upload. Minor non-blocking Github Actions Node 20 deprecation warning (Node 24 fallback).
+
+Private artifact ID 12139877572, name AutoPost-Beta-0.1.0-beta.1-8482c0bdd18d7853e2ffec3b672e7728e32df2a2, ZIP bytes 87508739, GitHub expires 2026-10-25 14:45:24 UTC. CI-computed EXE SHA256 32c8132fc9d24c55b1902ec65e3b20d57b466cc16cac1e193341f0333d6a6105. CI archive contains EXE and SHA256 text. The extracted EXE hash has NOT been independently verified on owner/tester hardware.
+
+Evidence docs/evidence/BETA_PRIVATE_GITHUB_ACTIONS_BUILD_PASS_2026-10-18.md; QA-37 PASS for private CI frozen build only. QA-33 remains PENDING full owner/tester clean-machine acceptance, QA-36 remains PENDING public GitHub Release and published manifest. Public repo Hadeverl4/AutoPost-Pro-Releases still has no EXE/tag and update/beta.json published=false. QA totals now 37 gates: 26 PASS, 10 PENDING, 1 HISTORICAL.
+
+Next: owner logs into private GitHub repo, downloads Actions artifact before expiry, extracts in isolated test folder, checks EXE SHA256 using Get-FileHash, performs clean Windows startup/dashboard/update-check and local data isolation check without external posting/real profile/credentials; separately approve public binary Release and update manifest after security/quality review. DO NOT publish the artifact automatically; no production DB, QA server 8001 or app 8000 was touched.
+
 **END OF AUTHORITATIVE HANDOFF — 2026-10-18**

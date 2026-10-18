@@ -14,9 +14,10 @@ original as a separate local file, under this directory with the exact name
 `danh_sach_video.xlsx` (not in the project root).
 
 The read-only guard `python -m tools.beta_release_guard --version 0.1.0-beta.1`
-will block build when this file is absent or differs. Preflight PASS does not
-mean an EXE has been built or published. Never bypass this check.
+will block build when this file is absent or differs. GitHub Actions successfully
+built a **private QA EXE artifact** on 18/10/2026 (run 39137133293), but did
+**not** publish a public Release. Never bypass this check.
 
-GitHub Actions is manual only and requires further owner authorization to
-register its workflow on the default branch `master`. No build is run by merely
-adding this README/spec.
+GitHub Actions was registered manually on default branch `master` with owner
+approval and runs only by manual dispatch from `klcn-refactor`. Any future
+public binary Release still requires additional testing and owner sign-off.

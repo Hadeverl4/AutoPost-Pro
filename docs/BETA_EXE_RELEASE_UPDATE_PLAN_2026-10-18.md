@@ -15,7 +15,7 @@ New components:
 - `packaging/danh_sach_video.xlsx` has now been **copied locally from the owner-provided checksum-approved blank sheet**, without overwriting the original file. It must have SHA256:
   `578b6d39b4c50b14f5f65b5e8da8570c73fadc7d16f143ea9fe562f5e03a6733`
   This workbook was independently generated with header row `File Video` / `Kịch bản`, zero video entries. **Do not copy root `danh_sach_video.xlsx`**, which is a tracked developer working spreadsheet of unknown sensitivity. Do not substitute another sheet or change checksum without security review.
-- The read-only source safety guard is now **PASS** because the blank workbook checksum and bundled Beta version marker match. This **does not approve or execute PyInstaller** and is not proof that the resulting EXE is safe to distribute. Do not use the legacy `Build_EXE.bat`.
+- The read-only source safety guard is **PASS** because the blank workbook checksum and bundled Beta version marker match. Owner-approved private Windows CI **subsequently built** the EXE successfully with frozen HTTP smoke PASS. This **does not establish clean-machine tester acceptance or authorize public release**. Do not use the legacy `Build_EXE.bat`.
 
 Preflight (read-only):
 ```powershell
@@ -23,7 +23,7 @@ cd 'C:\Users\jony\Documents\Automation Project'
 .\.venv\Scripts\python.exe -m tools.beta_release_guard --version 0.1.0-beta.1
 ```
 
-After template is placed and committed, we must first obtain approval to register the manual workflow on the **default branch `master`** (GitHub `workflow_dispatch` requires the workflow file on the default branch). **Do not merge into `master` automatically.** Owner can then manually run GitHub repository Actions → **Prepare AutoPost Pro Beta (manual and private)** → select branch `klcn-refactor` → enter `0.1.0-beta.1` and `PREPARE_QA_BETA`. A successful run yields a private ZIP artifact (EXE + SHA256). This **does not publish a GitHub Release**, does not notify testers, and does not download/install on any tester device.
+**Registration and first private CI build completed with owner approval.** The workflow was registered on default `master` as a standalone workflow file commit `34884e393aeaa72e4ca3985ce2da0229c0ff0f4a`, without merging unrelated application code. The owner-approved manual run selected `klcn-refactor` source `8482c0b`, version `0.1.0-beta.1` and acknowledgement `PREPARE_QA_BETA`. GitHub Actions run `39137133293` **SUCCESS**, generated EXE with SHA256 `32c8132fc9d24c55b1902ec65e3b20d57b466cc16cac1e193341f0333d6a6105` and uploaded **private ZIP artifact ID `12139877572`** (expires 25/10/2026). Evidence: `docs/evidence/BETA_PRIVATE_GITHUB_ACTIONS_BUILD_PASS_2026-10-18.md`. This **did not publish a GitHub Release**, notify testers, download or install on owner machine.
 
 Local build `Build_Test_EXE.bat` **must not be executed without separate owner review/approval**: it recursively clears `build\test`, `dist\test`, and temporary smoke data and may terminate its own smoke child. It also packages the *working* `danh_sach_video.xlsx`, making it inappropriate for public beta distribution.
 
@@ -53,13 +53,13 @@ Current `autopost_klcn_qa` is on the developer machine and localhost:8001 only; 
 
 ## Follow-up decision gates
 
-- [ ] Owner obtains and places the verified empty Beta workbook at `packaging/danh_sach_video.xlsx` (never overwrites root workbook).
-- [ ] Approve registering `.github/workflows/beta-windows.yml` on default branch `master` without merging unrelated unreviewed features.
-- [ ] Approve a manual CI artifact build; confirm GitHub Actions permission and collaboration access.
+- [x] Owner-provided approved empty Beta workbook SHA256 confirmed and committed at `packaging/danh_sach_video.xlsx` (root workbook untouched).
+- [x] Owner approved registering `.github/workflows/beta-windows.yml` on default `master` as single workflow file without merging unrelated code.
+- [x] Owner approved manual private Windows CI artifact build; CI completed successfully, with hash logged and private artifact available.
 - [ ] Validate built binary in an isolated tester machine, including non-privileged installation/startup and local data persistence.
 - [x] Use a separate PUBLIC GitHub Release repository with pinned update manifest and no personal access token inside EXE.
 - [x] Implement interactive, **metadata-only** update checker with manual link to official Release.
 - [ ] Implement actual download/installer/rollback only after separate owner approval and code signing strategy.
 - [ ] Deploy shared CSKH backend only after defining auth, privacy and secure internet access.
 
-**Status: PREPARED, NOT RELEASED.** Approved blank-template preflight PASS locally; full frozen build, CI registration and public EXE publishing still PENDING explicit owner approval.
+**Status: PRIVATE CI BUILD PASS, PUBLIC RELEASE PENDING.** Verified frozen CI smoke and SHA256 generation; owner/tester clean-machine acceptance, independent EXE hash check and explicit public release approval remain pending.
