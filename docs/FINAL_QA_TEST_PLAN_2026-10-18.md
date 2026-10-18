@@ -32,12 +32,12 @@ Quy ước trạng thái tracker trong `docs/FINAL_QA_TRACKER.csv`:
 | ID | Gate | Trạng thái | Bằng chứng |
 |---|---|---|---|
 | QA-01 | Git baseline clean | PASS | `a7f6b6b == origin/klcn-refactor`; `git status -sb` sạch trước batch tài liệu |
-| QA-02 | Unit + integration regression | PASS | Source fix `01140b1`: `python -m unittest discover -s tests -v`; **197/197 PASS**, **98.399s**, 18/10 |
+| QA-02 | Unit + integration regression | PASS | `python -m unittest discover -s tests -v`; **203/203 PASS**, **68.940s**, 18/10 (includes 6 new migration safety tests) |
 | QA-03 | Python compileall + import | PASS | `compileall` và `import main` → `AUTOMATED_REGRESSION_IMPORT_OK` |
 | QA-04 | Dependency consistency | PASS | `python -m pip check`; `No broken requirements found` |
 | QA-05 | JavaScript syntax | PASS | `node --check` cho `web/script.js`, `web/support_portal.js`, `web/admin_portal.js` |
 | QA-06 | Controlled E2E/intervention | PASS | Regression bao phủ Worker/Gateway/Adapter + CAPTCHA/2FA/network/selector bằng fixture; KHÔNG phải live publish |
-| QA-07 | PostgreSQL QA connection + migration | PENDING | Owner psql confirmed `autopost_qa` logged in to `autopost_klcn_qa` owned by `autopost_qa`. DB schema/migration head not verified; do not upgrade before owner approval |
+| QA-07 | PostgreSQL QA connection + migration | PENDING | Owner confirmed QA role/database ownership and empty public tables. Owner approved QA-only migration; interactive safety-guarded script is prepared but NOT executed. DB Alembic revision remains unverified |
 | QA-08 | Fresh DB + HTTP golden path | BLOCKED | Isolated QA DB exists but migration and real Auth/Support/API golden path are not yet executed |
 | QA-09 | EXE baseline cũ + integrity | HISTORICAL | `AutoPost-Pro-Test-a9ee294.exe`; **87,402,521 bytes**; SHA-256 `E951022B1A5CD439FEE0A65B58BEE13D4222C2F7DEE107DD0E9E98CD54986BD2` |
 | QA-10 | EXE của current source | PENDING | Chưa build/frozen smoke trên `a7f6b6b`; artifact a9ee294 không đại diện code hiện tại |
@@ -50,6 +50,8 @@ Quy ước trạng thái tracker trong `docs/FINAL_QA_TRACKER.csv`:
 | QA-17 | Browser dashboard visual render | PASS (owner screenshot) | Screenshot shows runtime OK and 10 visible video cards matching GET count=10. Detail/Settings interactions and end-to-end flow are NOT verified. Evidence: `docs/evidence/FINAL_QA_OWNER_DASHBOARD_2026-10-18.md` |
 | QA-18 | Account actions in Guest UI | PASS | UI fix source `01140b1`; Guest local headless Chrome shows Login only, simulated authenticated USER shows portal/user/logout. Focused 25/25 PASS and full suite 197/197 PASS. Real PostgreSQL login remains BLOCKED. See `docs/evidence/FINAL_QA_AUTH_UI_FIX_2026-10-18.md`. |
 | QA-19 | QA role/database connection and ownership | PASS | Owner's real read-only psql output shows `current_user=autopost_qa`, `current_database=autopost_klcn_qa`, `db_owner=autopost_qa`. Source Alembic head is `d91a7c5e4b20`; DB migration unverified. See `docs/evidence/FINAL_QA_PGSQL_LOGIN_OWNER_PASS_2026-10-18.md`. |
+| QA-20 | Fresh QA public schema preflight | PASS | Owner real `public_base_tables=0` read-only psql result on separate QA database. Does not mean migrations have run |
+| QA-21 | Guarded migration CLI readiness | PASS | `tools/migrate_qa_database.py` is limited to isolated QA DB and interactive hidden password, with 6/6 isolated safety tests PASS. **No live schema mutation yet**; see `docs/evidence/FINAL_QA_MIGRATION_HELPER_READINESS_2026-10-18.md` |
 
 **Lưu ý:** Các dòng `[OK] PostgreSQL connection successful` xuất hiện bên trong unittest `test_database_setup` là **mock/test double**. Không được dùng làm live PostgreSQL PASS. `synthetic platform error`/HTTP 403/500/503 trong test log là fixture lỗi có chủ đích; full test suite vẫn PASS.
 

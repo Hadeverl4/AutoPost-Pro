@@ -24,6 +24,28 @@ Purpose: unblock AutoPost Pro Auth/RBAC/Support and persistent Content/Scheduler
 
 ## 2. Isolated QA database — AFTER permission and installation
 
+**Cập nhật 18/10 — đã được chủ project đồng ý migrate đúng QA DB:** người dùng xác nhận `current_user=autopost_qa`, `current_database=autopost_klcn_qa`, `db_owner=autopost_qa` và `public_base_tables=0`. Source Alembic head `d91a7c5e4b20`. Script tương tác `tools/migrate_qa_database.py` đã được thêm; chỉ người dùng mới có thể nhập mật khẩu riêng trong PowerShell. **Chưa chạy migration** cho tới khi chủ project thực hiện lệnh dưới đây.
+
+Mở PowerShell **tại repo root** và chạy (không cần sửa `.env`):
+
+```powershell
+cd 'C:\Users\jony\Documents\Automation Project'
+.\.venv\Scripts\python.exe tools\migrate_qa_database.py
+```
+
+Script nhập mật khẩu `autopost_qa` bằng `getpass` (ký tự không hiển thị); kiểm tra chính xác host/cổng/user/db/owner, xác nhận role không phải superuser, `public` không có bảng/view/sequence và không có schema tùy biến. **Nếu bất kỳ kiểm tra nào sai, tự dừng không migrate.** Nếu đúng, chỉ khi người dùng gõ nguyên văn `MIGRATE autopost_klcn_qa` thì script mới chạy `python -m alembic upgrade head` trong tiến trình con với target và credential chỉ tồn tại tạm thời trong môi trường con; không ghi mật khẩu vào file, command line hay Git. Sau khi tạo schema, script kiểm tra lại revision trong QA DB và đếm public objects. Bước này có ghi **DDL chỉ vào QA DB** như đã được cho phép.
+
+Kết quả kỳ vọng: `[PASS] QA migrated to: d91a7c5e4b20`, số object > 0. Nếu báo lỗi, dừng và gửi phần log đã lược bỏ credentials; **không tự rerun bằng `Setup_Database.bat`**. Để kiểm tra lại ở bước sau có thể chạy các câu SQL chỉ đọc qua pgAdmin ở đúng `autopost_klcn_qa`:
+
+```sql
+SELECT version_num FROM public.alembic_version;
+SELECT count(*) AS tables_in_public
+FROM information_schema.tables
+WHERE table_schema='public' AND table_type='BASE TABLE';
+```
+
+Lưu ý mật khẩu truyền tới Alembic thông qua biến môi trường `PGPASSWORD` trong **tiến trình con tạm thời**; có thể được quan sát bởi phần mềm quản trị tiến trình có đặc quyền trên máy cục bộ. Không chạy script trên máy hoặc tài khoản Windows không tin cậy.
+
 - Create a fresh database named e.g. autopost_klcn_qa, owned by a dedicated least-privilege role autopost_qa (manual owner-led pgAdmin workflow), not autopost_pro.
 - Do not reuse or migrate any database that may contain real AutoPost Pro data.
 - Verify that target database is truly empty/test-only and record DB name without credentials.

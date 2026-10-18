@@ -4404,4 +4404,28 @@ Tracker now 20 gates: 11 PASS / 1 BLOCKED / 7 PENDING / 1 HISTORICAL. QA-20 PASS
 
 Next owner action: explicitly approve Alembic schema creation exclusively on `autopost_klcn_qa`. If approved, validate exact connection target first and run migration using secure non-persistent credential entry, then verify actual DB Alembic head and table set read-only. Never touch other DBs.
 
+# 60. ISOLATED QA ALEMBIC MIGRATION — GUARDED TOOL READY, NOT RUN — 18/10/2026
+
+Owner explicitly approved Alembic schema creation **only** on `autopost_klcn_qa` after real psql confirmed `current_user=autopost_qa`, `current_database=autopost_klcn_qa`, owner=autopost_qa and `public_base_tables=0`. Need secure local password entry; user did not provide password, assistant did not attempt to read or reuse credentials.
+
+## New source tooling
+
+- Added `tools/migrate_qa_database.py`: interactive, fixed-target, fail-closed migration helper. It checks localhost port 5432, exact QA user/database/owner, no superuser, no user schema or public objects, asks for exact phrase `MIGRATE autopost_klcn_qa`, then invokes Alembic child with `DATABASE_URL` without password and `PGPASSWORD` confined to child environment, and verifies live QA revision and nonempty schema. Uses getpass locally; never writes `.env` or args/secret logs.
+- Added `tests/test_isolated_qa_migration.py`: six safety cases including wrong DB/owner/superuser, nonempty state, confirmation gate, credential-free args and already-migrated idempotency.
+- Focused migration safety tests: **6/6 PASS**.
+- Full regression: **203/203 PASS in 68.940s**. Compileall, pip check, JS syntax for script/support/admin and git diff check PASS.
+- Updated `docs/KLCN_POSTGRESQL_QA_SETUP_RUNBOOK_2026-10-18.md` with exact user-facing interactive command and postmigration query; updated `docs/FINAL_QA_TEST_PLAN_2026-10-18.md` and tracker; evidence `docs/evidence/FINAL_QA_MIGRATION_HELPER_READINESS_2026-10-18.md`.
+
+## Critical completion boundary
+
+**NO real migration has been performed yet.** User must run, locally from repo root:
+
+    .\.venv\Scripts\python.exe tools\migrate_qa_database.py
+
+Enter ONLY own local QA password (hidden), then exact confirmation `MIGRATE autopost_klcn_qa`. A pass requires helper output `[PASS] QA migrated to: d91a7c5e4b20` and positive public object count. Send redacted output back to assistant; DO NOT share password. Never run `Setup_Database.bat` (it can alter roles, database and .env) or raw `alembic upgrade head` on the default `.env` target `autopost_pro`.
+
+QA state after batch: 21 gates = 12 PASS (includes helper readiness, not migration), 1 BLOCKED (QA API golden path), 7 PENDING (including real schema migration), 1 HISTORICAL. No real publish, no browser/session/Gemini, no DB/service/profile/config modifications executed by assistant.
+
+Next session must first examine owner migration output and independently verify live QA revision/table count, then and only then mark QA-07 PASS; QA-08 requires separate QA app setup, Auth/RBAC/Support E2E.
+
 **END OF AUTHORITATIVE HANDOFF — 2026-10-18**
