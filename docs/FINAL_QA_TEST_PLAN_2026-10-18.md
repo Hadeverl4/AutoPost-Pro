@@ -1,0 +1,159 @@
+# AutoPost Pro — Final QA Test Plan & Release Gates
+
+**Ngày lập:** 18/10/2026
+
+**Đề tài:** CNTT-KLCN166 — Ứng dụng AI tạo sinh hỗ trợ viết mô tả sản phẩm và nội dung marketing tự động
+
+**Branch:** `klcn-refactor`
+
+**Baseline source tại lúc kiểm thử:** `a7f6b6b`
+
+**Hạn đề cương:** 03/11/2026
+**Trạng thái tổng:** QA baseline PASS, **CHƯA ĐỦ điều kiện tuyên bố Final Release READY**.
+
+## 1. Phạm vi và nguyên tắc
+
+Mục tiêu là xác minh AutoPost Pro KLCN v1.0 ổn định, tái lập được, có bằng chứng dùng trong báo cáo/bảo vệ. Không thêm chức năng mới trừ lỗi blocker (P0/P1), lỗi số liệu hoặc yêu cầu bắt buộc của GVHD.
+
+**Tách ba lớp evidence:**
+- **Automated/local controlled:** unit, API integration trên fixture, controlled Worker/Gateway/Adapter E2E, compile/dependency/JS, SQL compilation. Không chứng minh service/nền tảng thật.
+- **Runtime integration:** PostgreSQL thực, fresh test DB, migration, startup, auth/import/content/schedule/status qua HTTP thực, QA EXE mới. Chỉ ghi PASS sau khi chạy.
+- **External/live:** Gemini experiment trên dataset được phê duyệt; session/platform/browser/real post chỉ với tài khoản và phạm vi được cho phép rõ ràng. Không bypass CAPTCHA/2FA. Không bật publish mặc định.
+
+Quy ước trạng thái tracker trong `docs/FINAL_QA_TRACKER.csv`:
+- `PASS`: đã chạy và xác minh trực tiếp trong phiên hoặc có kết quả kiểm chứng được.
+- `HISTORICAL`: artifact/bằng chứng từ checkpoint cũ, không thay kết quả QA hiện tại.
+- `BLOCKED`: điều kiện ngoại vi chưa đáp ứng.
+- `PENDING`: chưa chạy/chưa có bằng chứng, không đánh đồng với lỗi.
+- `FAIL`: đã chạy nhưng vi phạm tiêu chí.
+
+## 2. Kết quả đã xác minh — 18/10/2026
+
+| ID | Gate | Trạng thái | Bằng chứng |
+|---|---|---|---|
+| QA-01 | Git baseline clean | PASS | `a7f6b6b == origin/klcn-refactor`; `git status -sb` sạch trước batch tài liệu |
+| QA-02 | Unit + integration regression | PASS | `python -m unittest discover -s tests -v`; **196/196 PASS**, **150.995s**, 18/10 |
+| QA-03 | Python compileall + import | PASS | `compileall` và `import main` → `AUTOMATED_REGRESSION_IMPORT_OK` |
+| QA-04 | Dependency consistency | PASS | `python -m pip check`; `No broken requirements found` |
+| QA-05 | JavaScript syntax | PASS | `node --check` cho `web/script.js`, `web/support_portal.js`, `web/admin_portal.js` |
+| QA-06 | Controlled E2E/intervention | PASS | Regression bao phủ Worker/Gateway/Adapter + CAPTCHA/2FA/network/selector bằng fixture; KHÔNG phải live publish |
+| QA-07 | PostgreSQL live check | BLOCKED | Read-only `tools/database_setup.py --check`: `ConnectionTimeout`, exit=2 tới `127.0.0.1:5432` |
+| QA-08 | Fresh DB + HTTP golden path | BLOCKED | Chưa có PostgreSQL test DB thực; không chạy migration vào database đang có |
+| QA-09 | EXE baseline cũ + integrity | HISTORICAL | `AutoPost-Pro-Test-a9ee294.exe`; **87,402,521 bytes**; SHA-256 `E951022B1A5CD439FEE0A65B58BEE13D4222C2F7DEE107DD0E9E98CD54986BD2` |
+| QA-10 | EXE của current source | PENDING | Chưa build/frozen smoke trên `a7f6b6b`; artifact a9ee294 không đại diện code hiện tại |
+| QA-11 | QA demo offline/assisted | PENDING | Chưa chạy kiểm thử UI trên máy demo theo kịch bản |
+| QA-12 | AI measured experiment | PENDING | Chưa chọn/freeze approved dataset, `M-AI-01..04 = NOT_MEASURED` |
+| QA-13 | Manual-vs-system | PENDING | Chưa có manual timing dataset thực, `M-TIME-01..02 = NOT_MEASURED` |
+| QA-14 | Final report/slide/backup demo | PENDING | Chưa chốt với evidence final |
+| QA-15 | Live platform verification tùy chọn | PENDING | Chưa có explicit authorization, không được mặc định là PASS |
+
+**Lưu ý:** Các dòng `[OK] PostgreSQL connection successful` xuất hiện bên trong unittest `test_database_setup` là **mock/test double**. Không được dùng làm live PostgreSQL PASS. `synthetic platform error`/HTTP 403/500/503 trong test log là fixture lỗi có chủ đích; full test suite vẫn PASS.
+
+Ngoài các gate trên, `git diff --check` đã PASS và **migration head trong source** là `d91a7c5e4b20`. Hai kết quả này không thay thế việc xác minh revision trong PostgreSQL thực.
+
+**Môi trường:** `google-auth` cảnh báo Python 3.9 đã hết vòng đời. Ghi nhận là technical debt; không nâng Python sát deadline mà không có regression/packaging validation.
+
+## 3. Kế hoạch thực thi và tiêu chí PASS
+
+### Gate A — Automated source QA (PASS baseline, chạy lại trước RC/final)
+
+Chạy ở repo root, `.venv` hiện hành:
+
+```powershell
+.\.venv\Scripts\python.exe -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe -m compileall -q core engines main.py tests tools migrations
+.\.venv\Scripts\python.exe -m pip check
+node --check web\script.js
+node --check web\support_portal.js
+node --check web\admin_portal.js
+.\.venv\Scripts\python.exe -c "import main; print('IMPORT_OK')"
+git diff --check
+```
+
+**PASS:** 0 failed/errors, exit 0 cho mọi command, log gắn commit. **Release blocker:** regression fail, import/compile fail, dependency conflict.
+
+### Gate B — PostgreSQL thật (BLOCKED)
+
+1. Kiểm tra PostgreSQL Server đã chạy, đúng port/user/database — **không cài hệ thống, không reset mật khẩu, không sửa database đang có bằng automation**.
+2. Chạy read-only `tools/database_setup.py --check`; cần kết nối OK và current migration head.
+3. Nếu cần test migration, xin xác nhận để tạo **database test riêng**, có tên/credentials riêng. Không chạy `upgrade head` trên DB dữ liệu thật khi chưa đồng ý.
+4. Kiểm thử CRUD và transaction trên DB test; không commit credentials, không đưa URL có password vào evidence.
+
+**PASS:** connection + correct migration + expected table footprint + API smoke trên DB test. **Hiện tại:** timeout; **blocker thực** cho integration/deployment evidence.
+
+### Gate C — Clean-start HTTP / demo API (BLOCKED theo B)
+
+Tại test DB hoặc QA config cô lập:
+
+```text
+Start app -> /api/runtime-info, /, /login
+-> Login/RBAC -> Import Excel -> ContentVersion
+-> AI stub hoặc approved run -> quality -> Review/Approve
+-> Schedule -> PublishTask (controlled/assisted only)
+-> Monitoring: attempts/errors/recovery evidence
+```
+
+**PASS:** status/persistence/ownership đúng kỳ vọng, không phát sinh publish ngoài ý muốn. Cấm coi `PUBLISHED` của controlled stub là bài đã được đăng thật.
+
+### Gate D — QA EXE/frozen build (PENDING hiện tại)
+
+Có script `Build_Test_EXE.bat` và `AutoPost_Pro_Test.spec`, build venv hiện diện. Tuy nhiên script có thao tác `rmdir /s /q build\test` và `dist\test`, cũng như smoke có quyền dừng **process do chính nó tạo ra**. **Không tự chạy pipeline build khi chưa review đường dẫn / phạm vi dọn build và đồng ý cho thao tác**.
+
+Khi được duyệt:
+- Build từ commit feature-frozen mới nhất.
+- Verify frozen import/resources, HTTP `/api/runtime-info`, dashboard, `/login` tại data dir test độc lập.
+- Hash SHA-256, bytes, filename có Git SHA; giữ nguyên artifact và log.
+- Thử trên cấu hình QA/máy thử; không dùng browser profile người dùng thật.
+
+**PASS:** cả 6 gate build + không còn process treo; hash xác nhận được. **Không đánh PASS chỉ từ binary cũ.**
+
+### Gate E — Demo path + recovery (PENDING)
+
+Checklist thực hành: Login → Import → Generate → Quality → Review → Approve → Schedule → controlled/Assisted state → Monitoring; thêm nhánh lỗi network/retry, expired-auth, CAPTCHA/2FA `USER_ACTION_REQUIRED`, selector mismatch; ghi screenshot/video với dữ liệu demo không nhạy cảm.
+
+**PASS:** không lỗi P0/P1, trạng thái được lưu và hiển thị đúng, mọi external publish vẫn OFF. Browser live / platform post chỉ tiến hành khi được cấp phép riêng.
+
+### Gate F — Evaluation + report evidence (PENDING)
+
+- Chọn 12 sample đại diện, review với chủ project; chưa mặc định lấy Excel hiện có làm approved dataset.
+- Freeze `dataset v1` + hash; đo manual trước khi đọc AI result.
+- Run mọi sample, giữ cả failed rows, map `sample_id -> AIRequest.id`.
+- Export metrics từ persistent DB, không tạo giá trị giả.
+- Export timed manual-vs-system trên **cùng sample set**.
+- Sử dụng bảng `docs/evidence/week11_metric_table.csv` để phân biệt `CONTROLLED_MEASURED` / `NOT_MEASURED`.
+
+**PASS:** dataset frozen/approved, full coverage, metric có thể audit, report results có chú thích phương pháp/giới hạn.
+
+## 4. Điều kiện tuyên bố AutoPost Pro KLCN v1.0 DONE
+
+Phải có:
+- Automated source QA PASS tại final commit;
+- PostgreSQL real integration PASS **hoặc** giới hạn được chấp thuận rõ trong báo cáo (không gọi là đã kiểm thử);
+- QA build khớp final commit, frozen smoke PASS;
+- demo path + backup demo đã rehearsal;
+- evaluation measured results hoặc báo cáo trung thực phần chưa đo;
+- tài liệu báo cáo/slide/evidence khớp implementation và không phóng đại Official API/Redis-Celery/real publish.
+
+**Không thể cam kết 10/10 rubric chỉ bằng automated test.** Điểm cuối phụ thuộc yêu cầu GVHD, báo cáo và bảo vệ.
+
+## 5. Timeline đến hạn 03/11/2026
+
+| Thời điểm | Ưu tiên | Deliverable |
+|---|---|---|
+| **18–20/10** | Baseline QA + gỡ blocker PostgreSQL, xác nhận dataset candidate | QA tracker + DB check + danh sách candidate để duyệt |
+| **21–24/10** | Fresh DB/API smoke, frozen dataset, bắt đầu experiment | DB evidence + dataset SHA-256 + run map |
+| **25–28/10** | Measured metrics, lỗi blocker, QA RC EXE | AI/manual metrics + RC hash + demo screenshots |
+| **29–31/10** | Final QA/frozen smoke, report/slide/backup demo | Release candidate + final report evidence |
+| **01–02/11** | Rehearsal và chốt submission | Golden path + backup demo + defense Q&A |
+| **03/11** | Hạn đề cương | Nộp theo yêu cầu chính thức của GVHD |
+
+Nếu không đủ điều kiện làm live, **không tự bật publishing** để chạy cho đủ checklist. Chuyển sang controlled/Assisted và trình bày giới hạn đúng sự thật.
+
+## 6. Cách cập nhật để chủ project theo dõi
+
+- **Bảng trạng thái gọn:** `docs/FINAL_QA_TRACKER.csv` (mở trực tiếp bằng Excel).
+- **Test plan + pass criteria:** tài liệu này.
+- **Baseline 18/10:** `docs/evidence/FINAL_QA_BASELINE_2026-10-18.md`.
+- **Handoff kỹ thuật liên phiên:** `docs/HANDOFF_CHECKPOINT_KLCN_2026-09-20.md`, checkpoint #49 trở đi.
+
+Sau mỗi batch: đổi đúng dòng trạng thái, ghi commit/ngày/lệnh/evidence/blocker/next step; không ghi PASS cho việc chỉ mới lên kế hoạch. Mỗi lần thay đổi nguồn/code/tooling cần full hoặc focused regression phù hợp, cập nhật handoff và push branch khi có quyền.

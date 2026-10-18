@@ -13,8 +13,8 @@
 - Nhánh đang làm: `klcn-refactor`
 - Source/code checkpoint mới nhất: `73cd4d3 Add measured evaluation readiness tooling`.
 - Documentation/rubric closure milestone: `e9a9138 Close Week 1-7 rubric traceability`.
-- Handoff checkpoint truoc batch nay: `5d78c9b Document Week 11 evaluation checkpoint`.
-- Tai thoi diem ghi checkpoint #48, local dang o `73cd4d3` va `origin/klcn-refactor` dang o `5d78c9b`; se push checkpoint cuoi phien sau khi commit handoff.
+- Handoff checkpoint truoc batch QA hien tai: `a7f6b6b Document measured evaluation readiness checkpoint`.
+- Final QA baseline 18/10/2026 da duoc chay tren `a7f6b6b`; checkpoint #49 chi bo sung tai lieu/QA tracker, khong doi source runtime.
 - Nhánh checkpoint trước KLCN:
   - `checkpoint/pre-klcn-2026-09-08`
   - commit `c1bf686 Checkpoint local changes before KLCN refactor`
@@ -4093,4 +4093,103 @@ Live browser/session/selector/post evidence van la boundary rieng va can explici
 
 ---
 
-**END OF AUTHORITATIVE HANDOFF — 2026-09-20**
+# 49. FINAL QA TEST PLAN + USER-VISIBLE PROGRESS TRACKER — 18/10/2026
+
+## Muc dich
+
+Nguoi dung yeu cau tu dong kiem thu AutoPost Pro, dong y lap Final QA Test Plan va can **ghi lai de theo doi**. Session nay chay automated regression va check an toan; tao bo tracker/report persistent trong repo. Khong mo browser, khong live publishing, khong mutate DB.
+
+## Base commit / branch
+
+- `klcn-refactor`;
+- baseline source test: `a7f6b6b`;
+- truoc batch documentation: `HEAD == origin/klcn-refactor == a7f6b6b`, clean;
+- no source code/config/migration changes trong batch #49.
+
+## Automated baseline verified 18/10/2026
+
+` .venv\Scripts\python.exe -m unittest discover -s tests -v `
+
+- **196/196 PASS**;
+- **150.995s**.
+
+Other gates PASS:
+
+- compileall: `core engines main.py tests tools migrations`;
+- `pip check`: no broken requirements;
+- JS syntax `web/script.js`, `web/support_portal.js`, `web/admin_portal.js`;
+- `import main`: `AUTOMATED_REGRESSION_IMPORT_OK`;
+- `git diff --check`.
+
+Synthetic `RuntimeError("synthetic platform error")` va Gemini mock 403/500/503 la intended test evidence, khong phai live outage. Python 3.9 EOL FutureWarning tu google-auth van ton tai.
+
+## Live database check (real evidence, not mock)
+
+Chi chay ` .venv\Scripts\python.exe tools\database_setup.py --check `:
+
+- target: local `127.0.0.1:5432`;
+- exit = **2**;
+- error: `psycopg.errors.ConnectionTimeout`;
+- **PostgreSQL integration = BLOCKED**.
+
+Read-only command khong setup DB, khong chay migration, khong thay `.env`.
+
+Source migration head (code metadata only): `d91a7c5e4b20`.
+
+Chuan muc: mock `PostgreSQL connection successful` trong unittest KHONG chung minh live DB.
+
+## Older QA EXE status
+
+Co local:
+
+`artifacts/test/AutoPost-Pro-Test-a9ee294.exe`
+
+- bytes = **87,402,521**;
+- SHA256 = `E951022B1A5CD439FEE0A65B58BEE13D4222C2F7DEE107DD0E9E98CD54986BD2`.
+
+Hash trung checkpoint QA cu. **Khong** phai build cua source hien tai `a7f6b6b`, va batch nay KHONG chay frozen smoke/EXE.
+
+Build script `Build_Test_EXE.bat` co `rmdir /s /q build\test` va `dist\test`. Theo safety constraints, can review safe cleanup scope truoc khi chay; khong tu dong run build destructive.
+
+## Artifacts moi (de user theo doi)
+
+- `docs/FINAL_QA_TEST_PLAN_2026-10-18.md` — six QA groups; pass/fail conditions; roadmap to 03/11; limitation + approvals;
+- `docs/FINAL_QA_TRACKER.csv` — Excel-friendly, 15 QA gates, status/priority/commit/evidence/next action/owner/deadline;
+- `docs/evidence/FINAL_QA_BASELINE_2026-10-18.md` — observed run summary, no full raw CI log claim.
+
+Tracker at checkpoint creation:
+
+- `PASS = 6`;
+- `BLOCKED = 2`;
+- `HISTORICAL = 1`;
+- `PENDING = 6`;
+- 15 rows total.
+
+Do not mark `PENDING` as `FAIL`, and do not convert `HISTORICAL` old EXE to current release PASS.
+
+## Conditions not yet completed
+
+- live PostgreSQL validation + test DB migrations;
+- clean-start HTTP golden path on PostgreSQL test database;
+- QA EXE for latest commit + frozen resources/HTTP smoke;
+- manual demo/rehearsal + screenshots/backup;
+- approved AI dataset and actual AI metrics;
+- actual manual-vs-system timed metrics;
+- final report/slide/submission evidence;
+- live social platform test: NOT authorized; optional and separate.
+
+No live social/browser authorization was requested by this batch. `PUBLISH_EXECUTION_ENABLED=false` default safety boundary is not changed.
+
+## Next action — highest priority
+
+1. User/project owner checks local PostgreSQL service availability. Assistant can guide/read-only diagnose, **not** install/reset/change DB.
+2. Confirm a **separate disposable test DB** and authorization before running migrations or isolated API smoke.
+3. In parallel, user reviews 12-sample dataset candidates; only freeze with explicit confirmation.
+4. When safe, create final-source QA EXE after review of `Build_Test_EXE.bat` cleanup paths, then frozen smoke.
+5. Update `docs/FINAL_QA_TRACKER.csv`, evidence and handoff after each gate. Report observed PASS/BLOCKED/PENDING honestly.
+
+Dates: 18–20/10 QA+DB; 21–24/10 test DB+dataset; 25–28/10 measured+QA RC; 29–31/10 final QA/report; 01–02/11 rehearsals; 03/11 deadline.
+
+---
+
+**END OF AUTHORITATIVE HANDOFF — 2026-10-18**

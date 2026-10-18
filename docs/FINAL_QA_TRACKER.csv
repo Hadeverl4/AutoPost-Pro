@@ -1,0 +1,16 @@
+ID,Gate,Priority,Status,Checked_At,Commit,Evidence,Pass_Criteria,Next_Action,Owner,Deadline
+QA-01,Git baseline clean,P0,PASS,2026-10-18,a7f6b6b,git status and rev-parse,HEAD and origin match and no changes,Recheck before final tag,Assistant,2026-11-01
+QA-02,Full automated regression,P0,PASS,2026-10-18,a7f6b6b,196 tests PASS in 150.995s,Zero errors and failures at release commit,Repeat and archive raw log at RC,Assistant,2026-10-30
+QA-03,Compile and source import,P0,PASS,2026-10-18,a7f6b6b,compileall and import main PASS,All checks exit zero,Recheck at final commit,Assistant,2026-10-30
+QA-04,Dependency integrity,P0,PASS,2026-10-18,a7f6b6b,pip check PASS,No broken requirements,Recheck at final build,Assistant,2026-10-30
+QA-05,JavaScript checks,P0,PASS,2026-10-18,a7f6b6b,3 node check commands PASS,All syntax checks exit zero,Recheck on final commit,Assistant,2026-10-30
+QA-06,Controlled E2E and intervention,P0,PASS,2026-10-18,a7f6b6b,Existing automated test suite and Week 8-10 controlled evidence,Worker gateway intervention and retry states verified,Do not conflate with live platform evidence,Assistant,2026-10-30
+QA-07,PostgreSQL live connection and migration,P0,BLOCKED,2026-10-18,a7f6b6b,database_setup.py --check exit 2 connection timeout,Live connection and migration head validated,Check local PostgreSQL service safely and agree on test DB,Project owner + Assistant,2026-10-21
+QA-08,Fresh test DB API golden path,P0,BLOCKED,2026-10-18,a7f6b6b,Not run while PostgreSQL unavailable,Fresh DB migration login import content review schedule monitoring PASS,Use separate approved test DB then run isolated HTTP smoke,Assistant,2026-10-24
+QA-09,Older EXE artifact checksum,P2,HISTORICAL,2026-10-18,a9ee294,87402521 bytes SHA256 E951022B1A5CD439FEE0A65B58BEE13D4222C2F7DEE107DD0E9E98CD54986BD2,Old file matches previously documented hash,Do not use as final build proof,Assistant,2026-10-18
+QA-10,Final-source QA EXE and frozen HTTP smoke,P0,PENDING,2026-10-18,a7f6b6b,Not run for current source,Current commit EXE plus build and smoke gates PASS,Review cleanup scope before running build and preserve hash,Assistant + project owner,2026-10-29
+QA-11,Demo golden path and recovery,P0,PENDING,2026-10-18,a7f6b6b,Not run on demonstration environment,Import AI quality approve schedule controlled monitor and recovery demonstrated,Set up demo-only data and safe execution disabled,Project owner + Assistant,2026-10-30
+QA-12,Approved AI measured dataset and metrics,P0,PENDING,2026-10-18,a7f6b6b,NOT_MEASURED,Approved frozen dataset and complete AIRequest metrics,Select review freeze and run evaluation samples,Project owner + Assistant,2026-10-27
+QA-13,Manual vs system timed comparison,P0,PENDING,2026-10-18,a7f6b6b,NOT_MEASURED,Same sample set and timezone timestamps and metrics,Record manual baseline and system timing for every sample,Project owner + Assistant,2026-10-28
+QA-14,Final report slide and backup demo,P0,PENDING,2026-10-18,a7f6b6b,Incomplete,Report and slide and evidence aligned with verified features,Prepare documentation and defense rehearsal,Project team,2026-11-01
+QA-15,Live platform verification optional,P2,PENDING,2026-10-18,a7f6b6b,Not authorized and not executed,Explicit authorization and approved test account and evidence,Only consider if rubric requires and project owner approves,Project owner,2026-10-30
