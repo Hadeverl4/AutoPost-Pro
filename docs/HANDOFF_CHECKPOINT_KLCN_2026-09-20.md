@@ -13,8 +13,8 @@
 - Nhánh đang làm: `klcn-refactor`
 - Source/code checkpoint mới nhất: `73cd4d3 Add measured evaluation readiness tooling`.
 - Documentation/rubric closure milestone: `e9a9138 Close Week 1-7 rubric traceability`.
-- Handoff checkpoint truoc batch QA hien tai: `a7f6b6b Document measured evaluation readiness checkpoint`.
-- Final QA baseline 18/10/2026 da duoc chay tren `a7f6b6b`; checkpoint #49 chi bo sung tai lieu/QA tracker, khong doi source runtime.
+- Final QA tracker checkpoint #49: `180259b Record final QA plan and baseline tracker`.
+- Final QA baseline 18/10/2026 da duoc chay tren `a7f6b6b`; checkpoint #50 chi bo sung huong dan kiem thu thuc te, khong doi source runtime.
 - Nhánh checkpoint trước KLCN:
   - `checkpoint/pre-klcn-2026-09-08`
   - commit `c1bf686 Checkpoint local changes before KLCN refactor`
@@ -4189,6 +4189,39 @@ No live social/browser authorization was requested by this batch. `PUBLISH_EXECU
 5. Update `docs/FINAL_QA_TRACKER.csv`, evidence and handoff after each gate. Report observed PASS/BLOCKED/PENDING honestly.
 
 Dates: 18–20/10 QA+DB; 21–24/10 test DB+dataset; 25–28/10 measured+QA RC; 29–31/10 final QA/report; 01–02/11 rehearsals; 03/11 deadline.
+
+---
+
+# 50. SESSION CHECKPOINT — HANDS-ON QA / DEFENSE DEMO RUNBOOK
+
+Người dùng yêu cầu hướng dẫn kiểm thử thực tế để chuẩn bị trình bày khóa luận, nối tiếp Final QA tracker #49.
+
+## Read-only state confirmed
+
+- Branch: `klcn-refactor`;
+- HEAD ban đầu: `180259b`, sync origin, clean;
+- `.venv\Scripts\python.exe`: present;
+- `.env`: present (KHONG doc/xuat secret);
+- `danh_sach_video.xlsx`: present;
+- Chrome default exe: present;
+- `Get-Service -Name 'postgresql*'`: no returned Windows service;
+- `Get-NetTCPConnection -LocalPort 5432 -State Listen`: no returned listener;
+- checkpoint #49's live `database_setup.py --check`: ConnectionTimeout, exit 2.
+
+No system service was started or modified; no DB/profiles/keys touched. Service absence does not prove PostgreSQL cannot be provided by Docker/remote host; DB target configuration must be checked with user.
+
+## New documentation
+
+- `docs/FINAL_QA_HANDS_ON_DEMO_RUNBOOK_2026-10-18.md` created.
+- Covers safe preflight, read-only DB diagnosis, Start_AutoPost.bat check-only and compatibility UI, persistent KLCN golden path on test DB, controlled publishing tests, AI/manual evaluation, EXE safety, evidence screenshots and defense rehearsal.
+- Explicit WARNING: legacy dashboard button `Tiến hành Bắt đầu Lên Lịch Toàn Bộ` can run legacy automation, so do NOT click while merely smoke-testing. `PUBLISH_EXECUTION_ENABLED=false` must not be treated as universal legacy guard.
+- User action next: run safe flags and DB read-only commands, send sanitized result; then determine PostgreSQL service/Docker/host state before full persistent tests.
+
+## QA state retained
+
+No manual practical test has yet been claimed PASS. Tracker `docs/FINAL_QA_TRACKER.csv` still: 6 PASS, 2 BLOCKED, 1 HISTORICAL, 6 PENDING as of #49. 196/196 automated PASS belongs to 18/10 run against a7f6b6b. No fresh full regression was required by this doc-only batch.
+
+Next sessions: read the runbook and tracker, walk the project owner through one gate at a time, record actual observations and screenshot evidence, update tracker/handoff after verified steps. Any setup/migration/build action with side effects must be separately reviewed before execution.
 
 ---
 
