@@ -4483,4 +4483,16 @@ Persistent docs updated:
 
 Next user action: in private/incognito browser open **http://localhost:8001/login** (not old 8000). Use **Tao tai khoan USER** tab, disposable `qa-user-01@example.invalid`, local unique password >=10 characters (not shared). Observe role redirect to `/support` and screenshots only without credentials. Register via UI itself modifies the **isolated QA DB**; owner does the action, not assistant. Later check browser login/session/logout, ticket flow, then safely provision QA ADMIN/SUPPORT/TECHNICIAN and test role boundaries.
 
+# 63. REAL USER SUPPORT TICKET VISIBLE IN QA POSTGRESQL — 18/10/2026
+
+Owner submitted a request in the QA USER Support UI, then used assistant's **read-only** SQL query joining `public.support_tickets` to the initial `public.support_messages` row in pgAdmin on the isolated `autopost_klcn_qa` database. Owner confirmed `có hiện rồi` — their support request appears in the query results.
+
+This is **owner-confirmed live persistence**, not a screenshot or assistant access to ticket contents. The assistant still cannot call the protected ticket API without user's session cookie: unauthenticated GET `/api/support/tickets` returned 401 as expected. Do not bypass Auth/RBAC, request cookies, or claim data was independently read.
+
+Source confirmation: `core/db/models.py` maps `SupportTicket` -> `support_tickets` and `SupportMessage` -> `support_messages`. `core/support/service.py` `create_ticket` atomically commits both the new ticket and its opening message.
+
+QA tracker: new **QA-25 PASS (owner confirmation)**; QA-08 continues PENDING for full login/logout and staff reply/escalation/RBAC. Total 25 gates: 17 PASS / 7 PENDING / 1 HISTORICAL, no FAIL/BLOCKED. Evidence `docs/evidence/FINAL_QA_LIVE_USER_TICKET_OWNER_CONFIRMED_2026-10-18.md` and updated QA test plan. No database, service or .env modifications by assistant in this checkpoint.
+
+Next phase: require explicit owner permission to create a disposable QA ADMIN account via safely guarded, QA-only bootstrap, then use ADMIN to create/support role account through existing role-management UI/API and manually test SUPPORT reply -> USER receives message. No run of `Setup_Database.bat` or legacy batch posting. Preserve current QA ticket and port 8001 server.
+
 **END OF AUTHORITATIVE HANDOFF — 2026-10-18**
