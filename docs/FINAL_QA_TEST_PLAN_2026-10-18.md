@@ -46,12 +46,15 @@ Quy ước trạng thái tracker trong `docs/FINAL_QA_TRACKER.csv`:
 | QA-13 | Manual-vs-system | PENDING | Chưa có manual timing dataset thực, `M-TIME-01..02 = NOT_MEASURED` |
 | QA-14 | Final report/slide/backup demo | PENDING | Chưa chốt với evidence final |
 | QA-15 | Live platform verification tùy chọn | PENDING | Chưa có explicit authorization, không được mặc định là PASS |
+| QA-16 | Live compatibility HTTP startup smoke | PASS | Owner confirmed live app `2.7` from BAT; independent read-only HTTP GET: `/api/runtime-info` OK, `/` 200, `/login` 200, `/api/videos` returned 10. Does not prove browser rendering or persistent DB |
 
 **Lưu ý:** Các dòng `[OK] PostgreSQL connection successful` xuất hiện bên trong unittest `test_database_setup` là **mock/test double**. Không được dùng làm live PostgreSQL PASS. `synthetic platform error`/HTTP 403/500/503 trong test log là fixture lỗi có chủ đích; full test suite vẫn PASS.
 
 Ngoài các gate trên, `git diff --check` đã PASS và **migration head trong source** là `d91a7c5e4b20`. Hai kết quả này không thay thế việc xác minh revision trong PostgreSQL thực.
 
 **Môi trường:** `google-auth` cảnh báo Python 3.9 đã hết vòng đời. Ghi nhận là technical debt; không nâng Python sát deadline mà không có regression/packaging validation.
+
+**Cập nhật live HTTP 18/10:** 4 localhost GET requests were verified directly against the running app, with user-provided matching runtime output. Evidence: `docs/evidence/FINAL_QA_LIVE_HTTP_SMOKE_2026-10-18.md`. Browser UI interactions and persistent DB golden path remain PENDING/BLOCKED; do not treat HTTP 200 as proof of JavaScript rendering or real Login/RBAC.
 
 ## 3. Kế hoạch thực thi và tiêu chí PASS
 

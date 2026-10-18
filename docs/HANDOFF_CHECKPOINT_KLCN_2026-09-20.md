@@ -4249,4 +4249,28 @@ No source modifications, no live account/AI calls, no system actions, no data/pr
 
 ---
 
+# 52. LIVE HTTP SMOKE FROM RUNNING AUTOPOST PRO — 18/10/2026
+
+User supplied PowerShell runtime-info output: success=True, app_version=2.7, launch_mode=bat, runtime_token=1018-124738-pid23588. This confirms normal Start_AutoPost.bat launch, not only check-only preflight.
+
+Assistant independently accessed ONLY read-only localhost HTTP endpoints on the already running app:
+
+- GET `/api/runtime-info`: success=True, app_version=2.7, launch_mode=bat;
+- GET `/`: HTTP 200, HTML contains persistent publishing health panel marker;
+- GET `/login`: HTTP 200;
+- GET `/api/videos`: success with `videos` array, count=10;
+- no POST, no browser automation, no Gemini, no live publishing or database mutation.
+
+Artifacts:
+
+- `docs/evidence/FINAL_QA_LIVE_HTTP_SMOKE_2026-10-18.md` records exact observations and exclusions;
+- `docs/FINAL_QA_TRACKER.csv`: new `QA-16` PASS for live compatibility HTTP. `QA-11` stays PENDING for visual browser + full golden path; `QA-07/08` remain BLOCKED by unavailable PostgreSQL;
+- `docs/FINAL_QA_TEST_PLAN_2026-10-18.md` updated with QA-16 scope.
+
+Status counts after this batch: 7 PASS / 2 BLOCKED / 1 HISTORICAL / 6 PENDING, total 16. Earlier 196/196 regression baseline is preserved; no code changes since that pass.
+
+Next step: Ask owner to open dashboard in browser, verify rendered UI, press only `Quet lai` and see all 10 videos; inspect Settings and `/login`, report screenshot or user observation. Do NOT click legacy Smart Batch publish button (persistent execution flag does not guarantee protection of legacy automation). PostgreSQL should be set up separately before claiming any persistent KLCN integration PASS.
+
+---
+
 **END OF AUTHORITATIVE HANDOFF — 2026-10-18**
