@@ -13,6 +13,10 @@ Owner đã đồng ý **chuẩn bị** công cụ tạo QA ADMIN để kiểm th
 
 ## Bước 1 — Chủ project khởi tạo ADMIN (ghi đúng 1 tài khoản QA)
 
+**Cập nhật sau lần chạy đầu (owner terminal):** `autopost_qa` PostgreSQL preflight PASS, public objects=21. Sau khi nhập mật khẩu ADMIN và xác nhận, script báo `[ABORT] ... ValueError` *trước* prompt `CREATE QA ADMIN`; **chưa có tài khoản ADMIN được tạo từ lần chạy này**. Code kiểm tra tại vị trí đó chỉ có 3 khả năng: độ dài mật khẩu ADMIN ngoài 16–256 ký tự, hai lần nhập không khớp, hoặc ADMIN password trùng PostgreSQL password. Vì `getpass` không hiển thị ký tự, không thể xác định chính xác trường hợp nào từ log. Owner không gửi mật khẩu.
+
+Đã nâng cấp script: từ lần chạy tiếp theo, nó xuất **chính xác loại lỗi kiểm tra mật khẩu** nhưng không bao giờ hiển thị giá trị bí mật, ví dụ `[ABORT] QA ADMIN passwords do not match. No account was created.`. Chỉ sửa xử lý lỗi đầu vào trước thao tác ghi; các điều kiện khóa database, owner, role vẫn giữ nguyên. Không dùng `Setup_Database.bat`, không reset mật khẩu PostgreSQL, không chạy Alembic lại.
+
 Mở **một cửa sổ PowerShell mới** (giữ server 8001 đang chạy), gõ:
 
 ```powershell
@@ -40,7 +44,7 @@ Kỳ vọng:
 [SAFE] No .env, autopost_pro, passwords or other accounts modified.
 ```
 
-Trường hợp `[ABORT]`: dừng, không chạy `Setup_Database.bat`, không sửa role/DB thủ công. Log báo lỗi chỉ ghi **kiểu** exception để tránh lộ thông tin nhạy cảm. Nếu kiểm tra sau tạo thất bại, có thể tài khoản QA đã được commit; **không chạy lại mù quáng**.
+Trường hợp `[ABORT]`: dừng, không chạy `Setup_Database.bat`, không sửa role/DB thủ công. Lỗi mật khẩu đầu vào báo **lý do cố định, không chứa mật khẩu**; các lỗi SQL/provider vẫn chỉ ghi kiểu exception để tránh lộ thông tin nhạy cảm. Nếu kiểm tra sau tạo thất bại, có thể tài khoản QA đã được commit; **không chạy lại mù quáng**.
 
 ## Bước 2 — Login Admin (không phát sinh tài khoản mới)
 

@@ -125,7 +125,13 @@ def main() -> int:
             return 0
         admin_password = getpass.getpass("NEW QA ADMIN password (16+ chars, hidden): ")
         confirmation = getpass.getpass("Confirm NEW QA ADMIN password (hidden): ")
-        validate_admin_password(admin_password, confirmation, db_password)
+        try:
+            validate_admin_password(admin_password, confirmation, db_password)
+        except ValueError as error:
+            # Only these hard-coded validation messages are safe to display.
+            # Do not expose database/SQLAlchemy/provider exception text or secrets.
+            print("[ABORT]", str(error), "No account was created.")
+            return 2
         phrase = input("Type CREATE QA ADMIN to create one QA account: ").strip()
         if phrase != CONFIRMATION:
             print("[ABORT] Confirmation mismatch; no changes.")

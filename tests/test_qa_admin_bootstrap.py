@@ -77,6 +77,32 @@ class QaAdminBootstrapSafetyTests(unittest.TestCase):
         self.assertNotIn("postgres-qa-only", output.getvalue())
         self.assertNotIn("MyAdminPassword123!", output.getvalue())
 
+    def test_invalid_password_shows_safe_reason_without_secret_or_db_write(self):
+        cases = (
+            ("short", "short", "must be 16-256 characters"),
+            ("UniqueAdminSecret123!", "OtherAdminSecret123!", "do not match"),
+            ("postgres-qa-only", "postgres-qa-only", "Do not reuse"),
+        )
+        for password, confirmation, expected_reason in cases:
+            with self.subTest(expected_reason=expected_reason), \
+                 patch.object(qa.getpass, "getpass", side_effect=[
+                     "postgres-qa-only", password, confirmation,
+                 ]), \
+                 patch.object(qa, "verify_migrated_state", return_value={"public_objects": 21}), \
+                 patch.object(qa, "create_engine", return_value=MagicMock()), \
+                 patch.object(qa, "preflight_admin_state", return_value="ready"), \
+                 patch("builtins.input") as input_confirm, \
+                 patch.object(qa, "create_qa_admin") as create:
+                with contextlib.redirect_stdout(io.StringIO()) as output:
+                    self.assertEqual(qa.main(), 2)
+                printed = output.getvalue()
+                self.assertIn(expected_reason, printed)
+                self.assertIn("No account was created.", printed)
+                self.assertNotIn(password, printed)
+                self.assertNotIn("postgres-qa-only", printed)
+                input_confirm.assert_not_called()
+                create.assert_not_called()
+
     def test_existing_admin_prevents_new_password_prompt_and_write(self):
         with patch.object(qa.getpass, "getpass", return_value="postgres-qa-only") as pw, \
              patch.object(qa, "verify_migrated_state", return_value={"public_objects": 21}), \

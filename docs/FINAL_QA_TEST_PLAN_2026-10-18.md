@@ -32,7 +32,7 @@ Quy ước trạng thái tracker trong `docs/FINAL_QA_TRACKER.csv`:
 | ID | Gate | Trạng thái | Bằng chứng |
 |---|---|---|---|
 | QA-01 | Git baseline clean | PASS | `a7f6b6b == origin/klcn-refactor`; `git status -sb` sạch trước batch tài liệu |
-| QA-02 | Unit + integration regression | PASS | `python -m unittest discover -s tests -v`; **218/218 PASS**, **113.677s**, 18/10 (includes 9 new QA ADMIN bootstrap safety tests) |
+| QA-02 | Unit + integration regression | PASS | `python -m unittest discover -s tests -v`; **219/219 PASS**, **89.940s**, 18/10 (includes 10 QA ADMIN safety checks, one for safe password failure diagnostics) |
 | QA-03 | Python compileall + import | PASS | `compileall` và `import main` → `AUTOMATED_REGRESSION_IMPORT_OK` |
 | QA-04 | Dependency consistency | PASS | `python -m pip check`; `No broken requirements found` |
 | QA-05 | JavaScript syntax | PASS | `node --check` cho `web/script.js`, `web/support_portal.js`, `web/admin_portal.js` |
@@ -56,8 +56,8 @@ Quy ước trạng thái tracker trong `docs/FINAL_QA_TRACKER.csv`:
 | QA-23 | Isolated authenticated QA HTTP launcher readiness | PASS (automated safety tests) | `tools/run_qa_server.py` prepared for QA database only, localhost 8001, enforced Auth, publishing OFF. **Not a claim of live HTTP PASS**. See `docs/KLCN_LIVE_AUTH_SUPPORT_QA_RUNBOOK_2026-10-18.md` |
 | QA-24 | Real isolated QA HTTP Guest access checks | PASS | Owner actual Uvicorn startup on `127.0.0.1:8001` with QA database, auth enforced; assistant read-only GET independently verified `/api/runtime-info` 200, `/api/auth/session` 200 Guest, `/login` 200, `/api/auth/me` 401 and `/api/support/tickets` 401. Authenticated operations still PENDING. Evidence `docs/evidence/FINAL_QA_LIVE_LOCAL_AUTH_GUEST_2026-10-18.md` |
 | QA-25 | Real USER ticket saved to QA PostgreSQL | PASS (owner confirmation) | Owner said ticket submitted from USER UI was visible via read-only SQL joining `support_tickets` with `support_messages` in pgAdmin. No contents/screenshots furnished to assistant. Evidence `docs/evidence/FINAL_QA_LIVE_USER_TICKET_OWNER_CONFIRMED_2026-10-18.md` |
-| QA-26 | Guarded QA ADMIN bootstrap tool readiness | PASS (automated only) | `tools/bootstrap_qa_admin.py` prepared with fixed `autopost_klcn_qa`, `qa-admin-01@example.invalid`, strict owner/revision/RBAC guards and 9/9 safety tests PASS. No real ADMIN created yet. Evidence `docs/evidence/FINAL_QA_ADMIN_BOOTSTRAP_READINESS_2026-10-18.md` |
-| QA-27 | Real QA ADMIN creation + login | PENDING | Owner has not run the new tool with their local QA passwords. Requires authenticated QA ADMIN session at `localhost:8001/admin` and no changes to any existing account |
+| QA-26 | Guarded QA ADMIN bootstrap tool readiness | PASS (automated only) | `tools/bootstrap_qa_admin.py` fixed QA-only destination, owner/revision/RBAC guards and 10/10 safety tests PASS, including safe error reason after owner input validation abort. No real ADMIN created yet. Evidence `docs/evidence/FINAL_QA_ADMIN_PASSWORD_ABORT_SAFE_DIAGNOSTIC_2026-10-18.md` |
+| QA-27 | Real QA ADMIN creation + login | PENDING | Owner's first tool run validated QA PostgreSQL DB/owner/migration and objects=21 but aborted on ADMIN password validation before `CREATE QA ADMIN`; no account inserted in that run. Script now prints safe non-secret validation reason. Rerun with distinct 16–256-character password twice; live `/admin` login remains unverified |
 
 **Lưu ý:** Các dòng `[OK] PostgreSQL connection successful` xuất hiện bên trong unittest `test_database_setup` là **mock/test double**. Không được dùng làm live PostgreSQL PASS. `synthetic platform error`/HTTP 403/500/503 trong test log là fixture lỗi có chủ đích; full test suite vẫn PASS.
 
