@@ -4364,4 +4364,14 @@ Tracker: QA-07 and QA-08 remain BLOCKED, now for missing dedicated QA credential
 
 Next steps: user opens pgAdmin 4 and connects with `postgres` admin user and password they set during PostgreSQL installation (do not share password). With explicit owner action create dedicated non-superuser `autopost_qa` and empty database `autopost_klcn_qa` owned by that role. Do not modify existing `autopost_pro` or `.env`. Later set `DATABASE_URL` session-only, read-only check, and migrate isolated QA DB only with user permission. Keep publishing execution OFF.
 
+# 57. PGADMIN QA ROLE/DB OBJECTS VISIBLE — 18/10/2026
+
+Owner sent a pgAdmin screenshot after manually creating the proposed PostgreSQL QA database/role. Screenshot shows server `PostgreSQL 18`, Databases (2) including `postgres` and one name TRUNCATED to `autopost_klcn...`; Login/Group Roles contains `autopost_qa`.
+
+Do not overclaim: screenshot alone does not prove full name, database OWNER, valid role login/password, privileges, schema emptiness or migration version. QA-07 and QA-08 remain BLOCKED pending verification. Local read-only check confirms PostgreSQL 18 `psql.exe` exists at `C:\Program Files\PostgreSQL\18\bin\psql.exe`.
+
+Next action for owner: check database Properties -> General -> Name=autopost_klcn_qa and Owner=autopost_qa (view only); then `psql -X -h 127.0.0.1 -p 5432 -U autopost_qa -d autopost_klcn_qa -c "SELECT current_user,current_database(),(SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname=current_database()) AS db_owner;"`. Password entry must be local, not shared. No permission to run migration has been granted yet.
+
+Evidence `docs/evidence/FINAL_QA_PGADMIN_QA_ROLE_DB_VISIBLE_2026-10-18.md`; updated QA-07/08 next actions in `docs/FINAL_QA_TRACKER.csv`. No source/config/db/service change by assistant, no live publishing.
+
 **END OF AUTHORITATIVE HANDOFF — 2026-10-18**
