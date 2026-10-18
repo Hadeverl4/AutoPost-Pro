@@ -2,7 +2,7 @@
 
 ## Trạng thái / phạm vi
 
-Owner đã đồng ý **chuẩn bị** công cụ tạo QA ADMIN để kiểm thử chiều CSKH → USER. **Chưa thực thi tạo ADMIN thật** tại thời điểm soạn tài liệu.
+Owner đã đồng ý **chuẩn bị** công cụ tạo QA ADMIN để kiểm thử chiều CSKH → USER. **Cập nhật: owner đã tạo thành công QA ADMIN** qua prompt xác nhận `CREATE QA ADMIN`; login `/admin` vẫn chưa được kiểm thử.
 
 - Database duy nhất: PostgreSQL 18 localhost `autopost_klcn_qa` (port 5432), role `autopost_qa`.
 - Tài khoản được phép thêm: `qa-admin-01@example.invalid`, role `ADMIN`, name `QA Administrator`.
@@ -14,6 +14,8 @@ Owner đã đồng ý **chuẩn bị** công cụ tạo QA ADMIN để kiểm th
 ## Bước 1 — Chủ project khởi tạo ADMIN (ghi đúng 1 tài khoản QA)
 
 **Cập nhật sau lần chạy đầu (owner terminal):** `autopost_qa` PostgreSQL preflight PASS, public objects=21. Sau khi nhập mật khẩu ADMIN và xác nhận, script báo `[ABORT] ... ValueError` *trước* prompt `CREATE QA ADMIN`; **chưa có tài khoản ADMIN được tạo từ lần chạy này**. Code kiểm tra tại vị trí đó chỉ có 3 khả năng: độ dài mật khẩu ADMIN ngoài 16–256 ký tự, hai lần nhập không khớp, hoặc ADMIN password trùng PostgreSQL password. Vì `getpass` không hiển thị ký tự, không thể xác định chính xác trường hợp nào từ log. Owner không gửi mật khẩu.
+
+**Lần chạy kế tiếp PASS:** owner nhập thành công `CREATE QA ADMIN` và cung cấp output `[PASS] Created QA-only ADMIN account: qa-admin-01@example.invalid`. **Không chạy lại bootstrap nữa**; chuyển sang bước Login Admin dưới đây. Không đưa mật khẩu QA vào chat.
 
 Đã nâng cấp script: từ lần chạy tiếp theo, nó xuất **chính xác loại lỗi kiểm tra mật khẩu** nhưng không bao giờ hiển thị giá trị bí mật, ví dụ `[ABORT] QA ADMIN passwords do not match. No account was created.`. Chỉ sửa xử lý lỗi đầu vào trước thao tác ghi; các điều kiện khóa database, owner, role vẫn giữ nguyên. Không dùng `Setup_Database.bat`, không reset mật khẩu PostgreSQL, không chạy Alembic lại.
 
@@ -61,5 +63,6 @@ Sau khi ADMIN đăng nhập thành công, giao diện `Admin Console` → `Tạo
 ## Evidence/QAs
 
 - `QA-26`: chuẩn bị guarded QA ADMIN bootstrap helper và automated tests — PASS khi xong code/test.
-- `QA-27`: ADMIN QA được tạo và login live trên PostgreSQL — **PENDING cho đến khi owner chạy thật và gửi kết quả**.
+- `QA-27`: ADMIN QA đã tạo; login live vẫn **PENDING cho đến khi owner xác nhận Admin Console**.
+- `QA-28`: ADMIN QA được tạo thành công với confirmation và owner log — PASS.
 - `QA-08`: golden path còn PENDING cho đến full USER↔SUPPORT/RBAC persistence E2E.

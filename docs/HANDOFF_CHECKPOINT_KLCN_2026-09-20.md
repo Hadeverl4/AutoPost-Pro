@@ -4521,4 +4521,18 @@ Evidence `docs/evidence/FINAL_QA_ADMIN_PASSWORD_ABORT_SAFE_DIAGNOSTIC_2026-10-18
 
 Next owner action: keep `localhost:8001` QA server running, open new PowerShell and rerun `.\.venv\Scripts\python.exe -m tools.bootstrap_qa_admin` from repo root. Enter `autopost_qa` password locally, new **different** ADMIN password 16–256 chars twice identically, and exact phrase `CREATE QA ADMIN` if/only if script prompts. Share sanitized final `[PASS]` or safe `[ABORT]` reason; not passwords, cookies or tokens. On PASS, login at `http://localhost:8001/login` as `qa-admin-01@example.invalid` and verify `/admin` before creating SUPPORT account.
 
+# 66. QA ADMIN CREATED SUCCESSFULLY — AUTHENTICATED LOGIN NEXT — 18/10/2026
+
+Owner retried the previously validated and owner-authorized fixed-target `tools.bootstrap_qa_admin` after earlier password-validation abort. Owner provided real PowerShell transcript:
+
+    Type CREATE QA ADMIN to create one QA account: CREATE QA ADMIN
+    [PASS] Created QA-only ADMIN account: qa-admin-01@example.invalid
+    [SAFE] No .env, autopost_pro, passwords or other accounts modified.
+
+Evidence `docs/evidence/FINAL_QA_ADMIN_CREATION_OWNER_PASS_2026-10-18.md`. PostgreSQL QA migration/owner/head checks were previously verified by guarded CLI; latest success means exactly the fixed disposable QA ADMIN account was inserted and persisted according to script. No secret credentials/cookies were sent to assistant. Assistant independently checked anonymous GET `http://127.0.0.1:8001/api/runtime-info` returned 200. No actual ADMIN authenticated login has been verified.
+
+Tracker: QA-28 **PASS** (owner-confirmed real QA ADMIN creation), QA-27 **PENDING** (needs browser login `/admin`), QA-08 **PENDING** (needs STAFF SUPPORT → USER response and RBAC). 28 gates: **19 PASS / 8 PENDING / 1 HISTORICAL**. No code changes or QA DB modifications by assistant in this checkpoint; only docs/evidence updated. Last full regression 219/219 PASS at #65.
+
+Owner next: DO NOT rerun bootstrap. Keep QA server `localhost:8001` running. In separate private browser session open `http://localhost:8001/login`, login with `qa-admin-01@example.invalid` and own local ADMIN password, verify landing at `/admin` and visible Admin Console. If PASS, owner can create a distinct SUPPORT QA staff account through existing `Tạo tài khoản nhân sự` UI, using role `SUPPORT` and unique test password. Then staff logs in, sees existing USER ticket, replies; USER logs in again and verifies reply; check internal note invisibility. Avoid port 8000, real accounts, publishing, passwords or cookies in chat.
+
 **END OF AUTHORITATIVE HANDOFF — 2026-10-18**
