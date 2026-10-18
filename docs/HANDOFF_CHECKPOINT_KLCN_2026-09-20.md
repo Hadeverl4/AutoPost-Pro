@@ -4225,4 +4225,28 @@ Next sessions: read the runbook and tracker, walk the project owner through one 
 
 ---
 
+# 51. OWNER PREFLIGHT + POSTGRESQL CHECK — 18/10/2026
+
+User shared PowerShell output after executing the read-only checks:
+
+- Get-Service postgresql*: returned no service.
+- Get-NetTCPConnection port 5432 Listen: returned no listener.
+- database_setup.py --check: PostgreSQL ConnectionTimeout at localhost:5432.
+- AUTOPOST_START_CHECK_ONLY=1 + Start_AutoPost.bat: PASS; Python 3.9.13, Chrome and profiles detected, app ready for compatibility mode. Durable publishing runtime and real publish execution OFF.
+- Preflight check-only did NOT start an actual HTTP server. Do not overclaim UI or full KLCN PASS.
+- Read-only local inspection found no usual PostgreSQL/Docker directories, but this does not exclude custom/remote installations.
+- Read-only env flag parsing: AUTH_ENFORCE=false; PUBLISH_RUNTIME_ENABLED=false; PUBLISH_EXECUTION_ENABLED=false; GUEST_TOOL_ACCESS_ENABLED not explicitly set in env.
+- web/script.js Quet lai uses GET /api/videos. Legacy Smart Batch start has active execution handler; do not click it for safe smoke test.
+
+Artifacts updated:
+
+- docs/evidence/FINAL_QA_OWNER_PREFLIGHT_2026-10-18.md: sanitized owner-reported evidence + checked limitations.
+- docs/FINAL_QA_TRACKER.csv: QA-11 remains PENDING, with passed compatibility preflight-only noted; QA-07/08 remain BLOCKED. Other status counts unchanged (6 PASS / 2 BLOCKED / 1 HISTORICAL / 6 PENDING).
+
+Next action: Owner starts Start_AutoPost.bat normally; visits http://127.0.0.1:8000/; checks read-only /api/runtime-info, UI render, and Quet lai. Never click legacy Smart Batch, login channel, or other publishing action; do not run DB setup or modify services without explicit user approval. Full persistent KLCN QA requires isolated authorized PostgreSQL test DB.
+
+No source modifications, no live account/AI calls, no system actions, no data/profile deletions.
+
+---
+
 **END OF AUTHORITATIVE HANDOFF — 2026-10-18**
