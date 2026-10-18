@@ -45,7 +45,7 @@ def check_native_source(root, version):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Read-only native Beta guard.")
     parser.add_argument("--root", type=Path, default=ROOT)
-    parser.add_argument("--version", default="0.1.0-beta.2")
+    parser.add_argument("--version", default="0.1.0-beta.3")
     args = parser.parse_args(argv)
     okay, errors, warnings = check_native_source(args.root, args.version)
     for note in warnings:

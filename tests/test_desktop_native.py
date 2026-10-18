@@ -60,6 +60,7 @@ class NativeShellTests(unittest.TestCase):
                 ("post", "/api/setup-profile"),
                 ("post", "/api/test-telegram"),
                 ("post", "/api/auth/login"),
+                ("post", "/api/shutdown-app"),
                 ("put", "/api/profile-platform-settings"),
                 ("delete", "/api/some-resource"),
             ):
@@ -144,6 +145,10 @@ class NativeShellTests(unittest.TestCase):
             self.assertFalse(kwargs["private_mode"])
             self.assertTrue(fake_server.started)
             self.assertTrue(kwargs["storage_path"].endswith("webview"))
+            bridge = webview.create_window.call_args.kwargs["js_api"]
+            self.assertIsInstance(bridge, desktop_native.NativeWindowBridge)
+            self.assertEqual(bridge.request_close(), {"success": True})
+            window.destroy.assert_called_once()
         webview.start = Mock(side_effect=start)
 
         with (
@@ -165,6 +170,34 @@ class NativeShellTests(unittest.TestCase):
         self.assertEqual(kwargs["host"], "127.0.0.1")
         self.assertEqual(kwargs["port"], 0)
         self.assertEqual(kwargs["workers"], 1)
+
+    def test_native_js_bridge_only_closes_its_attached_window(self):
+        bridge = desktop_native.NativeWindowBridge()
+        self.assertEqual(bridge.request_close(), {"success": False})
+        owned_window = SimpleNamespace(destroy=Mock())
+        bridge._attach(owned_window)
+        self.assertEqual(bridge.request_close(), {"success": True})
+        owned_window.destroy.assert_called_once_with()
+        bridge._detach()
+        self.assertEqual(bridge.request_close(), {"success": False})
+        self.assertEqual(
+            [name for name in dir(bridge)
+             if not name.startswith("_") and callable(getattr(bridge, name))],
+            ["request_close"],
+        )
+
+    def test_native_close_button_uses_js_bridge_without_http_write(self):
+        script = (ROOT / "web/script.js").read_text(encoding="utf-8")
+        native_check = "if (typeof window.pywebview?.api?.request_close === 'function')"
+        bridge_call = "await window.pywebview.api.request_close()"
+        legacy_post = "const res = await fetch('/api/shutdown-app',"
+        self.assertIn(native_check, script)
+        self.assertIn(bridge_call, script)
+        self.assertIn("if (!res.ok || data?.success !== true)", script)
+        self.assertLess(script.index(native_check), script.index(bridge_call))
+        self.assertLess(script.index(bridge_call), script.index(legacy_post))
+        # Never modify the HTML or CSS just to implement native close.
+        self.assertIn('id="shutdown-toggle"', (ROOT / "web/index.html").read_text(encoding="utf-8"))
 
     def test_native_toolbar_shutdown_uses_window_not_process_kill(self):
         close = Mock()

@@ -1057,12 +1057,39 @@ document.addEventListener('DOMContentLoaded', () => {
             runtimeStamp.textContent = 'Đang tắt ứng dụng theo yêu cầu...';
         }
 
+        // Native Beta: close only the owning WebView2 window through its
+        // one-method JS bridge. Never relax the read-only HTTP API firewall.
+        if (typeof window.pywebview?.api?.request_close === 'function') {
+            try {
+                const result = await window.pywebview.api.request_close();
+                if (!result?.success) {
+                    throw new Error('Native window is not available');
+                }
+            } catch (error) {
+                console.warn('Không thể đóng cửa sổ Native:', error);
+                shutdownToggle.disabled = false;
+                shutdownToggle.style.opacity = '';
+                if (runtimeStamp) {
+                    runtimeStamp.textContent = 'Chưa thể tắt ứng dụng. Hãy dùng nút X trên titlebar.';
+                }
+            }
+            return;
+        }
+
         try {
             const res = await fetch('/api/shutdown-app', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' }
             });
             const data = await res.json();
+            if (!res.ok || data?.success !== true) {
+                shutdownToggle.disabled = false;
+                shutdownToggle.style.opacity = '';
+                if (runtimeStamp) {
+                    runtimeStamp.textContent = 'Không thể tắt tool. Hãy kiểm tra kết nối.';
+                }
+                return;
+            }
             console.info('[AutoPost Shutdown]', data);
             attemptCloseToolWindow();
         } catch (error) {

@@ -4633,4 +4633,16 @@ Important UX limitation: native read-only middleware also rejects POST /api/shut
 
 Next owner action: download NEW artifact from https://github.com/Hadeverl4/AutoPost-Pro/actions/runs/39142838634 before expiry; extract into isolated Windows 10/11 user profile or VM with WebView2 Runtime, independently compare Get-FileHash to SHA256 above, test only window/resize/dashboard/theme/localhost no-impact/close via X, do not press live publishing or enter real credentials. Submit sanitized evidence. NEVER use old Native artifact 39140585663. No further CI/public release without necessity and owner approval.
 
+# 74. NATIVE BETA.3 SAFE IN-APP SHUTDOWN AND OWNER GUI FEEDBACK — 18/10/2026
+
+Owner explicitly reported the hardened Native Beta window operated normally on their Windows machine. This is **owner-reported basic GUI startup PASS**, not independent clean-machine functional acceptance; QA-41 records that, while the broader QA-40 remains PENDING.
+
+Implemented `NativeWindowBridge` in `desktop_native.py` attached to pywebview via `js_api`, exposing exactly one public `request_close()` method; private `_attach/_detach` are not JS API methods. When confirmed, the unchanged-layout button `Tắt tool` in `web/script.js` calls the Native bridge directly; it does **not** call the blocked `POST /api/shutdown-app`. Only its own attached WebView window closes; `run_native_shell()` finally stops its own localhost Uvicorn. Browser-based legacy behavior still uses the existing POST route and rejects explicit HTTP error responses. If the bridge is unavailable or fails, the UI reports the error and can still close via Windows titlebar X.
+
+For binary provenance, bumped `packaging/beta_version.json`, Native CI default and guard default to **0.1.0-beta.3** rather than replacing previously vetted Beta.2 artifact with different bytes. No designer-approved AutoPost Pro `.ico` asset exists in repo; branded taskbar icon deliberately deferred (do not invent branding or reuse unrelated Hyperix art). Read-only API firewall, unreachable PostgreSQL port, no publishing and no auth bootstrap remain unchanged. No local EXE opened or installed by assistant.
+
+Automated focused tests **35/35 PASS**; full source regression **266/266 PASS** in 73.753s, compileall, pip check, Node syntax and diff check PASS. QA-42 safe close bridge source contract PASS, QA-43 private Windows Beta.3 build PENDING and real in-app click verification PENDING. QA gate totals at source commit: 43 gates, 30 PASS, 12 PENDING and 1 HISTORICAL. QA-40 full clean-machine release acceptance remains PENDING.
+
+Next: commit/push source on `klcn-refactor`, manually dispatch existing private GitHub Actions Native workflow with `version=0.1.0-beta.3` and `BUILD_NATIVE_QA`; observe CI and record EXE checksum before owner privately tests in-app close. Do not publish any EXE in public release repository or touch running servers 8000/8001.
+
 **END OF AUTHORITATIVE HANDOFF — 2026-10-18**

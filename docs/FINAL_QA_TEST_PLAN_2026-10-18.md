@@ -32,7 +32,7 @@ Quy ước trạng thái tracker trong `docs/FINAL_QA_TRACKER.csv`:
 | ID | Gate | Trạng thái | Bằng chứng |
 |---|---|---|---|
 | QA-01 | Git baseline clean | PASS | `a7f6b6b == origin/klcn-refactor`; `git status -sb` sạch trước batch tài liệu |
-| QA-02 | Unit + integration regression | PASS | `python -m unittest discover -s tests -q`; **264/264 PASS**, 18/10 including Native WebView2 desktop shell, read-only API restriction and DB bootstrap isolation |
+| QA-02 | Unit + integration regression | PASS | `python -m unittest discover -s tests -q`; **266/266 PASS**, 18/10 including Native WebView2 read-only shell and isolated JS bridge window-close tests |
 | QA-03 | Python compileall + import | PASS | `compileall` và `import main` → `AUTOMATED_REGRESSION_IMPORT_OK` |
 | QA-04 | Dependency consistency | PASS | `python -m pip check`; `No broken requirements found` |
 | QA-05 | JavaScript syntax | PASS | `node --check` cho `web/script.js`, `web/support_portal.js`, `web/admin_portal.js` |
@@ -70,7 +70,10 @@ Quy ước trạng thái tracker trong `docs/FINAL_QA_TRACKER.csv`:
 | QA-37 | GitHub Actions private Windows Beta CI build | PASS (frozen smoke) | Owner approved manual CI. `master` registered only workflow (commit `34884e3`), build source `8482c0b`, run `39137133293` SUCCESS, **254 Windows tests PASS**, PyInstaller PASS, frozen HTTP smoke PASS, private artifact ID `12139877572` and CI SHA256 `32c8132fc9d24c55b1902ec65e3b20d57b466cc16cac1e193341f0333d6a6105`. Owner clean-machine testing still pending |
 | QA-38 | Native WebView2 shell (giữ nguyên HTML/CSS/JS) | PASS (mocked/source) | `desktop_native.py` + Native Beta spec separate, singleton mutex, dynamic loopback port, managed shutdown, 403 write blocker and disabled default PostgreSQL; ten Native lifecycle/security tests PASS, full 264 PASS. No real Windows GUI has been launched |
 | QA-39 | Private Windows CI build Native Beta | PASS (frozen smoke only) | Hardened source `e66d874`, CI run `39142838634` SUCCESS, **264/264** Windows regression, PyInstaller and non-GUI frozen smoke PASS; private artifact `12141344687`, EXE SHA256 `98fed98b9267b1bc28ac7050a92d9b60a7451a4ce005268b003cadbbaef578fd`. Supersedes prior `39140585663` artifact. See `docs/evidence/NATIVE_BETA_HARDENED_GITHUB_ACTIONS_PASS_2026-10-18.md` |
-| QA-40 | Native window GUI clean-machine acceptance | PENDING | Must see real WebView2 window/titlebar/resize/dashboard/close with no Chrome tab or impact on old QA 8000/8001. Source-level tests do not validate Windows UI |
+| QA-40 | Native window GUI clean-machine acceptance | PENDING | Owner reported Native beta.2 window works, but clean-machine acceptance with OS/version/hash/navigation/close/no-impact evidence is not fully verified. Do not equate basic launch to completed release acceptance |
+| QA-41 | Native GUI basic launch confirmation by owner | PASS (owner report) | Owner said Native beta.2 `hoạt động ổn rồi` on Windows. Limited to user-reported basic window operation; not independent CI/GUI automation |
+| QA-42 | Safe in-app Native shutdown JS bridge | PASS (automated source) | New `NativeWindowBridge.request_close` only closes its attached WebView2 window; existing Tắt tool button uses bridge without enabling POST writes and keeps legacy browser behavior. Native mocked and JS source contract tests PASS; full 266 PASS; real GUI retest pending |
+| QA-43 | Native beta.3 frozen CI build and safe-close live QA | PENDING | Need dedicated GitHub Actions build for beta.3 and SHA256 verification, then owner presses Tắt tool and confirms ONLY Native and its local backend exit |
 
 **Lưu ý:** Các dòng `[OK] PostgreSQL connection successful` xuất hiện bên trong unittest `test_database_setup` là **mock/test double**. Không được dùng làm live PostgreSQL PASS. `synthetic platform error`/HTTP 403/500/503 trong test log là fixture lỗi có chủ đích; full test suite vẫn PASS.
 

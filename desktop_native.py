@@ -110,6 +110,29 @@ def await_server_url(server, thread, timeout_seconds=STARTUP_TIMEOUT_SECONDS):
     raise RuntimeError("Local backend did not start within the allowed time.")
 
 
+class NativeWindowBridge:
+    """Expose only window close to the trusted page; no backend/API privileges."""
+
+    def __init__(self):
+        self._window = None
+
+    def _attach(self, window):
+        self._window = window
+
+    def _detach(self):
+        self._window = None
+
+    def request_close(self):
+        """Invoked by pywebview's JS bridge after the UI confirmation."""
+        window = self._window
+        if window is None:
+            return {"success": False}
+        # This closes only the window owned by this native process. The
+        # run_native_shell finally block then stops only its Uvicorn server.
+        window.destroy()
+        return {"success": True}
+
+
 def run_native_shell():
     if not sys.platform.startswith("win"):
         raise RuntimeError("Native Beta supports Windows 10/11 only.")
@@ -142,16 +165,19 @@ def run_native_shell():
         thread.start()
         try:
             url = await_server_url(server, thread)
+            bridge = NativeWindowBridge()
             # Regular OS titlebar (min/max/close and Snap), NOT a redesigned UI.
             window = webview.create_window(
                 "AutoPost Pro",
                 url=url + "/",
+                js_api=bridge,
                 width=1400, height=900,
                 min_size=(980, 660),
                 resizable=True,
                 frameless=False,
                 background_color="#0d1117",
             )
+            bridge._attach(window)
             main.app.state.native_close_window = window.destroy
             storage_dir = str(Path(APP_DATA_ROOT) / "webview")
             # Must be called from the main thread. This blocks until close.
@@ -162,6 +188,8 @@ def run_native_shell():
                 storage_path=storage_dir,
             )
         finally:
+            if "bridge" in locals():
+                bridge._detach()
             main.app.state.native_close_window = None
             server.should_exit = True
             thread.join(timeout=SHUTDOWN_TIMEOUT_SECONDS)
