@@ -33,7 +33,7 @@ REQUIRED_PROJECT_FILES = (
     "main.py",
     "requirements.txt",
     "web/index.html",
-    "danh_sach_video.xlsx",
+    "packaging/danh_sach_video.xlsx",
 )
 
 RUNTIME_DIRECTORIES = (

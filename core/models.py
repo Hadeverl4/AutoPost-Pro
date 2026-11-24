@@ -65,3 +65,5 @@ class TelegramSettingsRequest(BaseModel):
 class AISettingsRequest(BaseModel):
     api_key: str = ""
     model: str = "gemini-3.5-flash"
+    provider: Optional[str] = None
+    local_model: Optional[str] = None

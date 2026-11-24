@@ -42,14 +42,20 @@ class SupportUiContractTests(unittest.TestCase):
             style,
             r"\.account-actions\s+\[hidden\]\s*\{\s*display:\s*none\s*!important\s*;",
         )
-        # Both guest paths (unauthenticated response and request failure)
-        # must hide all authenticated-only account controls.
-        start = script.index("async function loadaccountsession()")
-        end = script.index("accountlogout?.addeventlistener", start)
-        session_loader = script[start:end]
-        self.assertGreaterEqual(session_loader.count("accountportallink.hidden = true;"), 2)
-        self.assertGreaterEqual(session_loader.count("accountuserchip.hidden = true;"), 2)
-        self.assertGreaterEqual(session_loader.count("accountlogout.hidden = true;"), 2)
+        # All session outcomes use one centralized UI update function. Both
+        # guest branches must clear the authenticated-only controls.
+        start = script.index("function applyaccountsession(")
+        end = script.index("async function loadaccountsession()", start)
+        update = script[start:end]
+        # Native central account view leaves the one role-labeled account
+        # trigger visible, while hiding unrelated Local auth action controls.
+        self.assertIn("accountloginlink.hidden = !nativecentralidentity && boolean(user);", update)
+        self.assertIn("accountportallink.hidden = nativecentralidentity || !user;", update)
+        self.assertIn("accountuserchip.hidden = nativecentralidentity || !user;", update)
+        self.assertIn("accountlogout.hidden = nativecentralidentity || !user;", update)
+        session_loader = script[end:script.index("accountlogout?.addeventlistener", end)]
+        self.assertIn("applyaccountsession(response.ok && data.authenticated ? data.user : null)", session_loader)
+        self.assertIn("applyaccountsession(null)", session_loader)
 
     def test_role_portals_are_real_static_resources_with_shared_support_client(self):
         for relative in (
@@ -79,7 +85,7 @@ class SupportUiContractTests(unittest.TestCase):
         self.assertNotIn('value="technician"', html)
         self.assertIn("developer / quản trị", html)
         self.assertIn("filter(role", script)
-        self.assertIn("/staff/support?ticket_id=", script)
+        self.assertIn("/admin/support?ticket_id=", script)
         self.assertIn("/api/auth/users", script)
         self.assertIn("/api/auth/roles", script)
         self.assertIn("/api/support/tickets", script)

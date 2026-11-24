@@ -52,6 +52,19 @@ TICKET_PRIORITIES = {"LOW", "NORMAL", "HIGH", "URGENT"}
 # New support assignments and escalation flows use only SUPPORT and ADMIN.
 STAFF_ROLES = {"SUPPORT", "TECHNICIAN", "ADMIN"}
 ACTIVE_SUPPORT_ROLES = {"SUPPORT", "ADMIN"}
+TERMINAL_STATUSES = {"RESOLVED", "CLOSED"}
+INTERNAL_INCIDENT = "INTERNAL_INCIDENT"
+
+
+def can_work_ticket(principal, ticket):
+    if ticket.status == 'CLOSED':return False
+    if principal.role_name == "ADMIN":
+        return ticket.status == "FIX_IN_PROGRESS" and ticket.assigned_to_user_id == principal.user_id and (
+            ticket.escalated_to_role == "ADMIN" or ticket.related_entity_type == INTERNAL_INCIDENT)
+    if principal.role_name == "SUPPORT":
+        return ticket.assigned_to_user_id in {None, principal.user_id} and ticket.status not in {"ESCALATED", "FIX_IN_PROGRESS"}
+    return principal.role_name == "TECHNICIAN" and ticket.assigned_to_user_id == principal.user_id
+
 
 
 def now_utc() -> datetime:
@@ -124,6 +137,8 @@ def get_ticket(db: Session, ticket_id: uuid.UUID) -> Optional[SupportTicket]:
 
 
 def can_read_ticket(principal: AuthPrincipal, ticket: SupportTicket) -> bool:
+    if ticket.related_entity_type == INTERNAL_INCIDENT and principal.role_name not in STAFF_ROLES:
+        return False
     if principal.role_name == "ADMIN":
         return True
     if principal.has_permission(SUPPORT_TICKET_READ):
@@ -157,7 +172,7 @@ def list_tickets(db: Session, principal: AuthPrincipal) -> List[SupportTicket]:
                 )
             )
     else:
-        stmt = stmt.where(SupportTicket.created_by_user_id == principal.user_id)
+        stmt = stmt.where(SupportTicket.created_by_user_id == principal.user_id).where(or_(SupportTicket.related_entity_type.is_(None), SupportTicket.related_entity_type != INTERNAL_INCIDENT))
     return list(db.scalars(stmt).unique().all())
 
 
@@ -172,12 +187,16 @@ def create_ticket(
     related_entity_type: Optional[str] = None,
     related_entity_id: Optional[uuid.UUID] = None,
     diagnostic_context: Optional[Dict[str, Any]] = None,
+    internal: bool = False,
 ) -> SupportTicket:
-    if not (
-        principal.has_permission(SUPPORT_TICKET_CREATE)
-        or principal.role_name == "ADMIN"
-    ):
-        raise PermissionError("Support ticket creation is not allowed.")
+    if internal:
+        if principal.role_name not in ACTIVE_SUPPORT_ROLES:
+            raise PermissionError("Only staff can report internal incidents.")
+        related_entity_type = INTERNAL_INCIDENT
+    elif principal.role_name != "USER" or not principal.has_permission(SUPPORT_TICKET_CREATE):
+        raise PermissionError("Customer tickets can only be created by USER.")
+    elif related_entity_type == INTERNAL_INCIDENT:
+        raise PermissionError("Users cannot create internal incidents.")
 
     ticket = SupportTicket(
         created_by_user_id=principal.user_id,
@@ -195,7 +214,7 @@ def create_ticket(
         SupportMessage(
             ticket_id=ticket.id,
             sender_user_id=principal.user_id,
-            visibility="CUSTOMER",
+            visibility="INTERNAL" if internal else "CUSTOMER",
             body=description.strip(),
         )
     )
@@ -229,10 +248,16 @@ def add_message(
     if not can_read_ticket(principal, ticket):
         raise PermissionError("Support ticket is not accessible.")
 
+    if ticket.status in TERMINAL_STATUSES:
+        raise PermissionError("Ticket đã kết thúc; hãy tạo yêu cầu mới để tiếp tục.")
+    if principal.role_name in STAFF_ROLES and not can_work_ticket(principal, ticket):
+        raise PermissionError("Take over or receive assignment before working on this ticket.")
     normalized_visibility = _normalize(visibility)
     if normalized_visibility not in {"CUSTOMER", "INTERNAL"}:
         raise ValueError("Unsupported support message visibility.")
 
+    if ticket.related_entity_type == INTERNAL_INCIDENT:
+        normalized_visibility = "INTERNAL"
     is_owner = ticket.created_by_user_id == principal.user_id
     if principal.role_name not in STAFF_ROLES:
         if not is_owner or not principal.has_permission(SUPPORT_MESSAGE_SEND_OWN):
@@ -248,6 +273,8 @@ def add_message(
         ):
             raise PermissionError("Support reply is not allowed.")
 
+    if principal.role_name == "SUPPORT" and ticket.assigned_to_user_id is None:
+        ticket.assigned_to_user_id = principal.user_id
     message = SupportMessage(
         ticket_id=ticket.id,
         sender_user_id=principal.user_id,
@@ -317,12 +344,16 @@ def assign_ticket(
     if not can_read_ticket(principal, ticket):
         raise PermissionError("Support ticket is not accessible.")
 
+    if principal.role_name == "ADMIN":
+        raise PermissionError("Use explicit takeover for technical handling; CSKH owns customer assignment.")
+    if not can_work_ticket(principal, ticket) or ticket.status in TERMINAL_STATUSES:
+        raise PermissionError("Ticket is not available for assignment.")
     assignee = None
     if assigned_to_user_id is not None:
         assignee = _validate_assignee(
             db,
             assigned_to_user_id,
-            allowed_roles=ACTIVE_SUPPORT_ROLES,
+            allowed_roles={"SUPPORT"},
         )
 
     ticket.assigned_to_user_id = assignee.id if assignee else None
@@ -360,6 +391,8 @@ def escalate_ticket(
     if not can_read_ticket(principal, ticket):
         raise PermissionError("Support ticket is not accessible.")
 
+    if principal.role_name != "SUPPORT" or not can_work_ticket(principal, ticket) or ticket.status in TERMINAL_STATUSES:
+        raise PermissionError("Only responsible CSKH can escalate an active ticket.")
     role = _normalize(target_role)
     if role != "ADMIN":
         raise ValueError("Escalation target must be ADMIN (Developer).")
@@ -414,24 +447,30 @@ def update_ticket_status(
         raise PermissionError("Support ticket is not accessible.")
 
     normalized = validate_status(status)
+    if ticket.status == 'CLOSED':
+        raise PermissionError('Ticket đã đóng và không thể thay đổi. Hãy tạo yêu cầu mới.')
+    if principal.role_name == 'USER':
+        raise PermissionError('Chỉ CSKH hoặc ADMIN quyết định kết thúc ticket.')
+    admin_completion=principal.role_name=='ADMIN' and normalized in TERMINAL_STATUSES
+    if principal.role_name in STAFF_ROLES and not can_work_ticket(principal, ticket) and not admin_completion:
+        raise PermissionError("Ticket requires assignment or explicit takeover.")
     is_staff = principal.role_name in STAFF_ROLES
     if not is_staff:
-        if normalized != "CLOSED" or ticket.created_by_user_id != principal.user_id:
-            raise PermissionError("Customer can only close their own support ticket.")
+        raise PermissionError('Chỉ CSKH hoặc ADMIN quyết định kết thúc ticket.')
     else:
         if principal.role_name == "ADMIN":
-            allowed = True
+            allowed = normalized in {"FIX_IN_PROGRESS", "FIX_READY", "RESOLVED", "CLOSED"}
         elif principal.role_name == "TECHNICIAN":
             allowed = (
                 principal.has_permission(SUPPORT_TECHNICAL_UPDATE)
                 and normalized
-                in {"FIX_IN_PROGRESS", "FIX_READY", "VERIFYING", "RESOLVED"}
+                in {"FIX_IN_PROGRESS", "FIX_READY", "VERIFYING"}
             )
         elif principal.role_name == "SUPPORT":
             allowed = (
                 principal.has_permission(SUPPORT_TICKET_RESOLVE)
                 and normalized
-                in {"IN_PROGRESS", "WAITING_USER", "RESOLVED", "CLOSED"}
+                in {"IN_PROGRESS", "WAITING_USER", "VERIFYING", "RESOLVED", "CLOSED"}
             )
         else:
             allowed = False
@@ -439,7 +478,15 @@ def update_ticket_status(
             raise PermissionError("Support ticket status update is not allowed.")
 
     previous = ticket.status
+    if previous in TERMINAL_STATUSES and normalized != 'CLOSED':
+        raise PermissionError('Ticket đã kết thúc; chỉ có thể lưu trữ bằng trạng thái đã đóng.')
+    if principal.role_name == "SUPPORT" and previous == "FIX_READY" and normalized != "VERIFYING":
+        raise PermissionError("Verify the technical fix before resolving.")
     ticket.status = normalized
+    if normalized == "FIX_READY":
+        ticket.assigned_to_user_id = None  # Return to the CSKH verification queue.
+    elif principal.role_name == "SUPPORT" and ticket.assigned_to_user_id is None:
+        ticket.assigned_to_user_id = principal.user_id
     if normalized == "RESOLVED":
         ticket.resolved_at = now_utc()
     elif normalized == "CLOSED":
@@ -466,6 +513,27 @@ def update_ticket_status(
     )
     db.commit()
     return get_ticket(db, ticket.id)
+
+
+def takeover_ticket(db, principal, ticket):
+    if principal.role_name != "ADMIN" or not can_read_ticket(principal, ticket):
+        raise PermissionError("Only ADMIN can take over technical work.")
+    if ticket.status in TERMINAL_STATUSES:
+        raise ValueError("Ticket đã kết thúc; hãy tạo yêu cầu mới.")
+    previous = ticket.assigned_to_user_id
+    ticket.assigned_to_user_id = principal.user_id
+    ticket.escalated_to_role = "ADMIN"
+    ticket.status = "FIX_IN_PROGRESS"
+    _activity(db, principal.user_id, ticket, "support.ticket.takeover", "ADMIN explicitly took over technical handling.",
+              {"previous_assignee": str(previous) if previous else None})
+    db.commit()
+    return get_ticket(db, ticket.id)
+
+
+def reopen_ticket(db, principal, ticket):
+    if not can_read_ticket(principal, ticket):
+        raise PermissionError("Ticket is not accessible.")
+    raise PermissionError('Không mở lại ticket. Hãy tạo yêu cầu mới.')
 
 
 def visible_messages(
@@ -511,6 +579,10 @@ def ticket_payload(
     payload = {
         "id": str(ticket.id),
         "subject": ticket.subject,
+        "kind": "INTERNAL" if ticket.related_entity_type == INTERNAL_INCIDENT else "CUSTOMER",
+        "completion": "completed" if ticket.status in TERMINAL_STATUSES else "pending",
+        "can_work": can_work_ticket(principal, ticket),
+        "can_close": ticket.status != 'CLOSED' and (principal.role_name == 'ADMIN' or (principal.role_name == 'SUPPORT' and principal.has_permission(SUPPORT_TICKET_RESOLVE) and can_work_ticket(principal,ticket))),
         "category": ticket.category,
         "priority": ticket.priority,
         "status": ticket.status,

@@ -27,6 +27,20 @@ Sau khi clone repository:
    - kiểm tra Chrome, Gemini key, browser profile và trạng thái database.
 3. Nếu không còn mục `[BLOCKERS]`, chạy `Start_AutoPost.bat`.
 
+## Build app Windows từ một bản clone mới
+
+Sau khi chạy setup, chạy các lệnh sau từ thư mục repo. Các lệnh tải lại detector nhận diện ngôn ngữ đã ghim revision và đóng gói bản QA cục bộ.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-build.txt -r requirements-native.txt
+.\.venv\Scripts\python.exe tools/prepare_stt_language_model.py
+.\.venv\Scripts\python.exe -m PyInstaller --noconfirm AutoPost_Pro_Native_QA.spec
+```
+
+EXE nằm tại `dist/AutoPost_Pro_Native_QA.exe`. Bản build dùng workbook mẫu `packaging/danh_sach_video.xlsx`. Khi chạy từ source lần đầu, app cũng tạo workbook làm việc từ mẫu nếu chưa có.
+
+Qwen được tải từ Settings. Model Whisper GGML dùng để chép lời được chọn theo hướng dẫn [Local STT](docs/LOCAL_STT.md). Hai máy có thể dùng cùng source nhưng tự quản lý dữ liệu người dùng: video, workbook làm việc, prompt/lịch riêng, phiên đăng nhập, khóa API và dữ liệu PostgreSQL. Khi chuyển máy, sao lưu phần dữ liệu cần giữ theo quy trình riêng và đăng nhập lại các nền tảng.
+
 ## 2. Những gì KHÔNG được chia sẻ giữa các thành viên
 
 Không copy các file/thư mục sau từ máy người khác:

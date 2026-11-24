@@ -86,6 +86,8 @@ button { cursor: pointer; }
 }
 .portal-btn {
     min-height: 38px;
+    white-space: nowrap;
+    flex-shrink: 0;
     border: 1px solid var(--portal-border);
     border-radius: 10px;
     padding: 8px 12px;
@@ -294,5 +296,15 @@ button { cursor: pointer; }
     .portal-inline { grid-template-columns:1fr; }
     .portal-user { display:none; }
     .portal-navigation { width: 100%; }
-    .portal-navigation .portal-btn { flex: 1 1 auto; white-space: normal; }
+    .portal-navigation .portal-btn { flex: 1 0 auto; white-space: nowrap; }
+    .admin-table-wrap { overflow:visible; }
+    .admin-table, .admin-table tbody, .admin-table tr { display:block; width:100%; }
+    .admin-table thead { display:none; }
+    .admin-table tr { margin:10px 0; padding:8px; border:1px solid var(--portal-border); border-radius:10px; background:var(--portal-surface-2); }
+    .admin-table td { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:9px 2px; min-width:0; overflow-wrap:anywhere; }
+    .admin-table td::before { content:attr(data-label); flex:0 0 70px; font-weight:700; color:var(--portal-muted); }
+    .admin-table td.admin-table-actions { flex-wrap:wrap; justify-content:flex-start; }
+    .admin-table td.admin-table-actions::before { flex:1 0 100%; }
+    .admin-table td.admin-table-actions button { flex:1 1 104px; min-width:0; white-space:normal; }
+    .admin-table .admin-role { max-width:min(100%,155px); }
 }

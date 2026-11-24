@@ -63,6 +63,20 @@ def config_path(filename: str) -> str:
     return data_path("core", filename)
 
 
+# One Chrome launch configuration for logging in and for posting, so a profile always
+# opens the same way. Real Chrome, persistent per-account profile, no automation banner.
+CHROME_LAUNCH_ARGS = (
+    "--start-maximized",
+    "--test-type",
+    "--disable-blink-features=AutomationControlled",
+    "--disable-background-networking",
+    "--disable-component-update",
+    "--disable-default-apps",
+    "--disable-sync",
+    "--disable-features=Translate,MediaRouter,OptimizationHints",
+)
+
+
 def profile_path(profile_name: str) -> str:
     safe_name = os.path.basename((profile_name or "browser_profile").rstrip("/\\"))
     return data_path(safe_name or "browser_profile")
@@ -110,10 +124,10 @@ def ensure_runtime_layout() -> dict:
             created_directories.append(relative)
 
     env_created = _create_local_env_if_missing()
-    workbook_copied = _copy_if_missing(
-        RESOURCE_ROOT / "danh_sach_video.xlsx",
-        APP_DATA_ROOT / "danh_sach_video.xlsx",
-    )
+    workbook = RESOURCE_ROOT / "packaging" / "danh_sach_video.xlsx"
+    if not workbook.is_file():
+        workbook = RESOURCE_ROOT / "danh_sach_video.xlsx"
+    workbook_copied = _copy_if_missing(workbook, APP_DATA_ROOT / "danh_sach_video.xlsx")
 
     return {
         "frozen": is_frozen(),

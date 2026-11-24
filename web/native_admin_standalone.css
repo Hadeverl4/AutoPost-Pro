@@ -1,0 +1,96 @@
+/* Full-screen ADMIN view inside the existing Native WebView2 window. */
+/* The app intentionally keeps a root scrollbar gutter at other times.
+   Suppress that ROOT scrollbar as well as the body scroll while ADMIN owns
+   the viewport, otherwise two vertical scrollbars remain visible. */
+html.native-admin-screen-active {
+    overflow-x:hidden;
+    overflow-y:hidden;
+    scrollbar-gutter:auto;
+}
+body.native-admin-screen-active { overflow:hidden; }
+body.native-admin-screen-active > .container,
+body.native-admin-screen-active > .scene-background { visibility:hidden; pointer-events:none; }
+#native-admin-screen {
+    position:fixed; inset:0; z-index:16000; overflow-y:auto;
+    overscroll-behavior:contain; scrollbar-gutter:stable;
+    background:radial-gradient(circle at 15% 2%,rgba(105,67,180,.15),transparent 42%),#0b0d16;
+    color:#f1f3fc; font-family:Inter,Segoe UI,system-ui,sans-serif;
+}
+#native-admin-screen[hidden] { display:none!important; }
+html, body.native-admin-page { min-height:100%; margin:0; }
+body.native-admin-page {
+    background:radial-gradient(circle at 15% 2%,rgba(105,67,180,.15),transparent 42%),#0b0d16;
+    color:#f1f3fc; overflow:auto; font-family:Inter,Segoe UI,system-ui,sans-serif;
+}
+.native-admin-page [hidden] { display:none!important; }
+.admin-workspace { max-width:1510px; margin:0 auto; padding:24px clamp(16px,3vw,48px) 52px; }
+.admin-page-header { display:flex; gap:24px; align-items:center; justify-content:space-between; padding:14px 0 26px; border-bottom:1px solid rgba(255,255,255,.12); }
+.admin-page-brand { display:flex; align-items:center; gap:16px; min-width:0; }
+.admin-page-brand img { object-fit:contain; }
+.admin-page-brand h1 { font-size:1.65rem; font-weight:800; margin:3px 0 5px; color:#fff; }
+.admin-page-brand p { margin:0; color:#a7aabe; font-size:.84rem; overflow-wrap:anywhere; }
+.admin-page-overline { color:#af92f5; font-size:.7rem; letter-spacing:.15em; font-weight:800; }
+.admin-page-header-actions { display:flex; flex-wrap:wrap; gap:14px; align-items:center; }
+.admin-page-role { padding:8px 13px; border-radius:50px; border:1px solid #725ac0; background:rgba(118,79,206,.13); font-size:.8rem; font-weight:800; }
+.admin-page-main { padding:25px 0; }
+.native-admin-page .central-admin-section { background:rgba(22,23,38,.9); padding:22px; margin-top:20px; }
+.native-admin-page .central-admin-section h2 { font-size:1.08rem; margin:0 0 15px; }
+.native-admin-page .central-admin-metrics > div { background:#191a2a; }
+.native-admin-page .central-admin-metrics span { color:#aeb3ca; }
+.native-admin-page .central-admin-create-form input,
+.native-admin-page .central-admin-create-form select,
+.native-admin-page .central-admin-select { background:#101321; color:#f1f3fc; }
+.admin-page-hint { margin:-4px 0 12px; color:#aeb3ca; font-size:.8rem; }
+.native-admin-page #central-admin-message { font-size:.9rem; margin:0 0 14px; }
+.native-admin-page #central-admin-message[data-kind="error"] { color:#ff8282; }
+.native-admin-page #central-admin-message[data-kind="success"] { color:#6be5b4; }
+.admin-access-denied { margin:30px 0; padding:26px; border:1px solid rgba(255,255,255,.12); border-radius:14px; background:#191a2a; color:#cad0df; }
+.native-admin-page .central-admin-tickets { grid-template-columns:repeat(auto-fit,minmax(260px,1fr)); }
+.native-admin-page .central-admin-ticket { border:1px solid rgba(255,255,255,.10); }
+.native-admin-page .central-admin-ticket > button { align-self:flex-start; margin-top:9px; }
+.admin-ticket-detail { scroll-margin-top:20px; }
+#central-admin-ticket-detail-meta { color:#afb3c9; font-size:.84rem; overflow-wrap:anywhere; }
+.admin-ticket-messages { display:grid; gap:11px; margin:16px 0; }
+.admin-ticket-message { border:1px solid rgba(255,255,255,.10); background:#121525; padding:13px; border-radius:10px; }
+.admin-ticket-message strong { font-size:.82rem; }
+.admin-ticket-message p { white-space:pre-wrap; overflow-wrap:anywhere; margin:8px 0 0; font-size:.86rem; }
+.admin-ticket-diagnostics { border:1px solid rgba(255,255,255,.12); padding:12px; border-radius:10px; margin:12px 0 18px; }
+.admin-ticket-diagnostics summary { cursor:pointer; font-weight:600; }
+.admin-ticket-diagnostics pre { color:#cdd6e7; max-height:240px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; }
+.admin-internal-note { display:flex!important; flex-direction:row!important; gap:10px!important; align-items:center; }
+.admin-ticket-status { margin-top:18px; display:flex; gap:10px; align-items:end; }
+.admin-ticket-status label { display:flex; flex-direction:column; gap:7px; color:#c4c9d7; font-size:.85rem; }
+.admin-ticket-status select { min-width:180px; padding:10px; background:#121525; color:#f1f3fc; border:1px solid rgba(255,255,255,.18); border-radius:8px; }
+@media(max-width:690px){
+    .admin-page-header { align-items:flex-start; flex-direction:column; }
+    .admin-page-brand h1 { font-size:1.35rem; }
+    .native-admin-page .central-admin-create-form { grid-template-columns:1fr; }
+    .native-admin-page .central-admin-section { padding:14px; }
+    .native-admin-page .central-admin-table-wrap { overflow:visible; }
+    .native-admin-page .central-admin-table,
+    .native-admin-page .central-admin-table tbody,
+    .native-admin-page .central-admin-table tr { display:block; width:100%; }
+    .native-admin-page .central-admin-table thead { display:none; }
+    .native-admin-page .central-admin-table tr {
+        padding:9px; margin-top:11px; border:1px solid rgba(255,255,255,.11);
+        border-radius:10px; background:#121525;
+    }
+    .native-admin-page .central-admin-table td {
+        display:flex; justify-content:space-between; align-items:center;
+        gap:10px; padding:9px 2px; min-width:0; overflow-wrap:anywhere;
+    }
+    .native-admin-page .central-admin-table td::before {
+        content:attr(data-label); flex:0 0 70px; color:#aeb3ca;
+        font-size:.73rem; font-weight:600;
+    }
+    .native-admin-page .central-admin-table td.central-admin-row-actions {
+        flex-wrap:wrap; justify-content:flex-start;
+    }
+    .native-admin-page .central-admin-table td.central-admin-row-actions::before {
+        flex:1 0 100%;
+    }
+    .native-admin-page .central-admin-table td.central-admin-row-actions button {
+        flex:1 1 106px; min-width:0; white-space:normal;
+    }
+    .native-admin-page .central-admin-select { max-width:min(100%,155px); }
+}

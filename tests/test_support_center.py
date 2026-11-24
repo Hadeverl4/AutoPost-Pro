@@ -123,9 +123,45 @@ class SupportCenterApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 201, response.text)
         return response.json()["ticket"]
 
+    def test_role_boundaries_incident_takeover_and_reopen(self):
+        ticket=self.create_customer_ticket();identity=ticket['id']
+        body={"subject":"Internal problem","description":"Mock issue","category":"OTHER"}
+        self.assertEqual(self.client.post('/api/support/incidents',json=body).status_code,403)
+        self.logout();self.login("support-admin@example.com","admin-password-123")
+        self.assertEqual(self.client.post('/api/support/tickets',json=body).status_code,403)
+        self.assertEqual(self.client.post(f'/api/support/tickets/{identity}/messages',json={"body":"bypass"}).status_code,403)
+        self.assertEqual(self.client.post(f'/api/support/tickets/{identity}/takeover').status_code,200)
+        self.assertEqual(self.client.post(f'/api/support/tickets/{identity}/messages',json={"body":"Technical note","visibility":"INTERNAL"}).status_code,201)
+        incident=self.client.post('/api/support/incidents',json=body)
+        self.assertEqual(incident.status_code,201,incident.text)
+        self.assertEqual(incident.json()['ticket']['kind'],'INTERNAL')
+        self.logout();self.login("customer@example.com","customer-password-123")
+        self.assertEqual(self.client.get('/api/support/tickets/'+incident.json()['ticket']['id']).status_code,403)
+        self.assertEqual(self.client.put(f'/api/support/tickets/{identity}/status',json={"status":"CLOSED"}).status_code,403)
+        self.logout();self.login("support-admin@example.com","admin-password-123")
+        self.assertEqual(self.client.put(f'/api/support/tickets/{identity}/status',json={"status":"CLOSED"}).status_code,200)
+        self.assertEqual(self.client.post(f'/api/support/tickets/{identity}/messages',json={"body":"closed"}).status_code,403)
+        reopened=self.client.post(f'/api/support/tickets/{identity}/reopen')
+        self.assertEqual(reopened.status_code,403,reopened.text)
+        self.assertEqual(self.client.put(f'/api/support/tickets/{identity}/status',json={"status":"FIX_IN_PROGRESS"}).status_code,403)
+
     def test_support_api_requires_account(self):
         response = self.client.get("/api/support/tickets")
         self.assertEqual(response.status_code, 401)
+
+    def test_cskh_closes_and_no_role_can_message_reopen_or_mutate_closed_ticket(self):
+        ticket=self.create_customer_ticket();identity=ticket['id']
+        self.logout();self.login('support@example.com','support-password-123')
+        result=self.client.put(f'/api/support/tickets/{identity}/status',json={'status':'CLOSED'})
+        self.assertEqual(result.status_code,200,result.text)
+        count=len(result.json()['ticket']['messages'])
+        for email,password in [('customer@example.com','customer-password-123'),('support@example.com','support-password-123'),('support-admin@example.com','admin-password-123')]:
+            self.logout();self.login(email,password)
+            self.assertEqual(self.client.post(f'/api/support/tickets/{identity}/messages',json={'body':'must not send'}).status_code,403)
+            self.assertEqual(self.client.post(f'/api/support/tickets/{identity}/reopen').status_code,403)
+            self.assertEqual(self.client.put(f'/api/support/tickets/{identity}/status',json={'status':'CLOSED','note':'must not append'}).status_code,403)
+            self.assertEqual(self.client.put(f'/api/support/tickets/{identity}/status',json={'status':'OPEN'}).status_code,403)
+            self.assertEqual(len(self.client.get(f'/api/support/tickets/{identity}').json()['ticket']['messages']),count)
 
     def test_customer_creates_ticket_and_only_sees_own_public_messages(self):
         ticket = self.create_customer_ticket()
@@ -233,6 +269,9 @@ class SupportCenterApiTests(unittest.TestCase):
         self.logout()
         self.login("support-admin@example.com", "admin-password-123")
 
+        takeover = self.client.post(f"/api/support/tickets/{ticket['id']}/takeover")
+        self.assertEqual(takeover.status_code,200,takeover.text)
+
         fixing = self.client.put(
             "/api/support/tickets/{}/status".format(ticket["id"]),
             json={
@@ -249,14 +288,13 @@ class SupportCenterApiTests(unittest.TestCase):
         )
         self.assertEqual(ready.status_code, 200, ready.text)
 
-        resolved = self.client.put(
-            "/api/support/tickets/{}/status".format(ticket["id"]),
-            json={"status": "RESOLVED"},
-        )
-        self.assertEqual(resolved.status_code, 200, resolved.text)
-        self.assertIsNotNone(resolved.json()["ticket"]["resolved_at"])
+        denied = self.client.put(f"/api/support/tickets/{ticket['id']}/status",json={"status":"WAITING_USER"})
+        self.assertEqual(denied.status_code,403)
+        self.logout();self.login("support@example.com","support-password-123")
+        verifying=self.client.put(f"/api/support/tickets/{ticket['id']}/status",json={"status":"VERIFYING"})
+        self.assertEqual(verifying.status_code,200,verifying.text)
 
-        # Developer can answer the customer without assigning the ticket back.
+        # CSKH verifies and communicates the result; technical role cannot bypass closure.
         direct = self.client.post(
             "/api/support/tickets/{}/messages".format(ticket["id"]),
             json={"body": "Developer confirms the issue is fixed.", "visibility": "CUSTOMER"},
@@ -268,6 +306,8 @@ class SupportCenterApiTests(unittest.TestCase):
         )
         self.assertEqual(internal.status_code, 201, internal.text)
 
+        resolved=self.client.put(f"/api/support/tickets/{ticket['id']}/status",json={"status":"RESOLVED"})
+        self.assertEqual(resolved.status_code,200,resolved.text)
         self.logout()
         self.login("customer@example.com", "customer-password-123")
         customer = self.client.get("/api/support/tickets/{}".format(ticket["id"]))
@@ -277,7 +317,7 @@ class SupportCenterApiTests(unittest.TestCase):
         self.assertNotIn("Private developer diagnostics.", bodies)
         self.assertNotIn("Support triaged: UI/selector issue requires developer.", bodies)
 
-    def test_customer_internal_message_is_forced_public_and_can_close_own_ticket(self):
+    def test_customer_internal_message_is_forced_public_but_cannot_close_ticket(self):
         ticket = self.create_customer_ticket()
         response = self.client.post(
             "/api/support/tickets/{}/messages".format(ticket["id"]),
@@ -291,8 +331,8 @@ class SupportCenterApiTests(unittest.TestCase):
             "/api/support/tickets/{}/status".format(ticket["id"]),
             json={"status": "CLOSED"},
         )
-        self.assertEqual(closed.status_code, 200, closed.text)
-        self.assertEqual(closed.json()["ticket"]["status"], "CLOSED")
+        self.assertEqual(closed.status_code, 403, closed.text)
+        self.assertEqual(self.client.get('/api/support/tickets/'+ticket['id']).json()['ticket']['status'],'OPEN')
 
     def test_admin_can_see_all_tickets_and_staff_directory(self):
         first = self.create_customer_ticket()

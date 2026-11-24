@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Cache-Control" content="no-store">
+    <title>AutoPost Pro — Quản trị</title>
+    <link rel="icon" href="/static/assets/autopost-icon-256.png">
+    <link rel="stylesheet" href="/static/style.css?v=3.3.17">
+    <link rel="stylesheet" href="/static/native_admin_standalone.css?v=1">
+    <link rel="stylesheet" href="/static/minimal.css">
+    <link rel="stylesheet" href="/static/ui_system.css">
+    <link rel="stylesheet" href="/static/modal_surfaces.css">
+    <script src="/static/motion.js"></script>
+</head>
+<body data-native-admin-page="1" class="native-admin-page">
+    <div class="admin-workspace">
+        <header class="admin-page-header">
+            <div class="admin-page-brand">
+                <img src="/static/assets/autopost-icon.png" alt="" width="44" height="44">
+                <div>
+                    <span class="admin-page-overline">AUTOPOST PRO / MANAGEMENT</span>
+                    <h1>Trung tâm quản trị</h1>
+                    <p id="admin-page-principal">Đang xác thực quyền ADMIN...</p>
+                </div>
+            </div>
+            <div class="admin-page-header-actions">
+                <span class="admin-page-role" id="admin-page-role" hidden>ADMIN</span>
+                <button id="central-admin-close" class="btn secondary" type="button">Đóng quản trị · Về ứng dụng</button>
+            </div>
+        </header>
+
+        <main id="central-admin-overlay" class="admin-page-main" hidden>
+            <p id="central-admin-message" role="status" aria-live="polite"></p>
+            <div class="central-admin-metrics">
+                <div><strong id="central-admin-users-count">—</strong><span>Tài khoản</span></div>
+                <div><strong id="central-admin-tickets-count">—</strong><span>Yêu cầu hỗ trợ</span></div>
+                <div><strong id="central-admin-open-count">—</strong><span>Đang xử lý</span></div>
+            </div>
+            <div class="central-admin-section">
+                <div class="central-admin-section-header">
+                    <h2>Tài khoản &amp; phân quyền</h2>
+                    <button id="central-admin-refresh" class="btn secondary" type="button">Làm mới dữ liệu</button>
+                </div>
+                <p class="admin-page-hint">Thay đổi quyền được xác minh lại trực tiếp trên Hyperix Server.</p>
+                <div class="central-admin-table-wrap">
+                    <table class="central-admin-table">
+                        <thead><tr><th>Email</th><th>Họ tên</th><th>Vai trò</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+                        <tbody id="central-admin-users"></tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="central-admin-section">
+                <h2>Tạo tài khoản</h2>
+                <form id="central-admin-create-form" class="central-admin-create-form">
+                    <label>Họ tên <input id="central-admin-new-name" maxlength="255" autocomplete="off"></label>
+                    <label>Email <input id="central-admin-new-email" type="email" maxlength="254" autocomplete="off" required></label>
+                    <label>Mật khẩu <input id="central-admin-new-password" type="password" minlength="10" autocomplete="new-password" required></label>
+                    <label>Vai trò <select id="central-admin-new-role">
+                        <option value="SUPPORT">SUPPORT / CSKH</option>
+                        <option value="USER">USER</option>
+                        <option value="ADMIN">ADMIN</option>
+                    </select></label>
+                    <button class="btn primary" type="submit">Tạo tài khoản</button>
+                </form>
+            </div>
+            <div class="central-admin-section">
+                <h2>Hàng đợi hỗ trợ</h2>
+                <div id="central-admin-tickets" class="central-admin-tickets"></div>
+            </div>
+            <section class="central-admin-section admin-ticket-detail" id="central-admin-ticket-detail" hidden>
+                <h2 id="central-admin-ticket-detail-title">Chi tiết ticket</h2>
+                <p id="central-admin-ticket-detail-meta"></p>
+                <div class="admin-ticket-messages" id="central-admin-ticket-detail-messages"></div>
+                <details class="admin-ticket-diagnostics">
+                    <summary>Dữ liệu chẩn đoán được đính kèm</summary>
+                    <pre id="central-admin-ticket-detail-diagnostics"></pre>
+                </details>
+                <input type="hidden" id="central-admin-ticket-detail-id">
+                <form id="central-admin-ticket-detail-reply" class="central-support-form">
+                    <label>Phản hồi ticket <textarea id="central-admin-ticket-detail-reply-body" rows="3" maxlength="12000" required></textarea></label>
+                    <label class="admin-internal-note"><input id="central-admin-ticket-detail-internal" type="checkbox"> Ghi chú nội bộ (USER không thấy)</label>
+                    <button type="submit" class="btn primary">Gửi phản hồi</button>
+                </form>
+                <div class="admin-ticket-status">
+                    <label>Trạng thái <select id="central-admin-ticket-detail-status"></select></label>
+                    <button id="central-admin-ticket-detail-save-status" class="btn secondary" type="button">Cập nhật</button>
+                </div>
+            </section>
+        </main>
+        <div id="admin-page-denied" class="admin-access-denied" role="status">Đang kiểm tra phiên ADMIN qua HTTPS…</div>
+    </div>
+    <!-- Markup source for the in-window ADMIN view; scripts run in the parent app only. -->
+</body>
+</html>

@@ -27,7 +27,7 @@ def create_required_files(root: Path) -> None:
         "main.py",
         "requirements.txt",
         "web/index.html",
-        "danh_sach_video.xlsx",
+        "packaging/danh_sach_video.xlsx",
     ):
         path = root / relative
         path.parent.mkdir(parents=True, exist_ok=True)

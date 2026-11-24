@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from typing import Any, Dict, List, Optional, Sequence
 
 from sqlalchemy import select, update
@@ -87,6 +88,17 @@ def create_schedule(
         account_id = target.get("platform_account_id")
         if not isinstance(account_id, uuid.UUID):
             account_id = uuid.UUID(str(account_id))
+        if account_id in unique_targets: raise ValueError("Duplicate account target.")
+        target = dict(target)
+        options = dict(target.get("target_options") or {})
+        date = target.get("scheduled_for") or scheduled_for
+        if isinstance(date,str):date=datetime.fromisoformat(date)
+        if not isinstance(date,datetime) or date.tzinfo is None:raise ValueError("Target schedule must include timezone.")
+        zone = target.get("timezone") or timezone_name
+        try:ZoneInfo(zone)
+        except (KeyError,TypeError):raise ValueError("Invalid target timezone.")
+        options.update(scheduled_for=date.isoformat(), timezone=zone)
+        target["target_options"]=options
         unique_targets[account_id] = target
 
     accounts = list(
@@ -122,7 +134,7 @@ def create_schedule(
 
     schedule = Schedule(
         content_item_id=content.id,
-        scheduled_for=scheduled_for,
+        scheduled_for=min(datetime.fromisoformat(target["target_options"]["scheduled_for"]) for target in unique_targets.values()),
         timezone=timezone_name,
         status="SCHEDULED",
         created_by_user_id=actor_id,
@@ -295,6 +307,8 @@ def dispatch_due_schedules(
                     payload={
                         "schedule_target_id": str(target.id),
                         "target_options": dict(target.target_options or {}),
+                        "scheduled_for": (target.target_options or {}).get("scheduled_for",schedule.scheduled_for.isoformat()),
+                        "schedule_timezone": (target.target_options or {}).get("timezone",schedule.timezone),
                     },
                     commit=False,
                 )

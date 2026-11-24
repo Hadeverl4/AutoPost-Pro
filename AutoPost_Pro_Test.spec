@@ -9,7 +9,7 @@ psycopg_binary_datas, psycopg_binary_binaries, psycopg_binary_hiddenimports = co
 
 datas = [
     ("web", "web"),
-    ("danh_sach_video.xlsx", "."),
+    ("packaging/danh_sach_video.xlsx", "."),
     (".env.example", "."),
     ("alembic.ini", "."),
     ("migrations", "migrations"),

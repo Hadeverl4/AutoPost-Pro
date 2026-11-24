@@ -1,6 +1,11 @@
 import os
 from playwright.sync_api import sync_playwright, Page, BrowserContext
 from core.config import PROJECT_ROOT
+from core.runtime_paths import CHROME_LAUNCH_ARGS
+
+# Any browser action without its own timeout gives up after 5 minutes instead of waiting
+# forever (a dropped network used to leave the batch hanging until Stop).
+DEFAULT_ACTION_TIMEOUT_MS = 5 * 60 * 1000
 from core.terminal_logger import log_line
 
 class BaseEngine:
@@ -18,8 +23,8 @@ class BaseEngine:
         if self._shared_browser and self.browser:
             log_line("INFO", self.platform_name, "Sử dụng trình duyệt chia sẻ, mở tab mới.")
             self.page = self.browser.new_page()
-            self.page.set_default_navigation_timeout(0)
-            self.page.set_default_timeout(0)
+            self.page.set_default_navigation_timeout(DEFAULT_ACTION_TIMEOUT_MS)
+            self.page.set_default_timeout(DEFAULT_ACTION_TIMEOUT_MS)
             return self.page
 
         profile_name = os.environ.get("ACTIVE_BROWSER_PROFILE", "browser_profile")
@@ -27,16 +32,7 @@ class BaseEngine:
         log_line("INFO", self.platform_name, f"Khởi tạo trình duyệt: {self.user_data_dir}")
         self.playwright_instance = sync_playwright().start()
         
-        launch_args = [
-            "--start-maximized",
-            "--test-type",
-            "--disable-blink-features=AutomationControlled",
-            "--disable-background-networking",
-            "--disable-component-update",
-            "--disable-default-apps",
-            "--disable-sync",
-            "--disable-features=Translate,MediaRouter,OptimizationHints"
-        ]
+        launch_args = list(CHROME_LAUNCH_ARGS)
 
         self.browser: BrowserContext = self.playwright_instance.chromium.launch_persistent_context(
             user_data_dir=self.user_data_dir,
@@ -47,8 +43,8 @@ class BaseEngine:
             ignore_default_args=["--enable-automation"]
         )
         self.page = self.browser.pages[0]
-        self.page.set_default_navigation_timeout(0)
-        self.page.set_default_timeout(0)
+        self.page.set_default_navigation_timeout(DEFAULT_ACTION_TIMEOUT_MS)
+        self.page.set_default_timeout(DEFAULT_ACTION_TIMEOUT_MS)
         return self.page
 
     def close_browser(self):

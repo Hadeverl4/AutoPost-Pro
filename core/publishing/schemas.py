@@ -37,6 +37,8 @@ class PublishTaskListResponse(BaseModel):
 
 class PublishScheduleTargetRequest(BaseModel):
     platform_account_id: uuid.UUID
+    scheduled_for: Optional[datetime] = None
+    timezone: Optional[str] = Field(default=None,max_length=64)
     max_attempts: int = Field(default=3, ge=1, le=10)
     target_options: Dict[str, Any] = Field(default_factory=dict)
 

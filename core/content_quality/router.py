@@ -9,6 +9,7 @@ from core.auth.permissions import CONTENT_READ, CONTENT_WRITE
 from core.auth.service import AuthPrincipal
 from core.content.service import get_content_item
 from core.content_quality.algorithm import evaluate_quality
+from core.content_quality.corpus import library_corpus
 from core.content_quality.schemas import QualityCheckRequest, RawQualityCheckRequest
 from core.content_quality.service import (
     evaluate_content_version,
@@ -83,6 +84,7 @@ def evaluate_raw_content(
             req.body,
             keywords=req.keywords,
             pass_threshold=req.pass_threshold,
+            corpus=library_corpus(),
         )
     except ValueError as error:
         raise HTTPException(status_code=422, detail=str(error)) from error

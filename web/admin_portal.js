@@ -58,11 +58,11 @@
             ).join('');
             return `
                 <tr>
-                    <td>${esc(user.email)}</td>
-                    <td>${esc(user.full_name || '—')}</td>
-                    <td><select class="portal-field admin-role" data-user-id="${esc(user.id)}">${roleOptions}</select></td>
-                    <td>${user.is_active ? 'Đang hoạt động' : 'Đã vô hiệu hóa'}</td>
-                    <td>
+                    <td data-label="Email">${esc(user.email)}</td>
+                    <td data-label="Họ tên">${esc(user.full_name || '—')}</td>
+                    <td data-label="Vai trò"><select class="portal-field admin-role" data-user-id="${esc(user.id)}">${roleOptions}</select></td>
+                    <td data-label="Trạng thái">${user.is_active ? 'Đang hoạt động' : 'Đã vô hiệu hóa'}</td>
+                    <td data-label="Thao tác" class="admin-table-actions">
                         <button class="portal-btn admin-save-role" data-user-id="${esc(user.id)}">Lưu vai trò</button>
                         <button class="portal-btn ${user.is_active?'danger':'success'} admin-toggle-user" data-user-id="${esc(user.id)}" data-active="${user.is_active}">
                             ${user.is_active ? 'Vô hiệu hóa' : 'Kích hoạt'}
@@ -97,11 +97,15 @@
         }));
     }
 
+    const queue=document.createElement('select');queue.className='portal-field';queue.setAttribute('aria-label','Hàng đợi quản trị');
+    [['technical','Cần ADMIN xử lý'],['pending','Giám sát · Chưa hoàn tất'],['completed','Giám sát · Đã hoàn tất'],['internal','Sự cố nội bộ']].forEach(([value,label])=>queue.add(new Option(label,value)));
+    document.getElementById('admin-tickets')?.before(queue);queue.addEventListener('change',renderTickets);
     function renderTickets() {
         const target=document.getElementById('admin-tickets');
         if (!target) return;
-        target.innerHTML = tickets.length ? tickets.slice(0,30).map(ticket => `
-            <a class="ticket-card" href="/staff/support?ticket_id=${encodeURIComponent(ticket.id)}" style="text-decoration:none">
+        const filtered=tickets.filter(t=>queue.value==='technical'?t.escalated_to_role==='ADMIN'&&!['RESOLVED','CLOSED'].includes(t.status):queue.value==='internal'?(t.kind==='INTERNAL'||t.related_entity_type==='INTERNAL_INCIDENT'):(['RESOLVED','CLOSED'].includes(t.status)===(queue.value==='completed')));
+        target.innerHTML = filtered.length ? filtered.slice(0,30).map(ticket => `
+            <a class="ticket-card" href="/admin/support?ticket_id=${encodeURIComponent(ticket.id)}" style="text-decoration:none">
                 <div class="ticket-card-top">
                     <div class="ticket-card-title">${esc(ticket.subject)}</div>
                     <span class="ticket-badge ${String(ticket.status||'').toLowerCase()}" title="${esc(ticket.status)}">${esc(vi.label(ticket.status))}</span>

@@ -1,0 +1,263 @@
+/* Modal surfaces shared by every app entry point. Keep layout-specific frames. */
+:root {
+    --dialog-scrim: rgb(11 15 21 / 52%);
+    --dialog-blur: 5px;
+}
+:is(.app-modal-overlay,.settings-overlay,.video-detail-overlay,.batch-review-overlay,.modal-overlay),
+body.preview-parity .map-upload-overlay {
+    background: var(--dialog-scrim);
+    -webkit-backdrop-filter: blur(var(--dialog-blur));
+    backdrop-filter: blur(var(--dialog-blur));
+}
+
+:is(.app-modal-overlay,.settings-overlay,.video-detail-overlay).is-open > :is(.app-modal-dialog,.settings-drawer,.video-detail-modal),
+.batch-review-overlay > .batch-review-dialog,
+.modal-overlay.show > .modal-content {
+    animation: app-dialog-zoom-in 180ms ease-out both;
+    transition: none;
+}
+@keyframes app-dialog-zoom-in {
+    from { transform: scale(.94); opacity:.8; }
+    to { transform: scale(1); opacity:1; }
+}
+@media (prefers-reduced-motion:reduce) {
+    :is(.app-modal-overlay,.settings-overlay,.video-detail-overlay).is-open > :is(.app-modal-dialog,.settings-drawer,.video-detail-modal),
+    .batch-review-overlay > .batch-review-dialog,
+    .modal-overlay.show > .modal-content { animation:none; }
+}
+
+:is(.app-modal-dialog,.settings-drawer,.video-detail-modal,.batch-review-dialog,.modal-content) {
+    --dialog-surface: var(--surface);
+    --dialog-inset: var(--surface-soft);
+    background: var(--dialog-surface);
+    color: var(--text-main);
+    border: 1px solid var(--glass-border);
+    border-radius: 14px;
+    box-shadow: var(--shadow-lg);
+    min-width: 0;
+    box-sizing: border-box;
+}
+/* Preview selectors are scoped more strongly; bind their modal surface explicitly. */
+body.preview-parity .map-upload-dialog { background:var(--surface);color:var(--text-main);border-color:var(--glass-border); }
+:is(.app-modal-header,.settings-drawer-header,.video-detail-header,.batch-review-header) {
+    background: transparent;
+    border-bottom: 1px solid var(--glass-border);
+    padding: 20px 24px;
+    gap: 16px;
+    box-sizing: border-box;
+}
+body.preview-parity .map-upload-dialog > .app-modal-header { padding:20px 24px;background:transparent; }
+:is(.app-modal-header,.settings-drawer-header,.video-detail-header) > :is(div,h2,h3) { min-width:0; }
+:is(.app-modal-header,.settings-drawer-header,.video-detail-header) :is(h2,h3) {
+    margin:0;font-size:20px;line-height:1.35;overflow-wrap:anywhere;
+}
+:is(.app-modal-header,.settings-drawer-header,.video-detail-header) p { margin:6px 0 0;line-height:1.5;color:var(--text-muted); }
+:is(.app-modal-dialog,.settings-drawer,.video-detail-modal,.batch-review-dialog,.modal-content) :is(.btn,.icon-button) {
+    flex-shrink:0;white-space:nowrap;box-shadow:none;border-width:1px;line-height:1.4;
+}
+:is(.app-modal-dialog,.settings-drawer,.video-detail-modal,.batch-review-dialog,.modal-content) .btn.secondary {
+    background:var(--control-bg);color:var(--text-main);border-color:var(--glass-border);
+}
+:is(.app-modal-dialog,.settings-drawer,.video-detail-modal,.batch-review-dialog,.modal-content) .btn.secondary:hover:not(:disabled) {
+    background:var(--control-hover);border-color:var(--control-border);
+}
+:is(.app-modal-dialog,.settings-drawer,.video-detail-modal,.batch-review-dialog,.modal-content) .btn.primary {
+    background:var(--primary);color:var(--on-primary);border-color:var(--primary);
+}
+:is(.app-modal-dialog,.settings-drawer,.video-detail-modal,.batch-review-dialog,.modal-content) .btn.primary:hover:not(:disabled) {
+    background:var(--primary-hover);border-color:var(--primary-hover);color:var(--on-primary);
+}
+:is(.app-modal-dialog,.settings-drawer,.video-detail-modal,.batch-review-dialog,.modal-content) .btn:disabled {
+    background:var(--surface-raised);color:var(--text-muted);border-color:var(--glass-border);cursor:not-allowed;
+}
+:is(.map-upload-modal-body,.workspace-prompt-content,.workspace-video-content,.account-auth-body,.central-support-body,.video-detail-scroll) {
+    min-width:0;min-height:0;background:transparent;overscroll-behavior:contain;
+}
+:is(.map-upload-modal-footer,.video-group-footer,.batch-review-actions) {
+    background:transparent;border-top:1px solid var(--glass-border);padding:16px 24px;gap:10px;box-sizing:border-box;
+}
+body.preview-parity .map-upload-modal-footer { padding:16px 24px;justify-content:flex-end; }
+body.preview-parity .map-upload-modal-footer:has(.uw-wizard-status) { justify-content:space-between; }
+/* A panel moved into a modal is content, not a second window. */
+.map-upload-modal-body > .workflow-accounts,
+body.preview-parity .map-upload-modal-body > .workflow-accounts {
+    display:flex;flex-direction:column;gap:16px;padding:0;margin:0;background:transparent;
+    border:0;border-radius:0;box-shadow:none;min-width:0;
+}
+.workflow-accounts .account-add {
+    padding:0;margin:0;background:transparent;border:0;border-radius:0;box-shadow:none;
+}
+body.preview-parity .workflow-accounts .account-add { margin:0; }
+.workflow-accounts .workflow-account-form { margin:0;padding:0;background:transparent;border:0; }
+.workflow-accounts .workflow-message { margin:0;padding:0;min-height:0;font-size:13px;line-height:1.5;overflow-wrap:anywhere; }
+.workflow-accounts .workflow-message:empty { display:none; }
+.workflow-accounts .account-list-heading { display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0; }
+.workflow-accounts .account-list-heading h3 { margin:0;font-size:14px; }
+.workflow-accounts .workflow-account-list { display:grid;gap:12px;align-content:start; }
+.workflow-accounts .workflow-account-list > p { padding:24px;margin:0;border:1px dashed var(--glass-border);border-radius:10px;color:var(--text-muted);text-align:center; }
+.workflow-accounts .workflow-account-card,
+body.preview-parity .workflow-accounts .workflow-account-card {
+    display:flex;flex-direction:row;align-items:center;justify-content:space-between;
+    grid-template-rows:none;gap:16px;padding:16px;margin:0;min-height:80px;
+    background:var(--surface-soft);border:1px solid var(--glass-border);border-radius:10px;box-shadow:none;
+}
+.account-card-copy { display:grid;gap:5px;min-width:0; }
+.account-card-copy strong { font-size:14px;line-height:1.5;overflow-wrap:anywhere; }
+.account-card-copy small { font-size:12px;line-height:1.5;color:var(--text-muted);overflow-wrap:anywhere; }
+.workflow-accounts .account-card-actions { display:flex;gap:8px;flex-wrap:wrap;margin:0;flex-shrink:0; }
+.workflow-accounts .account-card-actions .btn { width:auto;min-height:38px;padding:8px 12px; }
+/* All settings sections use one subtle card level rather than stacked panels. */
+.settings-drawer .settings-section { background:var(--surface-soft);box-shadow:none;border:1px solid var(--glass-border);border-radius:10px;padding:18px; }
+.settings-drawer .settings-section-heading { margin-bottom:16px; }
+.settings-drawer .form-group { margin-bottom:14px; }
+.settings-drawer .settings-section-heading h3 { margin:0;line-height:1.45; }
+.settings-drawer .settings-actions { gap:8px; }
+.workspace-prompt-content { display:flex;flex-direction:column; }
+.workspace-prompt-content .ai-prompt-group { display:flex;flex-direction:column;flex:1;min-height:0;background:transparent;box-shadow:none;border:0;padding:0; }
+.workspace-prompt-content .ai-prompt-group > :not(textarea) { flex-shrink:0; }
+.workspace-prompt-content #ai-prompt { flex:1;height:auto;min-height:240px;margin-bottom:0; }
+.workspace-prompt-content .prompt-library-card { box-shadow:none;background:var(--surface-soft);border-color:var(--glass-border); }
+.workspace-prompt-content .prompt-library-items:empty { display:none; }
+.workspace-prompt-content .prompt-library-toolbar { grid-template-columns:minmax(0,1fr) minmax(0,1fr) repeat(3,auto);align-items:center; }
+.video-detail-tabs { min-width:0;max-width:100%;overflow-x:auto;overscroll-behavior:contain;scrollbar-width:thin;box-sizing:border-box; }
+.video-detail-header { min-width:0; }
+.video-detail-header-actions { flex-wrap:wrap;justify-content:flex-end; }
+.video-detail-section,.video-detail-progress-card { background:var(--surface-soft);box-shadow:none;border-radius:10px; }
+.schedule-setup-dialog { padding:0; }
+.schedule-setup-dialog > .app-modal-header { margin:0; }
+.schedule-setup-dialog > .schedule-strategy { padding:24px; }
+.video-group-dialog { padding:0; }
+.video-group-dialog > .app-modal-header { margin:0; }
+.video-group-body { padding:24px;flex:1;min-height:0;overflow:auto; }
+.video-group-body > label { display:grid;gap:8px;margin:0 0 16px; }
+.account-auth-overlay[data-session-state="authenticated"] .account-auth-dialog { height:min(420px,calc(100dvh - 32px)); }
+.account-auth-profile { background:var(--surface-soft);box-shadow:none;border-color:var(--glass-border); }
+.central-support-sidebar,.central-support-detail { background:var(--surface-soft);box-shadow:none;border-color:var(--glass-border); }
+.central-support-thread { background:transparent; }
+#custom-modal { z-index: 20000; }
+#custom-modal .modal-content { padding:24px;text-align:left; }
+#custom-modal #modal-title { margin:0 0 16px;font-size:20px;line-height:1.4; }
+#custom-modal #modal-message { margin:0 0 20px;line-height:1.6;overflow-wrap:anywhere; }
+#custom-modal #modal-input { background:var(--input-bg) !important;color:var(--text-main);border-color:var(--glass-border); }
+#custom-modal .modal-actions { display:flex;justify-content:flex-end;gap:10px;margin-top:auto; }
+.publishing-common-toolbar, .publishing-account-directory > div, .video-ai-controls {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 10px 12px;
+}
+.publishing-common-toolbar { margin-bottom: 14px; }
+.publishing-common-toolbar input { flex: 0 1 420px; min-width: 0; }
+.publishing-account-directory > div { align-items: stretch; }
+.map-search-dimmed { opacity: .28; }
+.upload-flow-node[data-state=confirmed] { border-color: var(--success); }
+.video-ai-controls { grid-column: 1 / -1; }
+:is(.account-auth-profile-actions,.account-card-actions,.account-api-form,.action-buttons,
+    .workflow-target-actions,.dashboard-header-summary,.video-summary-actions,.video-detail-tabs,
+    .video-detail-footer,.map-upload-modal-footer,.batch-review-actions,.settings-actions,
+    .ticket-actions,.modal-actions,.uw-library-tools) {
+    gap: 8px 10px;
+}
+/* Color identifies execution intent; everyday editing stays neutral. */
+:root {
+    --action-start:#326b48;--action-start-hover:#28583b;
+    --action-stop:#a33b46;--action-stop-hover:#8b2f39;
+}
+.btn.success:not(:disabled),
+:is(#btn-start-batch,#btn-ai-gen,#btn-batch-stt,[data-workflow-preview],[data-action-tone="start"]):not(:disabled) {
+    background:var(--action-start);border-color:var(--action-start);color:#fff;
+}
+.btn.success:hover:not(:disabled),
+:is(#btn-start-batch,#btn-ai-gen,#btn-batch-stt,[data-workflow-preview],[data-action-tone="start"]):hover:not(:disabled) {
+    background:var(--action-start-hover);border-color:var(--action-start-hover);color:#fff;
+}
+:is(#btn-stop-batch,#btn-stop-ai-gen,[data-action-tone="stop"]):not(:disabled) {
+    background:var(--action-stop);border-color:var(--action-stop);color:#fff;
+}
+:is(#btn-stop-batch,#btn-stop-ai-gen,[data-action-tone="stop"]):hover:not(:disabled) {
+    background:var(--action-stop-hover);border-color:var(--action-stop-hover);color:#fff;
+}
+@media(max-width:650px) {
+    :is(.app-modal-header,.settings-drawer-header,.video-detail-header,.batch-review-header) { padding:16px;gap:10px; }
+    body.preview-parity .map-upload-dialog > .app-modal-header { padding:16px; }
+    :is(.app-modal-header,.settings-drawer-header,.video-detail-header) :is(h2,h3) { font-size:18px; }
+    :is(.map-upload-modal-footer,.video-group-footer,.batch-review-actions),body.preview-parity .map-upload-modal-footer { padding:12px 16px;flex-wrap:wrap; }
+    .workflow-accounts .workflow-account-card,body.preview-parity .workflow-accounts .workflow-account-card { align-items:stretch;flex-direction:column;gap:12px;padding:14px; }
+    .workflow-accounts .account-card-actions { justify-content:flex-end; }
+    .settings-drawer .settings-section { padding:14px; }
+    .schedule-setup-dialog > .schedule-strategy,.video-group-body { padding:16px; }
+    .workspace-prompt-content .prompt-library-toolbar { grid-template-columns:repeat(2,minmax(0,1fr)); }
+    .workspace-prompt-content .prompt-library-toolbar > :is(input,.select-shell,.ui-select-shell) { grid-column:1/-1; }
+    .app-modal-header > h2 { flex:1; }
+}
+
+/* Exit motion: the mirror of the entry animations. web/motion.js keeps a closing surface
+   painted with [data-motion-leaving] until these finish, then hides it. */
+:root { --motion-out: 150ms; }
+[data-motion-leaving] { pointer-events: none !important; }
+:is(.app-modal-overlay,.settings-overlay,.video-detail-overlay,.batch-review-overlay)[data-motion-leaving] {
+    animation: motion-overlay-out var(--motion-out) ease-in forwards !important;
+}
+:is(.app-modal-overlay,.video-detail-overlay,.batch-review-overlay)[data-motion-leaving] > * {
+    animation: motion-dialog-out var(--motion-out) ease-in forwards !important;
+}
+.settings-overlay[data-motion-leaving] > * {
+    animation: motion-dialog-out var(--motion-out) ease-in forwards !important;
+    transition: none !important;
+}
+.platform-brand-icon {
+    display: inline-block; flex: 0 0 22px; width: 22px; height: 22px;
+    background: currentColor; mask-size: contain; mask-repeat: no-repeat; mask-position: center;
+}
+.platform-brand-icon[data-platform=youtube] { mask-image: url('/static/assets/platforms/youtube.svg'); }
+.platform-brand-icon[data-platform=facebook] { mask-image: url('/static/assets/platforms/facebook.svg'); }
+.platform-brand-icon[data-platform=tiktok] { mask-image: url('/static/assets/platforms/tiktok.svg'); }
+.platform-brand-icon[data-platform=instagram] { mask-image: url('/static/assets/platforms/instagram.svg'); }
+.platform-brand-icon[data-platform=x] { mask-image: url('/static/assets/platforms/x.svg'); }
+.platform-brand-icon[data-platform=threads] { mask-image: url('/static/assets/platforms/threads.svg'); }
+body.preview-parity .publishing-account-directory { max-width: none; width: 100%; padding: 0; }
+body.preview-parity .publishing-account-directory > div {
+    display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; margin: 0;
+}
+.account-directory-card {
+    display: flex; flex-direction: column; gap: 12px; padding: 18px; min-width: 0;
+    background: var(--surface-soft); border: 1px solid var(--glass-border); border-radius: 12px;
+}
+.account-directory-heading { display: flex; align-items: center; gap: 10px; }
+.account-directory-heading h3, .account-directory-card p { margin: 0; }
+.account-directory-card p, .account-directory-card small { color: var(--text-muted); font-size: 12px; }
+.account-directory-card ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.account-directory-card li { display: grid; gap: 4px; overflow-wrap: anywhere; }
+.account-directory-card > button { margin-top: auto; width: 100%; }
+.workflow-accounts > button:first-child { margin-bottom: 14px; }
+.map-upload-dialog h2:has(> .platform-brand-icon) { display: flex; align-items: center; gap: 10px; }
+.destination-platform > h3, .uw-schedule-platform > h3 { display: flex; align-items: center; gap: 8px; }
+@media(max-width:800px) {
+    body.preview-parity .publishing-account-directory > div { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:480px) {
+    body.preview-parity .publishing-account-directory > div { grid-template-columns: minmax(0,1fr); }
+}
+:is(.datetime-popover,.themed-select-menu,.ui-select-popover,.time-dropdown-menu,.video-group-menu,.upload-map-context)[data-motion-leaving] {
+    animation: motion-popover-out 120ms ease-in forwards !important;
+}
+@keyframes motion-overlay-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes motion-dialog-out { from { transform: scale(1); opacity: 1; } to { transform: scale(.95); opacity: 0; } }
+@keyframes motion-popover-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-3px); } }
+/* The confirm/alert dialog closes by dropping .show: shrink its card as the backdrop fades. */
+.modal-overlay > .modal-content { transition: transform 160ms ease-in, opacity 160ms ease-in; }
+.modal-overlay:not(.show) > .modal-content { transform: scale(.95); opacity: 0; }
+
+/* State changes (hover, press, select, unselect) ease both ways. :where() keeps this at zero
+   specificity, so any component that declares its own transition keeps it. Only colour,
+   shadow and opacity ease; position and size still follow the pointer at once. */
+:where(button,a,summary,label,[role=button],[role=tab],[role=option],[role=menuitem],
+    .datetime-day,.datetime-nav,.datetime-period,.themed-select-option,.time-dropdown-control,.time-dropdown-toggle,
+    .checkbox-label,.prompt-library-card,.ticket-card,.central-support-ticket,.batch-calendar-day,.scan-button,
+    .video-card-summary,.video-open-detail,.video-detail-tab,.workspace-tab,.tab,.publish-stats-bar,.uw-video-card,.account-choice) {
+    transition: background-color var(--ui-motion, 150ms) ease, border-color var(--ui-motion, 150ms) ease,
+        color var(--ui-motion, 150ms) ease, box-shadow var(--ui-motion, 150ms) ease,
+        opacity var(--ui-motion, 150ms) ease, outline-color var(--ui-motion, 150ms) ease;
+}
+@media (prefers-reduced-motion: reduce) {
+    [data-motion-leaving], [data-motion-leaving] > * { animation: none !important; }
+    .modal-overlay > .modal-content { transition: none; }
+    :where(button,a,summary,label,[role=button],[role=tab],[role=option],[role=menuitem]) { transition: none; }
+}

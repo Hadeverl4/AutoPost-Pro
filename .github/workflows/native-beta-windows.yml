@@ -46,6 +46,9 @@ jobs:
           python -m pip install -r requirements-build.txt
           python -m pip install -r requirements-native.txt
           python -m pip check
+      - name: Prepare the pinned STT language detector
+        shell: pwsh
+        run: python tools/prepare_stt_language_model.py
       - name: Run full regression (mocked GUI lifecycle; no real publishing)
         shell: pwsh
         run: python -m unittest discover -s tests -q

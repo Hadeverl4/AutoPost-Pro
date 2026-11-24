@@ -1,3 +1,4 @@
+import os
 import uuid
 
 from sqlalchemy.exc import SQLAlchemyError
@@ -47,6 +48,13 @@ class AuthEnforcementMiddleware(BaseHTTPMiddleware):
             return await call_next(request)
 
         path = request.url.path
+        # The isolated Native ADMIN page contains no account data or Local
+        # permissions. Its PyWebView bridge validates central ADMIN remotely.
+        # Allow just this HTML shell without requiring a second Local login.
+        if (path == "/native-admin"
+                and os.environ.get("AUTOPOST_LAUNCH_MODE") in {"native", "native_full"}
+                and os.environ.get("AUTOPOST_CENTRAL_ACCOUNTS_ENABLED") == "1"):
+            return await call_next(request)
         if path in PUBLIC_PATHS or any(path.startswith(prefix) for prefix in PUBLIC_PREFIXES):
             return await call_next(request)
         if Config.GUEST_TOOL_ACCESS_ENABLED and path == "/":

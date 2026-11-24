@@ -6,19 +6,27 @@
     <title>AutoPost Pro - Quản lý và lên lịch đăng bài</title>
     <link rel="icon" type="image/png" href="/static/assets/autopost-icon-256.png">
     <link rel="apple-touch-icon" href="/static/assets/autopost-icon.png">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/static/style.css?v=3.3.0">
+    <!-- Use installed/system fonts to avoid a network-blocking font request in the native window. -->
+    <link rel="stylesheet" href="/static/style.css?v=3.3.19">
+    <link rel="stylesheet" href="/static/native_admin_standalone.css?v=inscreen3">
+    <link rel="stylesheet" href="/static/minimal.css">
+    <link rel="stylesheet" href="/static/ui_system.css">
+    <link rel="stylesheet" href="/static/upload_workspace.css">
+    <link rel="stylesheet" href="/static/upload_shell.css">
+    <link rel="stylesheet" href="/static/modal_surfaces.css">
+    <script src="/static/motion.js"></script>
 </head>
 <body>
     <div id="brand-splash" class="brand-splash" role="status" aria-label="Đang tải AutoPost Pro">
         <img src="/static/assets/autopost-icon.png" alt="AutoPost Pro" width="180" height="180">
+        <div class="splash-progress"><span></span></div>
     </div>
     <script>
         const splashStartedAt = performance.now();
         window.addEventListener('load', () => {
             const splash = document.getElementById('brand-splash');
             if (!splash) return;
-            const remaining = Math.max(0, 1700 - (performance.now() - splashStartedAt));
+            const remaining = Math.max(0, 450 - (performance.now() - splashStartedAt));
             setTimeout(() => {
                 splash.classList.add('brand-splash-done');
                 splash.addEventListener('transitionend', () => splash.remove(), { once: true });
@@ -42,26 +50,46 @@
                 <div id="account-actions" class="account-actions">
                     <a id="account-login-link" class="account-button" href="/login">Đăng nhập / Hỗ trợ</a>
                     <a id="account-portal-link" class="account-button primary" href="/support" hidden>Hỗ trợ</a>
+                    <button id="central-admin-nav" class="account-button primary" type="button" hidden>Quản trị</button>
+                    <button id="central-support-nav" class="account-button" type="button" hidden>CSKH</button>
                     <button id="beta-update-check" class="account-button" type="button" hidden>Kiểm tra cập nhật</button>
                     <a id="beta-update-release" class="account-button primary" href="#" target="_blank" rel="noopener noreferrer" hidden>Xem bản mới</a>
                     <span id="beta-update-status" role="status" aria-live="polite" hidden></span>
                     <span id="account-user-chip" class="account-user-chip" hidden></span>
+                    <button id="account-change-password" class="account-button" type="button" hidden>Đổi mật khẩu</button>
                     <button id="account-logout" class="account-button" type="button" hidden>Đăng xuất</button>
                 </div>
                 <span class="author-tag">Phát triển bởi <span class="signature">Fonq</span></span>
                 <button id="theme-toggle" class="icon-button" type="button" title="Chuyển giao diện sáng/tối" aria-label="Chuyển giao diện sáng/tối">
-                    <span id="theme-icon">☀</span>
-                </button>
-                <button id="shutdown-toggle" class="icon-button" type="button" title="Tắt tool" aria-label="Tắt tool">
-                    <span aria-hidden="true">⏻</span>
+                    <span id="theme-icon" aria-hidden="true"></span>
                 </button>
                 <button id="settings-toggle" class="icon-button" type="button" title="Mở cài đặt" aria-label="Mở cài đặt">
-                    <span aria-hidden="true">⚙</span>
+                    <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.3 2h3.4l.6 2.3 2 1 2.2-.9 2.4 2.4-.9 2.2 1 2L23 11.6v3.4l-2.3.6-1 2 .9 2.2-2.4 2.4-2.2-.9-2 1L13.4 24H10l-.6-2.3-2-1-2.2.9-2.4-2.4.9-2.2-1-2L1 14.4V11l2.3-.6 1-2-.9-2.2 2.4-2.4 2.2.9 2-1L10.3 2Z" transform="translate(0 -1) scale(1 .96)"/><circle cx="12" cy="12" r="3"/></svg>
                 </button>
             </div>
         </header>
 
-        <main class="workspace">
+        <nav class="workspace-tabs" role="tablist" aria-label="Trang làm việc">
+            <button id="workspace-tab" class="workspace-tab" type="button" role="tab" aria-selected="true" aria-controls="workspace-page">1. Tài khoản/kênh</button>
+            <button id="video-tab" class="workspace-tab" type="button" role="tab" aria-selected="false" aria-controls="video-page" tabindex="-1">2. Chuẩn bị video</button>
+            <button id="targets-tab" class="workspace-tab" type="button" role="tab" aria-selected="false" aria-controls="targets-page" tabindex="-1">3. Nơi đăng và lịch</button>
+            <button id="activity-tab" class="workspace-tab" type="button" role="tab" aria-selected="false" aria-controls="activity-page" tabindex="-1">4. Nhật ký hoạt động</button>
+        </nav>
+        <main class="app-pages">
+        <div id="workspace-page" class="workspace" role="tabpanel" aria-labelledby="workspace-tab">
+        <section class="panel glass workspace-summary" aria-labelledby="workspace-summary-title">
+            <div class="workspace-summary-heading">
+                <div><span class="settings-eyebrow">Tổng quan</span><h1 id="workspace-summary-title">Chuẩn bị và đăng video</h1><p>Theo dõi nội dung đã chọn, cấu hình kênh và tiến trình đăng trong cùng một trang.</p></div>
+                <button id="summary-open-videos" type="button" class="btn secondary">Xem danh sách video</button>
+            </div>
+            <div class="workspace-summary-metrics" aria-label="Tổng quan video đã chọn">
+                <div class="workspace-summary-metric"><span>Video đã chọn</span><strong id="summary-selected">0</strong><small id="summary-total">Trong 0 video</small></div>
+                <div class="workspace-summary-metric"><span>Đã có kịch bản</span><strong id="summary-scripts">0/0</strong><small>Video đã chọn</small></div>
+                <div class="workspace-summary-metric"><span>Đủ nội dung</span><strong id="summary-content">0/0</strong><small>Kịch bản, tiêu đề và mô tả</small></div>
+                <div class="workspace-summary-metric"><span>Đã đặt lịch</span><strong id="summary-scheduled">0/0</strong><small id="summary-date-range">Chưa có lịch đăng</small></div>
+            </div>
+            <p id="summary-progress" class="workspace-summary-progress" role="status">Chọn video trong Danh sách video để xem tổng quan.</p>
+        </section>
         <section class="panel settings-panel glass">
             <div class="section-heading">
                 <span class="section-index">01</span>
@@ -70,10 +98,10 @@
                     <p>Hồ sơ kênh, lịch đăng, thông báo và hướng dẫn tạo nội dung</p>
                 </div>
             </div>
-            
+
             <div class="form-row profile-row" style="margin-bottom: 20px;">
                 <div class="form-group">
-                    <label>👤 Chọn hồ sơ kênh đăng:</label>
+                    <label>Chọn hồ sơ kênh đăng:</label>
                     <div style="display: flex; gap: 10px; width: 100%;">
                         <div class="select-shell" style="flex: 1;">
                             <select id="profile-select">
@@ -84,8 +112,8 @@
                             </select>
                             <span class="select-chevron" aria-hidden="true">⌄</span>
                         </div>
-                        <button id="btn-rename-profile" class="btn primary" style="padding: 10px 16px; font-size: 0.9rem;" title="Đổi tên hiển thị cho Kênh này">✏️ Đổi tên</button>
-                        <button id="btn-setup-profile" class="btn secondary" style="padding: 10px 16px; font-size: 0.9rem;" title="Mở trình duyệt đăng nhập tài khoản cho Kênh này">🔑 Đăng nhập Kênh</button>
+                        <button id="btn-rename-profile" class="btn primary" style="padding: 10px 16px; font-size: 0.9rem;" title="Đổi tên hiển thị cho Kênh này">Đổi tên</button>
+                        <button id="btn-setup-profile" class="btn secondary" style="padding: 10px 16px; font-size: 0.9rem;" title="Mở trình duyệt đăng nhập tài khoản cho Kênh này">Đăng nhập Kênh</button>
                     </div>
                 </div>
             </div>
@@ -124,10 +152,26 @@
                 </div>
             </div>
 
+            <div class="schedule-strategy" aria-labelledby="schedule-strategy-heading">
+                <h3 id="schedule-strategy-heading">Chiến lược lên lịch</h3>
+                <div class="schedule-strategy-fields">
+                    <label>Chế độ <select id="schedule-mode"><option value="interval">Giãn cách</option><option value="groups">Theo nhóm</option><option value="slots">Khung giờ cố định</option></select></label>
+                    <label data-schedule-mode="interval">Đơn vị <select id="schedule-interval-unit"><option value="days">Ngày</option><option value="hours">Giờ</option><option value="minutes">Phút</option></select></label>
+                    <label data-schedule-mode="groups" hidden>Số video mỗi nhóm <input id="schedule-group-size" type="number" value="3" min="1" max="100"></label>
+                    <label data-schedule-mode="groups" hidden>Cách nhau trong nhóm (giờ) <input id="schedule-group-gap" type="number" value="2" min="1" max="23"></label>
+                    <label data-schedule-mode="groups" hidden>Cách nhau giữa các nhóm (ngày) <input id="schedule-group-days" type="number" value="1" min="1" max="30"></label>
+                    <label data-schedule-mode="slots" hidden>Giờ đăng trong ngày (HH:MM, cách nhau dấu phẩy) <input id="schedule-slots" type="text" value="11:30, 18:00, 21:00" placeholder="09:00, 18:00"></label>
+                </div>
+                <p id="schedule-strategy-message" class="field-hint" role="status">Xem trước lịch rồi nhấn Áp dụng; chưa thay đổi lịch của video.</p>
+                <div class="schedule-preview-actions"><button id="btn-preview-schedule" type="button" class="btn secondary">Xem trước lịch</button><button id="btn-apply-schedule" type="button" class="btn primary" disabled>Áp dụng lịch cho video đã chọn</button></div>
+                <div class="schedule-preview-wrap" hidden><div id="schedule-preview-calendar" aria-label="Lịch đăng dự kiến"></div></div>
+            </div>
+
             <div class="form-group ai-prompt-group">
+                <div class="prompt-library-toolbar"><strong>Thư viện prompt</strong><select id="prompt-library-select" aria-label="Chọn prompt đã lưu"></select><input id="prompt-library-name" placeholder="Tên prompt" maxlength="80"><button id="prompt-library-new" type="button" class="btn secondary">Tạo mới</button><button id="prompt-library-edit" type="button" class="btn secondary">Sửa</button><button id="prompt-library-save" type="button" class="btn secondary">Lưu prompt</button><span id="prompt-save-status" role="status" aria-live="polite">Đang tải prompt…</span></div><div id="prompt-library-items" class="prompt-library-items" aria-label="Prompt đã lưu"></div>
                 <div class="prompt-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                    <label style="margin: 0;">✨ Hướng dẫn cho AI (tự ghép với kịch bản video):</label>
-                    <button id="btn-lock-prompt" class="btn-icon" title="Khóa hoặc mở khóa hướng dẫn AI" style="background: none; border: none; font-size: 1.2rem; cursor: pointer; transition: 0.2s;">🔓</button>
+                    <label style="margin: 0;">Hướng dẫn cho AI (tự ghép với kịch bản video):</label>
+                    <button id="btn-lock-prompt" class="btn-icon" title="Khóa hoặc mở khóa hướng dẫn AI" style="background: none; border: none; font-size: 1.2rem; cursor: pointer; transition: 0.2s;">Khóa</button>
                 </div>
                 <textarea id="ai-prompt" rows="9">Bạn là một chuyên gia sáng tạo nội dung đa nền tảng.
 Dưới đây là kịch bản (script) của một video ngắn. Hãy viết tiêu đề và mô tả (description) tối ưu nhất cho kịch bản này trên 6 nền tảng: YouTube, TikTok, Facebook, Instagram, X (Twitter), Threads.
@@ -146,41 +190,10 @@ Yêu cầu phong cách:
 Kịch bản video:
 "{video_script}"</textarea>
             </div>
-            
-            <div class="action-buttons">
-                <button id="btn-stop-ai-gen" class="btn danger" disabled>⏹ Dừng AI</button>
-                <button id="btn-ai-gen" class="btn secondary">🤖 Tạo mô tả bằng AI</button>
-            </div>
-        </section>
 
-        <section class="panel dashboard-panel glass">
-            <div class="dashboard-header">
-                <div class="dashboard-header-summary">
-                    <span class="section-index">02</span>
-                    <h2 style="margin: 0;">Danh sách Video <span class="count-badge" id="video-count">0</span></h2>
-                    <button id="btn-scan" class="btn scan-button" type="button" title="Quét lại video và cập nhật lịch">
-                        <span class="scan-button-icon" aria-hidden="true">↻</span>
-                        <span class="scan-button-text">Quét lại</span>
-                    </button>
-                    <button id="btn-open-video-folder" class="btn secondary" type="button" hidden title="Mở thư mục uploads đang được AutoPost sử dụng">📁 Mở thư mục video</button>
-                    <label id="select-all-label" style="display: none; align-items: center; gap: 6px; font-weight: 600; font-size: 0.95rem; cursor: pointer; color: var(--text-muted); user-select: none;">
-                        <input type="checkbox" id="select-all-checkbox" checked style="width: 18px; height: 18px; cursor: pointer; margin: 0;"> Chọn tất cả
-                    </label>
-                </div>
-                <div class="dashboard-header-actions">
-                    <label style="display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 0.95rem; cursor: pointer; color: var(--text-muted); user-select: none;">
-                        <input type="checkbox" id="auto-shutdown-checkbox" style="width: 18px; height: 18px; cursor: pointer; margin: 0;"> 🔌 Tắt máy khi xong
-                    </label>
-                    <button id="btn-stop-batch" class="btn danger" disabled>⏹ Dừng tiến trình</button>
-                    <button id="btn-start-batch" class="btn success pulse">Tiến hành Bắt đầu Lên Lịch Toàn Bộ</button>
-                </div>
-            </div>
-            
-            <div class="video-list" id="video-list">
-                <!-- Video items will be injected here by JS -->
-                <div class="empty-state">
-                    <p>Chưa có video nào. Vui lòng thả video vào thư mục <code>uploads/</code> và bấm "Quét Video".</p>
-                </div>
+            <div class="action-buttons">
+                <button id="btn-stop-ai-gen" class="btn danger" disabled>Dừng AI</button>
+                <button id="btn-ai-gen" class="btn secondary">Tạo mô tả bằng AI</button>
             </div>
         </section>
 
@@ -336,6 +349,53 @@ Kịch bản video:
                 </div>
             </div>
         </section>
+        </div>
+        <div id="video-page" class="workspace video-page" role="tabpanel" aria-labelledby="video-tab" hidden>
+        <section class="panel dashboard-panel glass">
+            <div class="dashboard-header">
+                <div class="dashboard-header-summary">
+                    <span class="section-index">02</span>
+                    <h2 style="margin: 0;">Danh sách Video <span class="count-badge" id="video-count">0</span></h2>
+                    <button id="btn-scan" class="btn scan-button" type="button" title="Quét lại video và cập nhật lịch">
+                        <span class="scan-button-icon" aria-hidden="true">↻</span>
+                        <span class="scan-button-text">Quét lại</span>
+                    </button>
+                    <button id="btn-open-video-folder" class="btn secondary" type="button" hidden title="Mở thư mục uploads đang được AutoPost sử dụng"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg> Mở thư mục video</button>
+                    <button id="btn-upload-video" class="btn secondary" type="button"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V3m-5 5 5-5 5 5M4 16v4h16v-4"/></svg> Upload video</button>
+                    <input id="video-upload-input" type="file" accept=".mp4,.mov,.avi,.mkv,.webm" multiple hidden>
+                    <button id="btn-clear-drafts" class="btn secondary" type="button" title="Xóa kịch bản, nội dung và lựa chọn đã lưu để chuẩn bị đợt đăng mới">Clear nội dung</button>
+                    <span id="video-upload-status" role="status" aria-live="polite"></span>
+                    <label id="select-all-label" style="display: none; align-items: center; gap: 6px; font-weight: 600; font-size: 0.95rem; cursor: pointer; color: var(--text-muted); user-select: none;">
+                        <input type="checkbox" id="select-all-checkbox" checked style="width: 18px; height: 18px; cursor: pointer; margin: 0;"> Chọn tất cả
+                    </label>
+                </div>
+                <div class="dashboard-header-actions">
+                    <label style="display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 0.95rem; cursor: pointer; color: var(--text-muted); user-select: none;">
+                        <input type="checkbox" id="auto-shutdown-checkbox" style="width: 18px; height: 18px; cursor: pointer; margin: 0;"> Tắt máy khi xong
+                    </label>
+                    <button id="btn-stop-batch" class="btn danger" disabled>⏹ Dừng tiến trình</button>
+                    <button id="btn-start-batch" class="btn success pulse" title="Kiểm tra nội dung và bắt đầu lên lịch toàn bộ video đã chọn">Tiến hành toàn bộ</button>
+                </div>
+            </div>
+
+            <div class="video-list" id="video-list">
+                <!-- Video items will be injected here by JS -->
+                <div class="empty-state">
+                    <p>Chưa có video nào. Vui lòng thả video vào thư mục <code>uploads/</code> và bấm "Quét Video".</p>
+                </div>
+            </div>
+        </section>
+
+        </div>
+        <div id="targets-page" class="workspace targets-page" role="tabpanel" aria-labelledby="targets-tab" hidden></div>
+        <section id="activity-page" class="panel glass activity-panel" role="tabpanel" aria-labelledby="activity-tab" hidden>
+            <div class="activity-heading">
+                <div><h2 id="activity-title">Nhật ký hoạt động</h2><p>Theo dõi Upload, Whisper và tiến trình cục bộ. Không hiển thị thông tin đăng nhập.</p></div>
+                <span id="activity-connection" role="status">Đang kết nối…</span>
+                <div class="activity-view-switch" role="group" aria-label="Cách xem nhật ký"><button type="button" class="btn secondary" data-activity-view="friendly" aria-pressed="true">Thân thiện</button><button type="button" class="btn secondary" data-activity-view="terminal" aria-pressed="false">Terminal</button></div>
+            </div>
+            <div id="activity-feed" class="activity-feed" role="log" aria-live="off" aria-relevant="additions text"><p class="activity-empty">Chưa có hoạt động mới.</p></div>
+        </section>
         </main>
     </div>
 
@@ -349,10 +409,11 @@ Kịch bản video:
                 <button id="settings-close" class="icon-button" type="button" title="Đóng cài đặt" aria-label="Đóng cài đặt">×</button>
             </div>
 
-            <div class="settings-section">
+            <div class="settings-modal-body">
+            <div class="settings-section settings-ai">
                 <div class="settings-section-heading">
                     <div>
-                        <h3>AI Gemini</h3>
+                        <h3>AI tạo nội dung</h3>
                         <p>API được lưu riêng trên máy này.</p>
                     </div>
                     <span id="ai-settings-status" class="settings-status">Đang kiểm tra</span>
@@ -364,13 +425,53 @@ Kịch bản video:
                 <div class="form-group">
                     <label for="ai-model">Mô hình AI</label>
                     <input type="text" id="ai-model" value="gemini-3.5-flash">
+                    <label for="ai-provider">Chạy AI ở đâu</label>
+                    <select id="ai-provider"><option value="gemini">Gemini API</option><option value="ollama">Local qua Ollama</option></select>
+                    <label for="ai-local-model">Model local</label>
+                    <select id="ai-local-model"><option value="" disabled>Chọn model local</option><option value="qwen2.5:1.5b" selected>Qwen2.5 1.5B · 986 MB</option><option value="qwen2.5:7b">Qwen2.5 7B · 4,7 GB</option></select>
+                    <div class="settings-actions">
+                        <button id="btn-pull-ai-model" class="btn secondary" type="button">Tải và dùng Qwen</button>
+                        <button id="btn-remove-ai-model" class="btn danger" type="button" hidden>Gỡ model</button>
+                    </div>
+                    <p class="settings-help">Lần đầu, app tự tải bộ chạy Ollama nếu máy chưa có. Qwen sẽ được áp dụng khi tải xong.</p>
                 </div>
                 <div class="settings-actions">
-                    <button id="btn-save-ai-settings" class="btn primary" type="button">Lưu API AI</button>
+                    <button id="btn-save-ai-settings" class="btn primary" type="button">Lưu cấu hình AI</button>
                 </div>
             </div>
 
-            <div class="settings-section">
+            <div class="settings-section settings-stt">
+                <div class="settings-section-heading">
+                    <div>
+                        <h3>Whisper STT · Model cục bộ</h3>
+                        <p>Chọn tệp GGML .bin có sẵn trên máy. Chỉ lưu đường dẫn, không tải lên hoặc sao chép model.</p>
+                    </div>
+                    <span id="stt-model-status" class="settings-status">Đang kiểm tra</span>
+                </div>
+                <div class="form-group">
+                    <label for="stt-model-path">Đường dẫn model</label>
+                    <input type="text" id="stt-model-path" spellcheck="false" placeholder="C:\\Models\\ggml-medium.bin">
+                </div>
+                <div class="settings-actions">
+                    <button id="btn-choose-stt-model" class="btn secondary" type="button">Chọn model…</button>
+                    <button id="btn-save-stt-model" class="btn primary" type="button">Lưu model</button>
+                </div>
+                <div class="form-group">
+                    <label for="stt-gpu-adapter">Graphics adapter (WhisperPS)</label>
+                    <select id="stt-gpu-adapter"><option value="">Tự động (mặc định)</option></select>
+                    <button id="btn-refresh-stt-gpu" class="btn secondary" type="button">Tìm GPU</button>
+                </div>
+                <details class="form-group">
+                    <summary>Tùy chọn GPU nâng cao</summary>
+                    <label for="stt-shader">Compute shaders</label>
+                    <select id="stt-shader"><option value="default">Mặc định</option><option value="wave32">Wave32</option><option value="wave64">Wave64</option></select>
+                    <label for="stt-matrix">Reshaped matrix multiplication</label>
+                    <select id="stt-matrix"><option value="default">Mặc định</option><option value="no_reshape">Không dùng reshaped matmul</option><option value="reshape">Dùng reshaped matmul</option></select>
+                </details>
+                <div class="settings-actions"><button id="btn-save-stt-gpu" class="btn primary" type="button">Lưu cấu hình GPU</button><span id="stt-gpu-status" class="settings-status"></span></div>
+                <p class="settings-help">Các tùy chọn GPU dành cho WhisperPS. Thay đổi sẽ có hiệu lực ở lần STT tiếp theo.</p>
+            </div>
+            <div class="settings-section settings-telegram">
                 <div class="settings-section-heading">
                     <div>
                         <h3>Thông báo Telegram</h3>
@@ -392,12 +493,139 @@ Kịch bản video:
                     <button id="btn-test-telegram" class="btn primary" type="button">Gửi thử</button>
                 </div>
             </div>
+            </div>
         </aside>
+    </div>
+
+    <div id="account-auth-overlay" class="app-modal-overlay account-auth-overlay" hidden>
+        <section class="app-modal-dialog account-auth-dialog" role="dialog" aria-modal="true" aria-labelledby="account-auth-title" aria-describedby="account-auth-intro">
+            <header class="app-modal-header">
+                <h2 id="account-auth-title">Tài khoản & hỗ trợ</h2>
+                <button id="account-auth-close" class="btn secondary" type="button">Đóng</button>
+            </header>
+            <div class="account-auth-body">
+                <p id="account-auth-intro">Đăng nhập để quản lý tài khoản và trao đổi với bộ phận hỗ trợ.</p>
+                <div id="account-auth-tabs" class="account-auth-tabs" role="tablist" aria-label="Tài khoản">
+                    <button id="account-auth-login-tab" class="btn secondary" type="button" role="tab" aria-selected="true" aria-controls="account-auth-login">Đăng nhập</button>
+                    <button id="account-auth-register-tab" class="btn secondary" type="button" role="tab" aria-selected="false" aria-controls="account-auth-register" tabindex="-1">Đăng ký</button>
+                </div>
+                <form id="account-auth-login" class="account-auth-form" role="tabpanel" aria-labelledby="account-auth-login-tab">
+                    <label for="account-auth-email">Email</label>
+                    <input id="account-auth-email" type="email" autocomplete="username" required>
+                    <label for="account-auth-password">Mật khẩu</label>
+                    <input id="account-auth-password" type="password" autocomplete="current-password" required>
+                    <button class="btn primary" type="submit">Đăng nhập Local</button>
+                </form>
+                <form id="account-auth-register" class="account-auth-form" role="tabpanel" aria-labelledby="account-auth-register-tab" hidden>
+                    <label for="account-auth-name">Họ tên</label>
+                    <input id="account-auth-name" autocomplete="name" maxlength="255">
+                    <label for="account-auth-new-email">Email</label>
+                    <input id="account-auth-new-email" type="email" autocomplete="email" required>
+                    <label for="account-auth-new-password">Mật khẩu (ít nhất 10 ký tự)</label>
+                    <input id="account-auth-new-password" type="password" autocomplete="new-password" minlength="10" required>
+                    <button class="btn primary" type="submit">Tạo tài khoản</button>
+                </form>
+                <section id="account-auth-profile" class="account-auth-profile" aria-label="Thông tin tài khoản hiện tại" hidden>
+                    <div class="account-auth-profile-icon" aria-hidden="true"><span id="account-auth-profile-initial">A</span></div>
+                    <div class="account-auth-profile-details">
+                        <span class="account-auth-profile-caption">Đã đăng nhập AutoPost Pro</span>
+                        <strong id="account-auth-profile-email"></strong>
+                        <span id="account-auth-profile-role" class="account-auth-role"></span>
+                    </div>
+                    <div class="account-auth-profile-actions">
+                        <button id="account-auth-password-toggle" class="btn secondary" type="button" aria-controls="account-auth-change" aria-expanded="false">Đổi mật khẩu</button>
+                        <button id="account-auth-central-logout" class="btn secondary" type="button">Đăng xuất</button>
+                    </div>
+                </section>
+                <form id="account-auth-change" class="account-auth-form account-auth-change" aria-label="Đổi mật khẩu" hidden>
+                    <label for="account-auth-current-password">Mật khẩu hiện tại</label>
+                    <input id="account-auth-current-password" type="password" autocomplete="current-password" maxlength="256" required>
+                    <label for="account-auth-changed-password">Mật khẩu mới (ít nhất 10 ký tự)</label>
+                    <input id="account-auth-changed-password" type="password" autocomplete="new-password" minlength="10" maxlength="256" required>
+                    <label for="account-auth-confirm-password">Nhập lại mật khẩu mới</label>
+                    <input id="account-auth-confirm-password" type="password" autocomplete="new-password" minlength="10" maxlength="256" required>
+                    <input type="text" id="account-auth-password-user" autocomplete="username" hidden>
+                    <p class="account-auth-password-note">Sau khi đổi, bạn sẽ được đăng xuất và đăng nhập lại bằng mật khẩu mới.</p>
+                    <div class="account-auth-password-actions">
+                        <button id="account-auth-password-cancel" class="btn secondary" type="button">Hủy</button>
+                        <button class="btn primary" type="submit">Lưu mật khẩu mới</button>
+                    </div>
+                </form>
+                <p id="account-auth-message" role="alert" aria-live="polite"></p>
+            </div>
+        </section>
+    </div>
+
+    <div id="central-support-overlay" class="app-modal-overlay central-support-overlay" hidden>
+        <section class="app-modal-dialog central-support-dialog" role="dialog" aria-modal="true" aria-labelledby="central-support-title">
+            <header class="app-modal-header">
+                <div>
+                    <h2 id="central-support-title">Trung tâm hỗ trợ</h2>
+                    <p id="central-support-role">Hỗ trợ trực tiếp qua Hyperix Server</p>
+                </div>
+                <button id="central-support-close" class="btn secondary" type="button">Quay về ứng dụng</button>
+            </header>
+            <div class="central-support-body">
+                <p id="central-support-message" role="status" aria-live="polite"></p>
+                <div class="central-support-layout">
+                    <aside class="central-support-sidebar">
+                        <div class="central-admin-section-header"><h3>Ticket</h3><button id="central-support-refresh" class="btn secondary" type="button">Làm mới</button></div>
+                        <div id="central-support-list" class="central-support-list" role="list"></div>
+                        <details id="central-support-create-section">
+                            <summary>+ Gửi yêu cầu hỗ trợ</summary>
+                            <form id="central-support-create" class="central-support-form">
+                                <label>Tiêu đề <input id="central-support-subject" maxlength="255" minlength="3" required></label>
+                                <label>Loại vấn đề <select id="central-support-category">
+                                    <option value="GENERAL_HELP">Hỗ trợ chung</option><option value="ACCOUNT_SESSION">Đăng nhập / tài khoản</option>
+                                    <option value="AI_GENERATION">AI</option><option value="SCHEDULER">Lịch đăng</option>
+                                    <option value="PUBLISHING">Đăng bài</option><option value="PERFORMANCE">Hiệu năng</option>
+                                    <option value="PLATFORM_UI_CHANGED">Giao diện nền tảng thay đổi</option>
+                                    <option value="SELECTOR_FAILURE">Không tìm thấy thành phần giao diện</option>
+                                    <option value="SYSTEM_LOGIC">Xử lý hệ thống</option>
+                                    <option value="OTHER">Khác</option>
+                                </select></label>
+                                <label>Mức độ <select id="central-support-priority"><option value="NORMAL">Bình thường</option><option value="LOW">Thấp</option><option value="HIGH">Cao</option><option value="URGENT">Khẩn cấp</option></select></label>
+                                <label>Nội dung <textarea id="central-support-description" maxlength="12000" rows="4" required></textarea></label>
+                                <div class="central-support-diagnostics-box">
+                                    <label class="central-support-diagnostics-consent"><input id="central-support-diagnostics-opt-in" type="checkbox" checked> Gửi kèm thông tin chẩn đoán ứng dụng (khuyên dùng)</label>
+                                    <p>Chỉ gửi phiên bản, môi trường hệ thống ở mức tổng quát, trạng thái cấu hình và loại lỗi giao diện gần đây. Không gửi mật khẩu, token, IP, tên máy, đường dẫn, video hoặc log thô.</p>
+                                    <button id="central-support-diagnostics-review" class="btn secondary" type="button">Xem trước dữ liệu đính kèm</button>
+                                    <pre id="central-support-diagnostics-preview" class="central-support-diagnostics-preview" hidden></pre>
+                                </div>
+                                <button type="submit" class="btn primary">Gửi ticket</button>
+                            </form>
+                        </details>
+                    </aside>
+                    <div id="central-support-detail" class="central-support-detail" hidden>
+                        <h3 id="central-support-ticket-title"></h3>
+                        <p id="central-support-ticket-meta"></p>
+                        <details id="central-support-ticket-diagnostics" class="central-support-ticket-diagnostics" hidden>
+                            <summary>Thông tin chẩn đoán ứng dụng được người dùng gửi</summary>
+                            <pre id="central-support-ticket-diagnostics-text"></pre>
+                        </details>
+                        <div id="central-support-thread" class="central-support-thread" role="log"></div>
+                        <form id="central-support-reply" class="central-support-form">
+                            <label>Phản hồi <textarea id="central-support-reply-body" rows="3" maxlength="12000" required></textarea></label>
+                            <label id="central-support-internal-wrap" hidden><input id="central-support-internal" type="checkbox"> Ghi chú nội bộ (USER không thấy)</label>
+                            <button type="submit" class="btn primary">Gửi phản hồi</button>
+                        </form>
+                        <div id="central-support-actions" class="central-support-actions" hidden>
+                            <label>Trạng thái <select id="central-support-status"></select></label>
+                            <button id="central-support-save-status" class="btn secondary" type="button">Cập nhật trạng thái</button>
+                            <label id="central-support-assignee-wrap" hidden>Phân công <select id="central-support-assignee"></select></label>
+                            <button id="central-support-save-assignee" class="btn secondary" type="button" hidden>Lưu phân công</button>
+                            <button id="central-support-escalate" class="btn secondary" type="button" hidden>Chuyển cấp ADMIN</button>
+                        </div>
+                    </div>
+                    <p id="central-support-empty">Chọn ticket để xem và xử lý, hoặc tạo yêu cầu mới.</p>
+                </div>
+            </div>
+        </section>
     </div>
 
     <!-- Hộp thoại tùy chỉnh -->
     <div id="custom-modal" class="modal-overlay" style="display: none;">
-        <div class="modal-content glass">
+        <div class="modal-content glass" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-message">
             <h3 id="modal-title">Thông báo</h3>
             <p id="modal-message">Nội dung...</p>
             <input type="text" id="modal-input" style="display: none; width: 100%; margin-bottom: 20px; background: rgba(0,0,0,0.3); border: 1px solid var(--glass-border); color: var(--text-main); padding: 10px; border-radius: 6px;">
@@ -409,7 +637,28 @@ Kịch bản video:
     </div>
 
     <script src="/static/vi_locale.js?v=1.0.0"></script>
-    <script src="/static/script.js?v=3.3.1"></script>
-    <script src="/static/beta_updates.js?v=1.0.0"></script>
+    <script src="/static/schedule_planner.js"></script>
+    <script src="/static/schedule_calendar.js"></script>
+    <script src="/static/seo_scoring.js?v=1"></script>
+    <script src="/static/stt_batch_queue.js"></script>
+    <script src="/static/video_content_state.js"></script>
+    <script src="/static/ai_content_queue.js"></script>
+    <script src="/static/ai_job_client.js"></script>
+    <script src="/static/video_detail_layout.js"></script>
+    <script src="/static/prompt_store.js"></script>
+    <section id="native-admin-screen" class="native-admin-page" aria-label="Trung tâm quản trị AutoPost Pro" hidden></section>
+    <script src="/static/native_admin_portal.js?v=inscreen3"></script>
+    <script src="/static/native_support_portal.js?v=diagnostics1"></script>
+    <script src="/static/auth_dialog.js?v=profile2"></script>
+    <script src="/static/script.js?v=3.3.12"></script>
+    <script src="/static/workspace_enhancements.js?v=6"></script>
+    <script src="/static/ui_controls.js"></script>
+    <script src="/static/workspace_summary.js"></script>
+    <script src="/static/video_groups.js"></script>
+    <script src="/static/upload_flow_map.js"></script>
+    <script src="/static/upload_workspace.js"></script>
+    <script src="/static/publishing_workflow.js"></script>
+    <script src="/static/publish_stats.js"></script>
+    <script src="/static/beta_updates.js?v=1.0.1"></script>
 </body>
 </html>

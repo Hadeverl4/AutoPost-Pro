@@ -11,6 +11,7 @@
     let selectedTicketId = null;
     let sessionUser = null;
     let staffDirectory = [];
+    let staffReady=false;
     let pollTimer = null;
 
     const esc = (value) => String(value ?? '')
@@ -80,7 +81,7 @@
             return false;
         }
         sessionUser = data.user;
-        if (role !== 'ADMIN' && sessionUser.role !== role && sessionUser.role !== 'ADMIN') {
+        if (sessionUser.role !== role) {
             window.location.assign(portalForRole(sessionUser.role));
             return false;
         }
@@ -92,9 +93,23 @@
         window.location.assign('/');
     }
 
+    const completion=document.createElement('select');completion.className='portal-field';completion.setAttribute('aria-label','Nhóm trạng thái');
+    [['pending','Chưa hoàn tất'],['completed','Đã hoàn tất']].forEach(([value,label])=>completion.add(new Option(label,value)));
+    ticketList?.before(completion);completion.addEventListener('change',renderTicketList);
+    const kind=document.createElement('select');kind.className='portal-field';kind.setAttribute('aria-label','Loại yêu cầu');
+    [['CUSTOMER','Yêu cầu khách hàng'],['INTERNAL','Sự cố nội bộ']].forEach(([value,label])=>kind.add(new Option(label,value)));
+    if(role!=='USER'){ticketList?.before(kind);kind.addEventListener('change',renderTicketList);}
+    if(role==='SUPPORT'||role==='ADMIN'){
+        const incident=document.createElement('details');incident.className='portal-panel';
+        incident.innerHTML='<summary>Báo sự cố nội bộ</summary><form class="portal-form"><label>Tiêu đề<input name="subject" minlength="3" maxlength="255" required></label><label>Mô tả<textarea name="description" maxlength="12000" required></textarea></label><button type="submit" class="portal-btn primary">Gửi sự cố nội bộ</button></form>';
+        ticketList?.parentElement.prepend(incident);
+        incident.querySelector('form').addEventListener('submit',async event=>{event.preventDefault();const form=event.currentTarget,button=form.querySelector('button');button.disabled=true;
+            try{await request('/api/support/incidents',{method:'POST',body:JSON.stringify({...Object.fromEntries(new FormData(form)),category:'SYSTEM_LOGIC',priority:'NORMAL'})});form.reset();incident.open=false;kind.value='INTERNAL';completion.value='pending';await loadTickets();}
+            catch(error){showTransient(error.message);}finally{button.disabled=false;}});
+    }
     function filteredTickets() {
         const wanted = filter?.value || '';
-        return wanted ? tickets.filter(item => item.status === wanted) : tickets;
+        return tickets.filter(item=>(!wanted||item.status===wanted) && (['RESOLVED','CLOSED'].includes(item.status)===(completion.value==='completed')) && (item.kind || (item.related_entity_type==='INTERNAL_INCIDENT'?'INTERNAL':'CUSTOMER'))===kind.value);
     }
 
     function renderTicketList() {
@@ -182,18 +197,33 @@
         select.innerHTML = '<option value="">Chưa gán</option>' + staffDirectory
             .map(user => `<option value="${esc(user.id)}" ${user.id === current ? 'selected' : ''}>${esc(vi.label(user.role))} · ${esc(user.full_name || user.email)}</option>`)
             .join('');
+        if(current&&!staffDirectory.some(item=>item.id===current)){select.add(new Option('Giữ người phụ trách hiện tại',current));select.value=current;document.getElementById('assign-ticket')?.setAttribute('disabled','');}
     }
 
     function renderControls(ticket) {
+        const canWork=role==='USER' || ticket.can_work===true;
+        const terminal=['RESOLVED','CLOSED'].includes(ticket.status);
+        const canClose=ticket.can_close ?? (role==='ADMIN'||role==='SUPPORT'&&canWork);
+        messageForm?.toggleAttribute('hidden',!canWork || terminal);
+        staffControls?.toggleAttribute('hidden',role==='USER'||ticket.status==='CLOSED'||(!canWork&&!canClose));
+        document.getElementById('assign-ticket')?.toggleAttribute('disabled',!staffReady || role==='ADMIN');
+        let action=document.getElementById('ticket-lifecycle-action');
+        if(!action){action=document.createElement('button');action.id='ticket-lifecycle-action';action.className='portal-btn';ticketHead.after(action);}
+        action.hidden=!(role==='ADMIN'&&!canWork&&!terminal);
+        action.textContent='Tiếp quản kỹ thuật';
+        action.onclick=async()=>{try{await request(`/api/support/tickets/${encodeURIComponent(ticket.id)}/takeover`,{method:'POST'});await selectTicket(ticket.id);await loadTickets();}catch(error){showTransient(error.message);}};
+        let notice=document.getElementById('ticket-closed-notice');if(!notice){notice=document.createElement('p');notice.id='ticket-closed-notice';ticketHead.after(notice);}notice.hidden=!terminal;notice.textContent='Yêu cầu đã kết thúc. Hãy tạo yêu cầu mới nếu cần hỗ trợ thêm.';
+
         if (messageForm) messageForm.classList.remove('hidden');
         if (staffControls) staffControls.classList.remove('hidden');
         populateStaff(ticket);
         const statusSelect = document.getElementById('ticket-status');
+        if(statusSelect){const allowed=role==='ADMIN'?['FIX_IN_PROGRESS','FIX_READY','RESOLVED','CLOSED']:role==='SUPPORT'?['IN_PROGRESS','WAITING_USER','VERIFYING','RESOLVED','CLOSED']:[];for(const option of statusSelect.options){option.disabled=!allowed.includes(option.value)||(terminal||!canWork)&&option.value!=='CLOSED';option.hidden=option.disabled;}if((terminal||!canWork)&&canClose)statusSelect.value='CLOSED';}
         if (statusSelect && [...statusSelect.options].some(opt => opt.value === ticket.status)) {
             statusSelect.value = ticket.status;
         }
         const closeButton = document.getElementById('close-ticket');
-        if (closeButton) closeButton.disabled = ['CLOSED'].includes(ticket.status);
+        if (closeButton){closeButton.hidden=role==='USER'||ticket.status==='CLOSED';closeButton.disabled=!canClose;}
     }
 
     async function selectTicket(ticketId, {silent = false} = {}) {
@@ -229,9 +259,9 @@
         if (role !== 'SUPPORT' && role !== 'ADMIN') return;
         try {
             const data = await request('/api/support/staff');
-            staffDirectory = data.items || [];
+            staffDirectory = data.items || [];staffReady=true;
         } catch (error) {
-            showTransient(error.message);
+            staffReady=false;showTransient(error.message);
         }
     }
 
@@ -255,6 +285,7 @@
     filter?.addEventListener('change', renderTicketList);
 
     const newToggle = document.getElementById('new-ticket-toggle');
+    if(newToggle && role!=='USER')newToggle.hidden=true;
     const newForm = document.getElementById('new-ticket-form');
     newToggle?.addEventListener('click', () => newForm?.classList.toggle('hidden'));
     newForm?.addEventListener('submit', async event => {
@@ -314,7 +345,7 @@
     });
 
     document.getElementById('assign-ticket')?.addEventListener('click', async () => {
-        if (!selectedTicketId) return;
+        if (!selectedTicketId || !staffReady || role==='ADMIN') return;
         try {
             const value = document.getElementById('assign-user')?.value || null;
             await request(`/api/support/tickets/${encodeURIComponent(selectedTicketId)}/assign`, {

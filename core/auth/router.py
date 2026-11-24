@@ -106,7 +106,9 @@ def session_info(request: Request, db: Session = Depends(get_db)):
     try:
         user_id = uuid.UUID(str(raw_user_id))
         user = get_user_by_id(db, user_id)
-    except (TypeError, ValueError, SQLAlchemyError):
+    except SQLAlchemyError as error:
+        raise HTTPException(status_code=503, detail="Tạm thời không xác minh được phiên.") from error
+    except (TypeError, ValueError):
         request.session.clear()
         return {"success": True, "authenticated": False, "user": None}
     if user is None or not user.is_active:

@@ -115,6 +115,22 @@ class BatchProgressStateTests(unittest.TestCase):
         self.assertEqual(state["videos"][1]["status"], "queued")
         self.assertIsNone(state["current_video"])
 
+    def test_ai_recovery_clears_error_and_supplies_recovered_content(self):
+        initialize_batch_progress([SimpleNamespace(filename="retry.mp4", schedule_time="2099-01-01 12:00", platforms=["youtube"])])
+        update_batch_progress("ai_error", {"filename": "retry.mp4", "error": "Temporary failure"})
+        self.assertEqual(get_batch_state()["videos"][0]["ai_status"], "error")
+        update_batch_progress("ai_start", {"filename": "retry.mp4"})
+        video = get_batch_state()["videos"][0]
+        self.assertEqual(video["ai_status"], "running")
+        self.assertIsNone(video["error"])
+        recovered = {"youtube": {"title": "Keep title", "description": "Recovered description"}}
+        update_batch_progress("ai_success", {"filename": "retry.mp4", "content": recovered})
+        video = get_batch_state()["videos"][0]
+        self.assertEqual(video["ai_status"], "success")
+        self.assertEqual(video["content"], recovered)
+        self.assertIsNone(video["error"])
+        self.assertEqual(get_batch_state()["completed_videos"], 0)
+
     def test_get_batch_state_returns_deep_copy(self):
         batch = [
             SimpleNamespace(

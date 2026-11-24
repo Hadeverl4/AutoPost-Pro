@@ -10,12 +10,14 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 sources = [p for p in ROOT.iterdir() if p.is_file() and p.suffix.lower() == ".png" and p.name.startswith("Tivi cổ điển tải video giữa địa cầu")]
-if len(sources) != 1:
-    raise SystemExit("Expected exactly one owner-approved icon PNG in the project root")
 assets = ROOT / "web" / "assets"
 assets.mkdir(exist_ok=True)
-source = sources[0]
-shutil.copyfile(source, assets / "autopost-icon.png")
+canonical_source = assets / "autopost-icon.png"
+if len(sources) > 1:
+    raise SystemExit("Expected at most one owner-approved icon PNG in the project root")
+if sources:
+    shutil.copyfile(sources[0], canonical_source)
+source = canonical_source
 s = str(source).replace("'", "''")
 d = str(assets / "autopost-icon-256.png").replace("'", "''")
 ps = f"""

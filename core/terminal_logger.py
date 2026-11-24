@@ -1,6 +1,7 @@
 import time
 import sys
 from datetime import datetime
+from core.activity_log import emit
 
 
 def _safe_print(message: str):
@@ -29,12 +30,20 @@ def log_section(title: str):
     _safe_print("=" * 72)
     _safe_print(f"[{datetime.now().strftime('%H:%M:%S')}] {title}")
     _safe_print("=" * 72)
+    emit("info", "terminal", title)
 
 
 def log_line(status: str, area: str, message: str, elapsed: float = None):
     time_text = datetime.now().strftime("%H:%M:%S")
     suffix = f" | {format_duration(elapsed)}" if elapsed is not None else ""
     _safe_print(f"[{time_text}] [{status:<7}] [{area}] {message}{suffix}")
+    # Exception bodies and local profile/report paths stay in the developer console.
+    level = {"DONE": "success", "WARN": "warning", "ERROR": "error"}.get(status, "info")
+    if status in {"HEAL", "SAFE"} or area in {"Profile", "Report"} or message.startswith("Khởi tạo trình duyệt:"):
+        return
+    if status in {"ERROR", "WARN"}:
+        message = "Thao tác gặp lỗi. Xem trạng thái thao tác để biết thêm chi tiết."
+    emit(level, "terminal", f"[{status}] [{area}] {message}{suffix}")
 
 
 def timer_start() -> float:

@@ -1,4 +1,5 @@
 import unittest
+from types import SimpleNamespace
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -22,6 +23,26 @@ from core.content_quality.service import evaluate_content_version
 from core.db.base import Base
 from core.db.models import ContentQualityResult
 from core.db.session import get_db
+
+
+# Scores must not depend on the scripts saved on this machine (core/video_drafts.json):
+# the library corpus is switched off here; tests that need one build it themselves.
+_CORPUS_PATCHES = []
+from core.content_quality.corpus import library_corpus as _real_library_corpus  # noqa: E402
+
+
+def setUpModule():
+    from unittest.mock import patch as _patch
+    _CORPUS_PATCHES[:] = [_patch("core.content_quality.corpus.library_corpus", return_value=None),
+                          _patch("core.content_quality.router.library_corpus", return_value=None)]
+    for item in _CORPUS_PATCHES:
+        item.start()
+
+
+def tearDownModule():
+    for item in _CORPUS_PATCHES:
+        item.stop()
+
 
 
 class ContentQualityAlgorithmTests(unittest.TestCase):
@@ -73,6 +94,18 @@ class ContentQualityAlgorithmTests(unittest.TestCase):
         self.assertEqual(details["tiktok"]["score"], 0.0)
         self.assertFalse(details["x"]["within_internal_review_limit"])
         self.assertLess(result.platform_compliance, 100.0)
+
+    def test_keyword_coverage_is_measured_per_platform(self):
+        result = evaluate_quality(
+            "cat video grooming advice",
+            {"youtube": {"title": "cat grooming", "description": "grooming cats"},
+             "tiktok": {"description": "funny animals"}},
+            keywords=["cat", "grooming"],
+        )
+        self.assertEqual(result.keyword_coverage, 50.0)
+        self.assertEqual(result.details["keyword_coverage_by_platform"]["youtube"], 100.0)
+        self.assertEqual(result.details["keyword_coverage_by_platform"]["tiktok"], 0.0)
+        self.assertEqual(result.details["score_bands"]["good_from"], 75)
 
 
 class ContentQualityServiceTests(unittest.TestCase):
@@ -134,7 +167,7 @@ class ContentQualityServiceTests(unittest.TestCase):
 
         self.assertEqual(first.id, second.id)
         self.assertEqual(first.algorithm_name, "TFIDF_COSINE_CONTENT_RELEVANCE")
-        self.assertEqual(first.algorithm_version, "1.0")
+        self.assertEqual(first.algorithm_version, "1.3")
         self.assertGreater(float(first.relevance_score), 0.0)
         self.assertAlmostEqual(float(first.keyword_coverage), 100.0, places=2)
         self.assertIn(first.status, {"PASS", "NEEDS_REVIEW"})
@@ -304,6 +337,126 @@ class ContentQualityApiTests(unittest.TestCase):
             },
         )
         self.assertEqual(raw.status_code, 403)
+
+
+
+class ScoringReviewRegressionTests(unittest.TestCase):
+    """Fixes from the 2026-11-10 scoring review: NFC, whole-word keywords, limits, gate parity."""
+    SCRIPT = "Hướng dẫn nấu nồi chiên không dầu cho món gà giòn tại nhà, mẹo giữ thịt mềm"
+    TEXT = "Gà giòn bằng nồi chiên không dầu tại nhà, giữ thịt mềm với mẹo đơn giản #nauan"
+
+    def test_decomposed_vietnamese_scores_like_composed(self):
+        import unicodedata
+        from core.content_quality.algorithm import tokenize
+        self.assertEqual(tokenize(unicodedata.normalize("NFD", "Việt Nam sức khỏe")), ["việt", "nam", "sức", "khỏe"])
+        composed = evaluate_quality(self.SCRIPT, {"tiktok": {"description": self.TEXT}}, ["gà giòn"])
+        decomposed = evaluate_quality(unicodedata.normalize("NFD", self.SCRIPT),
+                                      {"tiktok": {"description": unicodedata.normalize("NFD", self.TEXT)}},
+                                      [unicodedata.normalize("NFD", "gà giòn")])
+        self.assertEqual(composed.overall_score, decomposed.overall_score)
+
+    def test_keywords_match_whole_words_only(self):
+        from core.content_quality.algorithm import keyword_coverage_score
+        self.assertEqual(keyword_coverage_score("Hẹn gặp lại các bạn vào ngày mai", ["ai"]), 0.0)
+        self.assertEqual(keyword_coverage_score("Dùng AI để viết mô tả", ["ai"]), 100.0)
+
+    def test_platform_limits_and_required_fields(self):
+        threads = evaluate_quality(self.SCRIPT, {"threads": {"description": self.TEXT + " x" * 300}})
+        self.assertEqual(threads.platform_compliance, 75.0)
+        title = evaluate_quality(self.SCRIPT, {"youtube": {"title": "t" * 101, "description": self.TEXT}})
+        self.assertEqual(title.platform_compliance, 75.0)
+        # Non-YouTube posts carry an empty title in the content model; it is not a missing field.
+        tiktok = evaluate_quality(self.SCRIPT, {"tiktok": {"title": "", "description": self.TEXT}})
+        self.assertEqual(tiktok.platform_compliance, 100.0)
+
+    def test_editor_and_approval_gate_agree(self):
+        from core.content_review import quality
+        content = {name: {"title": "", "description": self.TEXT if name == "tiktok" else ""}
+                   for name in ("youtube", "tiktok", "facebook", "instagram", "x", "threads")}
+        editor = evaluate_quality(self.SCRIPT, {"tiktok": {"description": self.TEXT}}, ["nồi chiên không dầu"])
+        gate = quality(self.SCRIPT, content, ["tiktok"], ["nồi chiên không dầu"])
+        self.assertEqual(round(editor.overall_score, 1), gate["overall"])
+        self.assertEqual(editor.platform_compliance, gate["platform"])
+
+    def test_gate_band_uses_the_rounded_score(self):
+        from unittest.mock import patch
+        from core import content_review
+        fake = SimpleNamespace(overall_score=49.96, relevance_score=50.0, keyword_coverage=None,
+                               platform_compliance=100.0, details={})
+        with patch.object(content_review, "evaluate_quality", return_value=fake):
+            result = content_review.quality("script", {"tiktok": {"description": "x"}})
+        self.assertEqual((result["overall"], result["band"]), (50.0, "fair"))
+
+
+
+class TfidfV13Tests(unittest.TestCase):
+    """Syllable pairs, library IDF and the copy check (algorithm 1.3)."""
+    SCRIPT = ("Hôm nay mình hướng dẫn các bạn làm gà chiên giòn bằng nồi chiên không dầu tại nhà, "
+              "mẹo giữ thịt mềm và da giòn lâu")
+    GOOD = "Gà chiên giòn bằng nồi chiên không dầu: mẹo giữ thịt mềm, da giòn lâu ngay tại nhà #nauan"
+    LIBRARY = ["Hướng dẫn các bạn nấu ăn tại nhà hôm nay", "Các bạn ơi hôm nay mình làm bánh",
+               "Hôm nay các bạn cùng mình đi chợ", "Mẹo nấu ăn nhanh cho các bạn", "Hôm nay mình review nồi cơm điện"]
+
+    def test_terms_add_syllable_pairs_within_a_phrase(self):
+        from core.content_quality.algorithm import terms
+        found = terms("Nồi chiên không dầu, #nồi_chiên giòn")
+        self.assertIn("nồi chiên", found)
+        self.assertIn("không dầu", found)
+        self.assertNotIn("dầu nồi", found)  # The comma and # end the phrase.
+        self.assertNotIn("không", found)    # Stop word alone is dropped; the pair keeps it.
+        self.assertNotIn("của các", terms("của các"))  # A pair of stop words is dropped.
+
+    def test_library_idf_used_from_five_scripts(self):
+        from core.content_quality.algorithm import Corpus
+        small = evaluate_quality(self.SCRIPT, {"tiktok": {"description": self.GOOD}}, corpus=Corpus(self.LIBRARY[:3]))
+        self.assertEqual(small.details["idf_source"], {"mode": "pair", "documents": 2})
+        library = evaluate_quality(self.SCRIPT, {"tiktok": {"description": self.GOOD}}, corpus=Corpus(self.LIBRARY))
+        self.assertEqual(library.details["idf_source"], {"mode": "library", "documents": 6})
+        # Words every script shares ("hôm nay", "các bạn") weigh less, so on-topic text scores higher.
+        self.assertGreater(library.relevance_score, small.relevance_score)
+        off = evaluate_quality(self.SCRIPT, {"tiktok": {"description": "Cá kho tộ đậm đà chuẩn vị miền Tây #nauan"}},
+                               corpus=Corpus(self.LIBRARY))
+        self.assertEqual(off.relevance_score, 0.0)
+
+    def test_copied_script_is_flagged_but_not_rescored(self):
+        copy = "Hôm nay mình hướng dẫn các bạn làm gà chiên giòn bằng nồi chiên không dầu tại nhà"
+        result = evaluate_quality(self.SCRIPT, {"tiktok": {"description": copy}})
+        self.assertEqual(result.details["copied_platforms"], ["tiktok"])
+        self.assertIn("COPIED_FROM_SCRIPT", result.details["warnings"])
+        own = evaluate_quality(self.SCRIPT, {"tiktok": {"description": self.GOOD}})
+        self.assertEqual(own.details["copied_platforms"], [])
+        short = evaluate_quality(self.SCRIPT, {"tiktok": {"description": "gà chiên giòn"}})
+        self.assertIsNone(short.details["script_overlap_by_platform"]["tiktok"])  # Too short to judge.
+
+    def test_library_corpus_reads_drafts_and_rebuilds_on_change(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        from core import video_drafts
+        from core.content_quality import corpus as corpus_module
+        store = Path(tempfile.mkdtemp()) / "video_drafts.json"
+        store.write_text(json.dumps({"a.mp4": {"script": "một"}, "b.mp4": {"script": " "}, "c.mp4": {"yt_title": "x"}}), encoding="utf-8")
+        with patch.object(video_drafts, "STORE", store), patch.dict(corpus_module._cache, {"key": None, "corpus": None}):
+            first = _real_library_corpus()
+            self.assertEqual(first.size, 1)
+            self.assertIs(_real_library_corpus(), first)  # Cached while the file is unchanged.
+            store.write_text(json.dumps({"a.mp4": {"script": "một"}, "b.mp4": {"script": "hai"}}), encoding="utf-8")
+            self.assertEqual(_real_library_corpus().size, 2)
+
+    def test_approval_asks_to_confirm_copied_content(self):
+        from unittest.mock import patch
+        from core import content_review
+        copied = {"overall": 80.0, "relevance": 90.0, "keywords": None, "platform": 100.0, "band": "good",
+                  "warnings": ["COPIED_FROM_SCRIPT"], "copied": True}
+        video = {"filename": "clip.mp4", "script": "s",
+                 "content": {name: {"title": "", "description": "d"} for name in ("youtube", "tiktok", "facebook", "instagram", "x", "threads")}}
+        with patch.object(content_review, "quality", return_value=copied), \
+             patch.object(content_review, "_load", return_value={}), patch.object(content_review, "_save"), \
+             patch.object(content_review, "_with_platforms", side_effect=lambda owner, videos: [(v, set()) for v in videos]):
+            with self.assertRaisesRegex(ValueError, "chép nguyên kịch bản"):
+                content_review.approve("me", [video])
+            content_review.approve("me", [video], confirm_low=["clip.mp4"])
 
 
 if __name__ == "__main__":

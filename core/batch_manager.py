@@ -8,6 +8,7 @@ from typing import Any, Callable, Dict, List, Optional
 from core.ai_service import AIGenerationError, generate_content_sync
 from core.batch_control import BatchStoppedError, is_stop_requested
 from core.config import PROJECT_ROOT, SCREENSHOTS_DIR
+from core.video_drafts import load_drafts, save_draft
 from core.excel_utils import load_video_scripts
 from core.models import BatchItem, VideoData
 from core.schedule_policy import build_violation_message
@@ -114,7 +115,7 @@ def _run_platform_step(
     )
     log_line("START", platform, f"Bat dau xu ly: {video_name}")
     try:
-        runner()
+        receipt = runner()
         elapsed = timer_elapsed(step_timer)
         finished_at = datetime.now().isoformat(timespec="seconds")
         results.append(
@@ -126,6 +127,7 @@ def _run_platform_step(
                 "finished_at": finished_at,
                 "duration": format_duration(elapsed),
                 "error": "",
+                "receipt": receipt if receipt in ("published", "scheduled", "submitted_unverified") else "",
             }
         )
         _emit_progress(
@@ -187,7 +189,20 @@ def _sleep_interruptible(seconds: float):
         time.sleep(min(0.5, max(0.0, seconds - (time.time() - started))))
 
 
-def run_batch_task_v2(
+def run_batch_task_v2(batch, click_post=True, pipeline_start_time=None, profile="browser_profile", auto_shutdown=False, progress_callback=None):
+    # Account login, persistent workers and legacy batch share process environment.
+    from core.publishing.browser_adapter import _BROWSER_EXECUTION_LOCK
+    with _BROWSER_EXECUTION_LOCK:
+        _raise_if_stopped()
+        previous=os.environ.get("ACTIVE_BROWSER_PROFILE")
+        try:
+            return _run_batch_task_v2(batch,click_post,pipeline_start_time,profile,auto_shutdown,progress_callback)
+        finally:
+            if previous is None:os.environ.pop("ACTIVE_BROWSER_PROFILE",None)
+            else:os.environ["ACTIVE_BROWSER_PROFILE"]=previous
+
+
+def _run_batch_task_v2(
     batch: List[BatchItem],
     click_post: bool = True,
     pipeline_start_time: float = None,
@@ -214,21 +229,13 @@ def run_batch_task_v2(
             raise ValueError(f"{item.filename}: {violation_message}")
 
     from playwright.sync_api import sync_playwright
+    from core.runtime_paths import CHROME_LAUNCH_ARGS
 
     results = []
     project_root = PROJECT_ROOT
     user_data_dir = os.path.join(project_root, profile)
 
-    launch_args = [
-        "--start-maximized",
-        "--test-type",
-        "--disable-blink-features=AutomationControlled",
-        "--disable-background-networking",
-        "--disable-component-update",
-        "--disable-default-apps",
-        "--disable-sync",
-        "--disable-features=Translate,MediaRouter,OptimizationHints",
-    ]
+    launch_args = list(CHROME_LAUNCH_ARGS)
 
     with sync_playwright() as p:
         browser_context = None
@@ -380,7 +387,10 @@ def run_batch_task_v2(
 
     success_count = sum(1 for r in results if r["status"] == "success")
     error_count = sum(1 for r in results if r["status"] == "error")
-    _save_batch_report(results)
+    try:
+        _save_batch_report(results)
+    except OSError:
+        log_line("WARN", "Report", "Không ghi được báo cáo cục bộ; đã giữ kết quả đăng trong app.")
 
     elapsed_time = time.time() - pipeline_start_time
     log_section("HOAN TAT TOAN BO TIEN TRINH")
@@ -392,6 +402,8 @@ def run_batch_task_v2(
         log_line("INFO", "Shutdown", "He thong se tu dong tat may tinh sau 60 giay.")
         log_line("INFO", "Shutdown", "Go 'shutdown /a' trong CMD/Terminal de huy bo.")
         os.system("shutdown /s /t 60")
+
+    return results
 
 
 def smart_prepare_and_run_task(
@@ -414,95 +426,68 @@ def smart_prepare_and_run_task(
         if violation_message:
             raise ValueError(f"{item.filename}: {violation_message}")
 
-    for idx, item in enumerate(batch):
-        _raise_if_stopped()
-        missing_fields = _get_missing_content_fields(item)
-        if missing_fields:
+    drafts = load_drafts()
+    pending = list(enumerate(batch))
+    failures = {}
+    for recovery_round in range(2):
+        retry_items = []
+        for idx, item in pending:
+            _raise_if_stopped()
+            missing_fields = _get_missing_content_fields(item)
+            if not missing_fields:
+                _emit_progress(progress_callback, "ai_ready", filename=item.filename, index=idx, total=len(batch))
+                ready_batch.append(item)
+                failures.pop(item.filename, None)
+                continue
+            if recovery_round:
+                _sleep_interruptible(8.0)
+                log_line("INFO", "AI", f"Quay lai bu noi dung cho video loi: {item.filename}")
             ai_timer = timer_start()
-            _emit_progress(
-                progress_callback,
-                "ai_start",
-                filename=item.filename,
-                index=idx,
-                total=len(batch),
-            )
-            log_line(
-                "START",
-                "AI",
-                f"[{idx + 1}/{len(batch)}] Bu noi dung con thieu cho: {item.filename} | "
-                f"{', '.join(missing_fields)}",
-            )
+            _emit_progress(progress_callback, "ai_start", filename=item.filename, index=idx, total=len(batch))
             try:
-                _raise_if_stopped()
-                script_content = scripts.get(item.filename, "")
+                draft = drafts.get(item.filename, {})
+                script_content = draft.get("script", scripts.get(item.filename, ""))
                 v_data = VideoData(filename=item.filename, script=script_content)
                 gen_data = generate_content_sync(v_data, prompt)
                 _merge_generated_content(item, gen_data)
-
+                # Persist partial successes too; recovery only fills fields still empty.
+                current = load_drafts().get(item.filename, {})
+                fields = {}
+                for platform, prefix in [("youtube", "yt"), ("tiktok", "tt"), ("facebook", "fb"),
+                                         ("instagram", "ig"), ("x", "x"), ("threads", "th")]:
+                    for field, suffix in [("description", "desc"), ("title", "title")]:
+                        key = f"{prefix}_{suffix}"
+                        value = _content(getattr(item.content, platform), field)
+                        if (field == "description" or platform == "youtube") and value.strip() and not current.get(key, "").strip():
+                            fields[key] = value
+                if fields:
+                    save_draft(item.filename, fields)
                 still_missing = _get_missing_content_fields(item)
                 if still_missing:
-                    raise ValueError(
-                        f"AI chua bu du noi dung cho {item.filename}: {', '.join(still_missing)}"
-                    )
-
-                log_line("DONE", "AI", f"Da bu du noi dung cho: {item.filename}", timer_elapsed(ai_timer))
-                _emit_progress(
-                    progress_callback,
-                    "ai_success",
-                    filename=item.filename,
-                    index=idx,
-                    total=len(batch),
-                )
+                    raise ValueError(f"AI chua bu du noi dung: {', '.join(still_missing)}")
+                _emit_progress(progress_callback, "ai_success", filename=item.filename, index=idx,
+                               total=len(batch), content=item.content.model_dump())
                 ready_batch.append(item)
+                failures.pop(item.filename, None)
+                log_line("DONE", "AI", f"Da bu du noi dung cho: {item.filename}", timer_elapsed(ai_timer))
             except BatchStoppedError:
-                log_line("STOP", "AI", f"Da dung trong luc tao noi dung cho: {item.filename}", timer_elapsed(ai_timer))
                 raise
-            except AIGenerationError as e:
-                log_line("ERROR", "AI", f"Loi khi tao noi dung cho {item.filename}: {e}", timer_elapsed(ai_timer))
-                # Auth/permission and rejected-request failures are global/configuration
-                # problems. Continuing the other videos would only repeat the same
-                # deterministic failure, so fail the batch immediately.
-                if e.error_code in {"AUTH_OR_PERMISSION", "REQUEST_REJECTED"}:
+            except Exception as error:
+                code = getattr(error, "error_code", None) or "AI_ERROR"
+                _emit_progress(progress_callback, "ai_error", filename=item.filename, index=idx,
+                               total=len(batch), error_code=code, error=str(error), content=item.content.model_dump())
+                if code in {"AUTH_OR_PERMISSION", "REQUEST_REJECTED", "QUOTA_EXHAUSTED", "BILLING_REQUIRED"}:
                     raise
-
-                ai_failures.append(
-                    {
-                        "filename": item.filename,
-                        "error_code": e.error_code or "AI_ERROR",
-                        "error": str(e),
-                    }
-                )
-                _emit_progress(
-                    progress_callback,
-                    "ai_error",
-                    filename=item.filename,
-                    index=idx,
-                    total=len(batch),
-                    error_code=e.error_code or "AI_ERROR",
-                    error=str(e),
-                )
-                log_line(
-                    "SKIP",
-                    "AI",
-                    f"Bo qua buoc dang cho {item.filename} vi noi dung van con thieu.",
-                )
-                if e.error_code in {"TIMEOUT", "PROVIDER_TEMPORARY", "RATE_LIMIT", "PROVIDER_ERROR"}:
-                    log_line("WAIT", "AI", "Nghi 8 giay truoc video tiep theo de giam tai provider.")
-                    _sleep_interruptible(8.0)
-                continue
-            except Exception as e:
-                log_line("ERROR", "AI", f"Loi khi tao noi dung cho {item.filename}: {e}", timer_elapsed(ai_timer))
-                raise
-        else:
-            log_line("SKIP", "AI", f"[{idx + 1}/{len(batch)}] Da du noi dung: {item.filename}")
-            _emit_progress(
-                progress_callback,
-                "ai_ready",
-                filename=item.filename,
-                index=idx,
-                total=len(batch),
-            )
-            ready_batch.append(item)
+                failures[item.filename] = {"filename": item.filename, "error_code": code, "error": str(error)}
+                retry_items.append((idx, item))
+                log_line("ERROR", "AI", f"{item.filename}: {error}", timer_elapsed(ai_timer))
+        pending = retry_items
+        if not pending:
+            break
+    ai_failures = list(failures.values())
+    # Keep the original video order when handing the recovered batch to publishing.
+    ready_names = {item.filename for item in ready_batch}
+    ready_batch = [item for item in batch if item.filename in ready_names]
 
     if ai_failures:
         failed_names = ", ".join(item["filename"] for item in ai_failures)

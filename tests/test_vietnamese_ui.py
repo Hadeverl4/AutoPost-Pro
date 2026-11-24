@@ -48,7 +48,7 @@ class VietnameseUiContractTests(unittest.TestCase):
 
     def test_status_translation_must_not_mutate_contract_values(self):
         source = (WEB / "support_portal.js").read_text(encoding="utf-8")
-        self.assertIn("item.status === wanted", source)
+        self.assertRegex(source, r"item\.status\s*===\s*wanted")
         self.assertIn("status: 'CLOSED'", source)
         self.assertIn("role !== 'SUPPORT'", source)
         self.assertIn("vi.label(ticket.status)", source)

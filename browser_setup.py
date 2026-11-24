@@ -3,7 +3,7 @@ from playwright.sync_api import sync_playwright
 import os
 import sys
 
-from core.runtime_paths import profile_path
+from core.runtime_paths import CHROME_LAUNCH_ARGS, profile_path
 
 # Thiết lập encoding UTF-8 cho console Windows để in ký tự Tiếng Việt không bị lỗi
 if sys.platform.startswith('win'):
@@ -12,7 +12,18 @@ if sys.platform.startswith('win'):
     except Exception:
         pass
 
-def setup_browser_profile():
+PLATFORM_SETUP_URLS = {
+    "youtube": "https://studio.youtube.com",
+    "tiktok": "https://www.tiktok.com/creator-center/upload",
+    "facebook": "https://business.facebook.com/latest/reels_composer/",
+    "instagram": "https://business.facebook.com/latest/reels_composer/",
+    "x": "https://x.com/compose/post",
+    "threads": "https://www.threads.net/",
+}
+
+
+def setup_browser_profile(platform=None):
+    url = PLATFORM_SETUP_URLS[platform] if platform is not None else None
     # 1. Tạo một thư mục có tên "browser_profile" nằm chung chỗ với file code 
     # để lưu toàn bộ dữ liệu đăng nhập (giống như 1 bản clone của Chrome)
     profile_name = os.environ.get("ACTIVE_BROWSER_PROFILE", "browser_profile")
@@ -28,15 +39,7 @@ def setup_browser_profile():
             headless=False,         # False nghĩa là HIỂN THỊ giao diện để bạn thao tác
             channel="chrome",       # Sử dụng thẳng nhân Chrome thật có trên máy bạn
             no_viewport=True,       # Mở full màn hình
-            args=[
-                "--start-maximized",
-                "--disable-blink-features=AutomationControlled",
-                "--disable-background-networking",
-                "--disable-component-update",
-                "--disable-default-apps",
-                "--disable-sync",
-                "--disable-features=Translate,MediaRouter,OptimizationHints"
-            ],
+            args=list(CHROME_LAUNCH_ARGS),  # Same flags as posting (core/runtime_paths.py)
             ignore_default_args=["--enable-automation"] # Ẩn thanh cảnh báo tự động hóa và thuộc tính webdriver
         )
         
@@ -44,6 +47,17 @@ def setup_browser_profile():
         page = browser_context.pages[0]
         page.set_default_navigation_timeout(0)
         page.set_default_timeout(0)
+        if url:
+            from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+            try:
+                page.goto(url, wait_until="domcontentloaded", timeout=45000)
+            except PlaywrightTimeoutError:
+                print("Trang đang tải chậm. Bạn có thể tiếp tục thao tác trong trình duyệt.")
+            from core.account_identity import capture_connection
+            print("Đăng nhập đúng tài khoản rồi dùng bảng Kết nối với AutoPost Pro để hoàn tất.")
+            identity = capture_connection(browser_context, platform)
+            browser_context.close()
+            return identity
         print("🌐 Đang mở tab YouTube Studio...")
         page.goto("https://studio.youtube.com")
         

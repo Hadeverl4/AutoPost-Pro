@@ -24,6 +24,21 @@ from core.db.session import get_db
 
 
 class AuthServiceTests(unittest.TestCase):
+    def test_session_lookup_outage_preserves_session_cookie(self):
+        from types import SimpleNamespace
+        from uuid import uuid4
+        from fastapi import HTTPException
+        from sqlalchemy.exc import SQLAlchemyError
+        from core.auth.router import session_info
+
+        session = {"user_id": str(uuid4())}
+        request = SimpleNamespace(session=session.copy())
+        with patch("core.auth.router.get_user_by_id", side_effect=SQLAlchemyError("fixture outage")):
+            with self.assertRaises(HTTPException) as error:
+                session_info(request, db=None)
+        self.assertEqual(error.exception.status_code, 503)
+        self.assertEqual(request.session, session)
+
     def setUp(self):
         self.engine = create_engine("sqlite+pysqlite:///:memory:", future=True)
         Base.metadata.create_all(self.engine)
@@ -234,6 +249,37 @@ class AuthApiTests(unittest.TestCase):
         response = self.login("viewer@example.com", "viewer-password-123")
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.client.get("/api/auth/users").status_code, 403)
+
+    def test_multiple_devices_keep_independent_sessions_and_roles(self):
+        # Two independent browser cookie jars against the same auth API + DB.
+        with TestClient(self.client.app) as device_b:
+            admin_login = self.login("admin@example.com", "admin-password-123")
+            self.assertEqual(admin_login.status_code, 200)
+            self.assertEqual(device_b.get("/api/auth/session").json()["authenticated"], False)
+            viewer_login = device_b.post("/api/auth/login", json={
+                "email": "viewer@example.com", "password": "viewer-password-123"})
+            self.assertEqual(viewer_login.status_code, 200)
+            self.assertEqual(self.client.get("/api/auth/me").json()["user"]["role"], "ADMIN")
+            self.assertEqual(device_b.get("/api/auth/me").json()["user"]["role"], "VIEWER")
+            self.assertEqual(self.client.get("/api/auth/users").status_code, 200)
+            self.assertEqual(device_b.get("/api/auth/users").status_code, 403)
+            self.assertEqual(device_b.post("/api/auth/logout").status_code, 200)
+            self.assertEqual(device_b.get("/api/auth/me").status_code, 401)
+            self.assertEqual(self.client.get("/api/auth/me").status_code, 200)
+
+    def test_support_account_logs_in_independently_on_two_devices(self):
+        with self.SessionLocal() as db:
+            create_user(db, "support-two@example.com", "support-password-123",
+                        "SUPPORT", "Support Agent")
+        with TestClient(self.client.app) as second_device:
+            for client in (self.client, second_device):
+                response = client.post("/api/auth/login", json={
+                    "email": "support-two@example.com", "password": "support-password-123"})
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()["user"]["role"], "SUPPORT")
+            self.client.post("/api/auth/logout")
+            self.assertEqual(self.client.get("/api/auth/me").status_code, 401)
+            self.assertEqual(second_device.get("/api/auth/me").status_code, 200)
 
     def test_admin_can_create_user_but_cannot_assign_legacy_role(self):
         self.assertEqual(self.login("admin@example.com", "admin-password-123").status_code, 200)

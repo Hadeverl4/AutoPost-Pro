@@ -96,6 +96,8 @@ def schedule_payload(schedule):
                 ),
                 "max_attempts": target.max_attempts,
                 "target_options": target.target_options or {},
+                "scheduled_for": (target.target_options or {}).get("scheduled_for",_iso(schedule.scheduled_for)),
+                "timezone": (target.target_options or {}).get("timezone",schedule.timezone),
             }
             for target in schedule.targets
         ],
@@ -205,6 +207,8 @@ def add_schedule(
             "platform_account_id": target.platform_account_id,
             "max_attempts": target.max_attempts,
             "target_options": target.target_options,
+            "scheduled_for": target.scheduled_for,
+            "timezone": target.timezone,
         }
         for target in req.targets
     ]

@@ -62,14 +62,24 @@ def load_video_scripts() -> Dict[str, str]:
         print(f"⚠️ Không thể đọc {EXCEL_PATH}: {e}")
     return script_map
 
-def list_upload_videos() -> List[VideoData]:
-    script_map = load_video_scripts()
-    videos = []
-    if not os.path.exists(UPLOADS_DIR):
-        return videos
+VIDEO_EXTENSIONS = (".mp4", ".mov", ".avi", ".mkv", ".webm")
 
-    for filename in sorted(os.listdir(UPLOADS_DIR)):
-        if filename.lower().endswith((".mp4", ".mov", ".avi", ".mkv", ".webm")):
-            if filename in script_map:
-                videos.append(VideoData(filename=filename, script=script_map[filename]))
-    return videos
+
+def upload_video_names() -> List[str]:
+    """The uploads directory is the source of truth for available videos."""
+    if not os.path.exists(UPLOADS_DIR):
+        return []
+    return [name for name in sorted(os.listdir(UPLOADS_DIR)) if name.lower().endswith(VIDEO_EXTENSIONS)]
+
+
+def library_signature(names) -> str:
+    """Changes whenever a video is added, removed or renamed; lets the UI skip needless rescans."""
+    import hashlib
+    return hashlib.sha1("\n".join(names).encode("utf-8")).hexdigest()
+
+
+def list_upload_videos() -> List[VideoData]:
+    # Excel only supplies optional existing scripts; never require users
+    # to manually enter a new filename before seeing the video.
+    script_map = load_video_scripts()
+    return [VideoData(filename=name, script=script_map.get(name, "")) for name in upload_video_names()]

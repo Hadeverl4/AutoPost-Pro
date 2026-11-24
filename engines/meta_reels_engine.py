@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 import time
 import datetime
@@ -8,12 +9,20 @@ from engines.text_formatter import extract_and_append_hashtags
 from engines.human_behavior import HumanBehavior
 from core.error_tracker import log_error, check_mitigation
 from core.locator_healer import LocatorHealer, LocatorIntent
+from core.batch_control import BATCH_STOP_EVENT, BatchStoppedError
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 if sys.platform.startswith('win'):
     try:
         sys.stdout.reconfigure(encoding='utf-8')
     except Exception:
         pass
+
+
+def wait_for_composer(seconds):
+    if BATCH_STOP_EVENT.wait(seconds):
+        raise BatchStoppedError("Tiến trình Meta đã được dừng theo yêu cầu.")
+
 
 class MetaReelsEngine(BaseEngine):
     META_SCHEDULE_MAX_DAYS_AHEAD = 28
@@ -24,18 +33,9 @@ class MetaReelsEngine(BaseEngine):
     def locator_healer(self):
         return LocatorHealer(self.page, "Meta")
 
-    def is_footer_button(self, box, viewport_width, viewport_height):
-        if not box:
-            return False
-        return box["y"] > viewport_height * 0.65 and box["x"] > viewport_width * 0.35
-
-    def browser_viewport(self):
-        try:
-            return self.page.evaluate(
-                "() => ({ width: window.innerWidth, height: window.innerHeight })"
-            )
-        except Exception:
-            return self.page.viewport_size or {"width": 1280, "height": 720}
+    def composer(self):
+        dialogs = self.page.get_by_role("dialog")
+        return dialogs.last if dialogs.count() else self.page
 
     def validate_schedule_time(self, schedule_time: str):
         target_time = datetime.datetime.strptime(schedule_time, "%Y-%m-%d %H:%M")
@@ -58,59 +58,27 @@ class MetaReelsEngine(BaseEngine):
         return target_time
 
     def click_visible_next_button(self):
-        next_btn_selector = (
-            "button:has-text('Next'):not([disabled]), "
-            "button:has-text('Tiếp'):not([disabled]), "
-            "div[role='button']:has-text('Next'):not([aria-disabled='true']):not([aria-disabled='disabled']), "
-            "div[role='button']:has-text('Tiếp'):not([aria-disabled='true']):not([aria-disabled='disabled'])"
-        )
-        viewport = self.browser_viewport()
-        candidates = []
-        for button in self.page.locator(next_btn_selector).all():
-            try:
-                if not button.is_visible() or not button.is_enabled():
-                    continue
-                box = button.bounding_box()
-                if (
-                    self.is_footer_button(box, viewport["width"], viewport["height"])
-                    and box["x"] < viewport["width"]
-                    and box["y"] < viewport["height"]
-                ):
-                    candidates.append((box["x"] + box["y"], box, button))
-            except Exception:
+        next_name = re.compile(r"^(?:Next|Next step|Continue|Tiếp|Tiếp theo|Tiếp tục|Kế tiếp|Bước tiếp theo)$", re.IGNORECASE)
+        for button in reversed(self.composer().get_by_role("button", name=next_name).all()):
+            if not button.is_visible() or not button.is_enabled():
                 continue
-
-        candidates.sort(key=lambda item: item[0], reverse=True)
-        if candidates:
-            _, box, button = candidates[0]
-            text = button.inner_text().strip().replace(chr(8203), "")
-            print(f"👉 [Meta] Nút Next footer '{text}' tại {box}")
-            HumanBehavior.click(self.page, button)
-            return True
-
-        intent = LocatorIntent(
-            action="next",
-            selectors=[next_btn_selector, "button", "div[role='button']"],
-            texts=["Next", "Tiếp", "Tiếp tục"],
-            roles=["button"],
-            aria_labels=["Next", "Tiếp", "Tiếp tục"],
-            region="footer-right",
-            negative_terms=["Back", "Quay lại", "Cancel", "Hủy"],
-            threshold=55,
-        )
-        return self.locator_healer().click(
-            intent,
-            clicker=lambda locator: HumanBehavior.click(self.page, locator),
-        )
+            try:
+                button.click(timeout=1500)
+                return True
+            except PlaywrightTimeoutError:
+                continue
+        return False
 
     def wait_and_click_next(self, step_name, timeout_ms=120000):
         print(f"⏳ Đang chờ nút '{step_name}' sẵn sàng...")
-        start_time = time.time()
-        while time.time() - start_time < (timeout_ms / 1000):
+        deadline = time.monotonic() + timeout_ms / 1000
+        while time.monotonic() < deadline:
+            if self.step_visible("Share"):
+                return False
             if self.click_visible_next_button():
                 print(f"✅ Đã bấm nút '{step_name}'.")
                 return True
-            time.sleep(2)
+            wait_for_composer(0.5)
         raise Exception(f"❌ Quá thời gian chờ nút '{step_name}' sẵn sàng.")
 
     def wait_for_video_processing(self, timeout_ms=20000):
@@ -156,51 +124,52 @@ class MetaReelsEngine(BaseEngine):
         print("⚠️ [Meta] Kiểm tra bản quyền vẫn đang chạy nhưng được đánh dấu không bắt buộc; tiếp tục an toàn.")
         return False
 
-    def wait_for_step(self, step_name_en, step_name_vi, timeout=20000):
+    def step_visible(self, step_name_en):
+        composer = self.composer()
         if step_name_en == "Edit":
             step_selectors = [
-                "button:has-text('Tối ưu hóa')",
-                "button:has-text('Optimize')",
-                "button:has-text('Cắt')",
-                "button:has-text('Crop')",
+                "text='Tối ưu hóa'", "text='Optimize'", "text='Cắt'", "text='Crop'",
+                "text='Chỉnh sửa video'", "text='Edit video'",
+                "[role='button'][aria-label='Crop']", "[role='button'][aria-label='Cắt']",
+                "button[aria-label='Crop']", "button[aria-label='Cắt']",
                 "input[placeholder*='âm thanh']",
                 "input[placeholder*='audio']",
             ]
-        elif step_name_en == "Share":
-            step_selectors = [
-                "text='Lựa chọn lịch đăng'",
-                "text='Publishing options'",
-                "button:has-text('Chia sẻ ngay')",
-                "button:has-text('Publish now')",
-                "button:has-text('Lưu làm bản nháp')",
-                "button:has-text('Save as draft')",
-            ]
+            active_name = re.compile(r"^(?:Edit|Chỉnh sửa)$", re.IGNORECASE)
         else:
             step_selectors = [
-                f"div:has-text('{step_name_vi}'), "
-                f"div:has-text('{step_name_en}')"
+                "text='Lựa chọn lịch đăng'",
+                "text='Tùy chọn đăng'",
+                "text='Tùy chọn đăng bài'",
+                "text='Publishing options'",
+                "text='Scheduling options'",
+                "text='Chia sẻ ngay'", "text='Publish now'", "text='Share now'",
+                "text='Lưu làm bản nháp'", "text='Save as draft'",
             ]
+            active_name = re.compile(r"^(?:Share|Publish|Chia sẻ|Đăng tải)$", re.IGNORECASE)
+        active = composer.locator("[aria-current='step'], [role='tab'][aria-selected='true']").filter(has_text=active_name)
+        return any(candidate.is_visible() for candidate in active.all()) or any(
+            candidate.is_visible() for selector in step_selectors for candidate in composer.locator(selector).all()
+        )
 
-        viewport = self.page.viewport_size
-        viewport_width = viewport["width"] if viewport else 1280
-        deadline = time.time() + (timeout / 1000)
-
-        while time.time() < deadline:
-            for selector in step_selectors:
-                try:
-                    for candidate in self.page.locator(selector).all():
-                        if not candidate.is_visible():
-                            continue
-                        box = candidate.bounding_box()
-                        if box and box["x"] < viewport_width * 0.65:
-                            print(f"✅ Đã chuyển sang bước: {step_name_vi}/{step_name_en}")
-                            return True
-                except Exception:
-                    continue
-            time.sleep(0.5)
-
-        print(f"⚠️ Đợi chuyển sang bước {step_name_vi} bị timeout.")
-        return False
+    def reach_share(self, transition_timeout=30):
+        if self.step_visible("Share"):
+            return
+        if not self.step_visible("Edit"):
+            self.wait_and_click_next("Chi tiết → Chỉnh sửa")
+            deadline = time.monotonic() + transition_timeout
+            while not (self.step_visible("Edit") or self.step_visible("Share")):
+                if time.monotonic() >= deadline:
+                    raise ValueError("Facebook chưa xác nhận đã sang bước Chỉnh sửa. Đã dừng trước khi đặt lịch.")
+                wait_for_composer(0.25)
+        if self.step_visible("Share"):
+            return
+        self.wait_and_click_next("Chỉnh sửa → Chia sẻ")
+        deadline = time.monotonic() + transition_timeout
+        while not self.step_visible("Share"):
+            if time.monotonic() >= deadline:
+                raise ValueError("Facebook chưa xác nhận đã tới bước Chia sẻ. Đã dừng trước khi đặt lịch.")
+            wait_for_composer(0.25)
 
     def element_context_text(self, locator):
         try:
@@ -643,31 +612,14 @@ class MetaReelsEngine(BaseEngine):
                 print(f"✅ [Meta] Đã điền mô tả {target_name}: '{target_caption[:50]}...'")
             time.sleep(random.uniform(1.5, 2.5))
 
-            self.page.keyboard.press("Escape")
-            time.sleep(1)
+            self.page.evaluate("() => document.activeElement?.blur()")
             self.wait_for_video_processing()
-            self.wait_and_click_next("Tiếp tục (1/2) - Chi tiết -> Chỉnh sửa", timeout_ms=120000)
-            if not self.wait_for_step("Edit", "Chỉnh sửa"):
-                print("⚠️ [Meta] Tab Chỉnh sửa chưa mở, thử bấm Next thêm một lần...")
-                self.wait_and_click_next("Tiếp tục (retry) - Chuyển sang Chỉnh sửa", timeout_ms=60000)
-                if not self.wait_for_step("Edit", "Chỉnh sửa"):
-                    raise Exception("Không thể chuyển sang tab Chỉnh sửa sau khi bấm Next.")
-            print("⏳ [Meta] Chờ trình chỉnh sửa tải đầy đủ trước khi đi tiếp...")
-            time.sleep(15)
-            
-            self.wait_and_click_next("Tiếp tục (2/2) - Chỉnh sửa -> Đăng tải", timeout_ms=120000)
-            if not self.wait_for_step("Share", "Chia sẻ"):
-                print("⚠️ [Meta] Chưa chuyển sang tab Chia sẻ, thử bấm Next thêm một lần...")
-                self.wait_and_click_next("Tiếp tục (retry) - Chuyển sang Chia sẻ", timeout_ms=60000)
-                if not self.wait_for_step("Share", "Chia sẻ"):
-                    raise Exception("Không thể chuyển sang tab Chia sẻ sau khi bấm Next.")
-            time.sleep(3)
+            self.reach_share()
 
             if schedule_time:
                 print(f"🕒 Bắt đầu tiến trình lên lịch cho: {schedule_time}")
                 try:
                     target_time = self.validate_schedule_time(schedule_time)
-                    date_str = target_time.strftime("%d/%m/%Y")
                     hour_str = f"{target_time.hour:02d}"
                     minute_str = f"{target_time.minute:02d}"
                     
@@ -732,21 +684,37 @@ class MetaReelsEngine(BaseEngine):
                     if not dialog.is_visible():
                         raise Exception("Không mở được hộp thoại Popup hẹn lịch 'Thời điểm hoạt động tích cực'.")
                         
-                    date_sel = "input[placeholder*='/'], input[placeholder*='-'], input[placeholder*='yyyy'], input[placeholder*='YYYY']"
-                    date_inputs = dialog.locator(date_sel).all()
-                    hour_inputs = dialog.locator("input[aria-valuemax='23'], input[aria-label*='giờ'], input[aria-label*='hour']").all()
-                    min_inputs = dialog.locator("input[aria-valuemax='59'], input[aria-label*='phút'], input[aria-label*='minute']").all()
+                    date_sel = "input[type='date'], input[placeholder*='/'], input[placeholder*='-'], input[placeholder*='yyyy'], input[placeholder*='YYYY']"
+                    date_inputs = [field for field in dialog.locator(date_sel).all() if field.is_visible()]
+                    hour_inputs = [field for field in dialog.locator("input[aria-valuemax='23'], input[aria-label*='giờ'], input[aria-label*='hour']").all() if field.is_visible()]
+                    min_inputs = [field for field in dialog.locator("input[aria-valuemax='59'], input[aria-label*='phút'], input[aria-label*='minute']").all() if field.is_visible()]
+                    if not date_inputs or len(date_inputs) != len(hour_inputs) or len(date_inputs) != len(min_inputs):
+                        raise ValueError("Chưa nhận diện đủ ô ngày, giờ và phút trên Facebook.")
+                    language = (self.page.locator("html").get_attribute("lang") or "").lower()
+                    date_formats = []
+                    for field in date_inputs:
+                        placeholder = (field.get_attribute("placeholder") or "").lower()
+                        if field.get_attribute("type") == "date" or placeholder.startswith("yyyy"):
+                            date_formats.append("%Y-%m-%d")
+                        elif placeholder.startswith("mm") or (not placeholder.startswith("dd") and language == "en-us"):
+                            date_formats.append("%m/%d/%Y")
+                        else:
+                            date_formats.append("%d/%m/%Y")
                     
                     print(f"📅 Tìm thấy {len(date_inputs)} ô ngày, {len(hour_inputs)} ô giờ, {len(min_inputs)} ô phút trong popup")
                     
                     for i in range(len(date_inputs)):
                         print(f"👉 [Meta] Đang điền Ngày (ô {i+1})...")
+                        date_str = target_time.strftime(date_formats[i])
                         try:
-                            date_inputs[i].click()
-                            date_inputs[i].select_text(timeout=2000)
-                            self.page.keyboard.press("Backspace")
-                            time.sleep(0.1)
-                            self.page.keyboard.type(date_str, delay=50)
+                            if date_inputs[i].get_attribute("type") == "date":
+                                date_inputs[i].fill(date_str, timeout=2000)
+                            else:
+                                date_inputs[i].click()
+                                date_inputs[i].select_text(timeout=2000)
+                                self.page.keyboard.press("Backspace")
+                                time.sleep(0.1)
+                                self.page.keyboard.type(date_str, delay=50)
                         except Exception:
                             try:
                                 date_inputs[i].fill("")
@@ -808,24 +776,21 @@ class MetaReelsEngine(BaseEngine):
                                         print(f"⚠️ Lỗi điền phút ô {i+1}: {min_err}")
                             time.sleep(random.uniform(0.4, 0.6))
                             
-                    # Click Save/Lưu button
-                    save_btn_sel = "button:has-text('Lưu'), button:has-text('Save'), div[role='button']:has-text('Lưu'), div[role='button']:has-text('Save')"
-                    try:
-                        # Attempt to locate by the specific tracked dialog
-                        save_btn = dialog.locator(save_btn_sel).last
-                        if save_btn.is_visible() and save_btn.is_enabled():
-                            print("👉 [Meta] Đang bấm Lưu (Save) Popup lên lịch...")
-                            save_btn.click(force=True)
-                            time.sleep(random.uniform(1.5, 2.5))
-                        else:
-                            # Fallback: check visible dialogs on page
-                            page_save_btn = self.page.locator(dialog_sel).locator(save_btn_sel).last
-                            if page_save_btn.is_visible():
-                                print("👉 [Meta] Đang bấm Lưu (Save) qua selector dự phòng...")
-                                page_save_btn.click(force=True)
-                                time.sleep(random.uniform(1.5, 2.5))
-                    except Exception as btn_err:
-                        print(f"⚠️ Lỗi click nút Lưu: {btn_err}")
+                    for date_field, hour_field, minute_field, date_format in zip(date_inputs, hour_inputs, min_inputs, date_formats):
+                        entered_date = date_field.input_value().strip()
+                        entered_hour = hour_field.input_value().strip()
+                        entered_minute = minute_field.input_value().strip()
+                        try:
+                            parsed_date = datetime.datetime.strptime(entered_date, date_format).date()
+                            time_matches = int(entered_hour) == target_time.hour and int(entered_minute) == target_time.minute
+                        except ValueError:
+                            raise ValueError("Facebook chưa lưu đủ các trường ngày giờ.")
+                        if parsed_date != target_time.date() or not time_matches:
+                            raise ValueError("Ngày giờ trên Facebook chưa khớp lịch đã chọn.")
+
+                    save_name = re.compile(r"^(?:Save|Save changes|Lưu|Lưu thay đổi)$", re.IGNORECASE)
+                    dialog.get_by_role("button", name=save_name).click(timeout=10000)
+                    dialog.wait_for(state="hidden", timeout=10000)
 
                     print(f"✅ Đã cấu hình lên lịch thành công cho: {target_time.strftime('%Y-%m-%d %H:%M')}")
                     time.sleep(2)
@@ -854,19 +819,18 @@ class MetaReelsEngine(BaseEngine):
                     dangerous=True,
                     threshold=55,
                 )
+                from engines.publish_receipt import notices, read_receipt
+                before = notices(self.page)
                 if not self.locator_healer().click(
                     publish_intent,
                     clicker=lambda locator: HumanBehavior.click(self.page, locator),
                 ):
+                    receipt = read_receipt(self.page, before, bool(schedule_time), timeout=3)
+                    if receipt != "submitted_unverified":
+                        return receipt
                     raise Exception("Không xác định đủ an toàn nút đăng/chia sẻ cuối cùng.")
                     
-                time.sleep(2)
-                published_targets = []
-                if publish_facebook:
-                    published_targets.append("Facebook")
-                if publish_instagram:
-                    published_targets.append("Instagram")
-                print(f"🎉 [Meta] Đăng Reels lên {' + '.join(published_targets)} THÀNH CÔNG!")
+                return read_receipt(self.page, before, bool(schedule_time))
             else:
                 print("⚠️ [CHẾ ĐỘ THỬ NGHIỆM] Đã điền xong thông tin và bấm Next đến màn hình cuối.")
                 screenshot_path = os.path.join(self.project_root, "screenshots", "meta_success_test.png")
@@ -902,7 +866,7 @@ def upload_to_meta_reels(
     publish_instagram=True,
 ):
     engine = MetaReelsEngine(browser_context)
-    engine.upload(
+    return engine.upload(
         video_filename,
         caption_text,
         caption_text_ig,

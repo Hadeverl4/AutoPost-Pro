@@ -1,0 +1,5 @@
+Simple Icons 16.0.0
+https://github.com/simple-icons/simple-icons/tree/16.0.0/icons
+Files: youtube.svg, facebook.svg, tiktok.svg, instagram.svg, x.svg, threads.svg
+License: LICENSE.md (CC0-1.0)
+Brand marks remain the property of their respective owners.

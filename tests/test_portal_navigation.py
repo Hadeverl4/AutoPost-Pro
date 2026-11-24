@@ -22,14 +22,14 @@ class PortalNavigationTests(unittest.TestCase):
         html = self.render('admin.html', 'ADMIN')
         self.assertIn('href="/"', html)
         self.assertIn('href="/admin" aria-current="page"', html)
-        self.assertIn('href="/staff/support"', html)
+        self.assertIn('href="/admin/support"', html)
         self.assertIn('aria-label="Điều hướng quản trị"', html)
 
     def test_admin_ticket_view_has_deterministic_return_to_admin(self):
         html = self.render('support_staff.html', 'ADMIN')
         self.assertIn('id="back-to-admin"', html)
         self.assertIn('href="/admin">← Quay lại quản trị</a>', html)
-        self.assertIn('href="/staff/support" aria-current="page"', html)
+        self.assertIn('href="/admin/support" aria-current="page"', html)
         self.assertIn('value="FIX_IN_PROGRESS"', html)
         self.assertIn('value="FIX_READY"', html)
         self.assertNotIn('id="escalate-admin"', html)
@@ -61,7 +61,7 @@ class PortalNavigationTests(unittest.TestCase):
             source = (WEB / name).read_text(encoding='utf-8')
             with self.subTest(page=name):
                 self.assertNotIn('history.back(', source)
-                self.assertIn('/static/portal.css?v=1.1.0', source)
+                self.assertRegex(source, r'/static/portal\.css\?v=\d+\.\d+\.\d+')
 
 
 if __name__ == '__main__':

@@ -382,12 +382,17 @@ class TikTokEngine(BaseEngine):
                     traceback.print_exc()
             
             if click_post:
+                from engines.publish_receipt import notices, read_receipt
+                before = notices(self.page)
                 print("🚀 Đang bấm nút ĐĂNG / LÊN LỊCH...")
                 if not self.click_publish_button(root, is_schedule=bool(schedule_time)):
                     raise Exception("Không tìm thấy nút Đăng/Lên lịch khả dụng trên TikTok.")
                 warning_detected = False
                 print("⏳ Đang theo dõi tiến trình đăng bài và các cảnh báo/popup (tối đa 8 giây)...")
                 for _ in range(16):
+                    receipt = read_receipt(self.page, before, bool(schedule_time), timeout=0)
+                    if receipt != "submitted_unverified":
+                        return receipt
                     try:
                         popup_texts = ["Continue to post", "Tiếp tục đăng", "still checking", "đang kiểm tra", "Do you want to continue posting", "bản quyền", "copyright"]
                         for p_text in popup_texts:
@@ -443,6 +448,9 @@ class TikTokEngine(BaseEngine):
                         
                     time.sleep(0.5)
                         
+                receipt = read_receipt(self.page, before, bool(schedule_time), timeout=0)
+                if receipt != "submitted_unverified":
+                    return receipt
                 if warning_detected:
                     closed = False
                     for sel in [
@@ -475,11 +483,9 @@ class TikTokEngine(BaseEngine):
                     print("🚀 Đang bấm nút ĐĂNG / LÊN LỊCH lần 2 để bỏ qua cảnh báo...")
                     if not self.click_publish_button(root, is_schedule=bool(schedule_time)):
                         raise Exception("Không thể bấm lại nút Đăng/Lên lịch sau cảnh báo của TikTok.")
-                    time.sleep(10)
                 else:
-                    print("⏳ Không phát hiện cảnh báo vi phạm. Đang chờ hệ thống xử lý hoàn tất đăng bài (10 giây)...")
-                    time.sleep(10)
-                print("🎉 Đã đăng/lên lịch video lên TikTok THÀNH CÔNG!")
+                    print("⏳ Đang chờ TikTok xác nhận kết quả.")
+                return read_receipt(self.page, before, bool(schedule_time))
             else:
                 print("⚠️ [CHẾ ĐỘ THỬ NGHIỆM] Đã điền xong thông tin. Đang chụp ảnh màn hình kết quả...")
                 screenshot_path = os.path.join(self.project_root, "screenshots", "tiktok_success_test.png")
@@ -505,7 +511,7 @@ class TikTokEngine(BaseEngine):
 
 def upload_to_tiktok(video_filename, caption_text, schedule_time=None, click_post=False, browser_context=None):
     engine = TikTokEngine(browser_context)
-    engine.upload(video_filename, caption_text, schedule_time, click_post)
+    return engine.upload(video_filename, caption_text, schedule_time, click_post)
 
 if __name__ == "__main__":
     test_caption = "Học lập trình mỗi ngày cùng AI #coder #lifehacks #programming #python"

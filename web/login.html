@@ -5,28 +5,35 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>AutoPost Pro - Tài khoản</title>
     <style>
-        :root{color-scheme:dark;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#0b0d12;color:#f4f6fb}
+        :root{color-scheme:dark;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg);color:var(--text-main)}
         *{box-sizing:border-box}
-        body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:radial-gradient(circle at 20% 10%,rgba(92,74,255,.18),transparent 34rem),radial-gradient(circle at 90% 90%,rgba(208,114,82,.11),transparent 30rem),#0b0d12}
-        .card{width:min(470px,100%);padding:30px;border:1px solid rgba(255,255,255,.09);border-radius:22px;background:rgba(18,21,29,.94);box-shadow:0 28px 90px rgba(0,0,0,.38)}
-        .eyebrow{color:#9b8cff;font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
-        h1{margin:10px 0 7px;font-size:29px}.subtitle{margin:0 0 20px;color:#aeb4c2;line-height:1.55;font-size:14px}
-        .guest-box{margin:0 0 20px;padding:13px;border:1px solid rgba(117,100,255,.22);border-radius:13px;background:rgba(117,100,255,.08)}
-        .guest-box strong{display:block;font-size:13px}.guest-box p{margin:5px 0 10px;color:#aeb4c2;font-size:12px;line-height:1.45}
-        .guest-link{display:block;text-align:center;text-decoration:none;padding:10px 12px;border:1px solid rgba(255,255,255,.11);border-radius:10px;color:#f4f6fb;background:#161a23;font-size:13px;font-weight:800}
-        .tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:5px;border-radius:12px;background:#0d1016}
-        .tab{border:0;border-radius:9px;padding:9px;background:transparent;color:#8e97a6;font-weight:800;cursor:pointer}
-        .tab.active{background:#1b1f2a;color:#fff;box-shadow:0 4px 18px rgba(0,0,0,.22)}
+        body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:var(--bg)}
+        .card{width:min(470px,100%);padding:30px;border:1px solid var(--glass-border);border-radius:22px;background:var(--surface);box-shadow:var(--shadow-lg)}
+        .eyebrow{color:var(--info);font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+        h1{margin:10px 0 7px;font-size:29px}.subtitle{margin:0 0 20px;color:var(--text-muted);line-height:1.55;font-size:14px}
+        .guest-box{margin:0 0 20px;padding:13px;border:1px solid var(--glass-border);border-radius:13px;background:var(--surface-soft)}
+        .guest-box strong{display:block;font-size:13px}.guest-box p{margin:5px 0 10px;color:var(--text-muted);font-size:12px;line-height:1.45}
+        .guest-link{display:block;text-align:center;text-decoration:none;padding:10px 12px;border:1px solid var(--control-border);border-radius:10px;color:var(--text-main);background:var(--control-bg);font-size:13px;font-weight:800}
+        .guest-link[hidden]{display:none}
+        .tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:5px;border-radius:12px;background:var(--surface-soft)}
+        .tab{border:0;border-radius:9px;padding:9px;background:transparent;color:var(--text-muted);font-weight:800;cursor:pointer}
+        button,.guest-link{white-space:nowrap}
+        @media(max-width:420px){.card{padding:20px}}
+        .tab.active{background:var(--accent-soft);color:var(--accent-text)}
         .auth-form{margin-top:15px}.auth-form[hidden]{display:none}
-        label{display:block;margin:13px 0 6px;color:#cfd3dd;font-size:12px;font-weight:700}
-        input{width:100%;border:1px solid rgba(255,255,255,.11);border-radius:11px;padding:11px 13px;background:#10131a;color:#fff;outline:none}
-        input:focus{border-color:#7968ff;box-shadow:0 0 0 3px rgba(121,104,255,.14)}
-        .submit{width:100%;margin-top:19px;border:0;border-radius:11px;padding:12px 15px;background:linear-gradient(135deg,#7564ff,#9a6cff);color:#fff;font-weight:800;cursor:pointer}
-        .submit:disabled{opacity:.55;cursor:wait}.message{min-height:20px;margin-top:12px;color:#ff8e98;font-size:12px}
-        .hint{margin-top:14px;padding:10px 12px;border-radius:10px;background:rgba(255,193,7,.07);color:#d8bd73;font-size:11px;line-height:1.5}
-        .role-note{margin-top:14px;color:#858f9f;font-size:11px;line-height:1.5}
+        label{display:block;margin:13px 0 6px;color:var(--text-main);font-size:12px;font-weight:700}
+        input{width:100%;border:1px solid var(--control-border);border-radius:11px;padding:11px 13px;background:var(--input-bg);color:var(--text-main);outline:none}
+        input:focus{border-color:var(--primary);box-shadow:0 0 0 3px var(--focus)}
+        .submit{width:100%;margin-top:19px;border:0;border-radius:11px;padding:12px 15px;background:var(--primary);color:var(--on-primary);font-weight:800;cursor:pointer}
+        .submit:disabled{opacity:.55;cursor:wait}.message{min-height:20px;margin-top:12px;color:var(--danger);font-size:12px}
+        .hint{margin-top:14px;padding:10px 12px;border-radius:10px;background:var(--surface-soft);color:var(--warning);font-size:11px;line-height:1.5}
+        .role-note{margin-top:14px;color:var(--text-muted);font-size:11px;line-height:1.5}
     </style>
     <link rel="icon" type="image/png" href="/static/assets/autopost-icon-256.png">
+    <link rel="stylesheet" href="/static/minimal.css">
+    <link rel="stylesheet" href="/static/ui_system.css">
+    <link rel="stylesheet" href="/static/modal_surfaces.css">
+    <script src="/static/motion.js"></script>
 </head>
 <body>
 <main class="card">
@@ -44,7 +51,7 @@
 
     <div class="tabs">
         <button id="tab-login" class="tab active" type="button">Đăng nhập</button>
-        <button id="tab-register" class="tab" type="button">Tạo tài khoản người dùng</button>
+        <button id="tab-register" class="tab" type="button" title="Tạo tài khoản người dùng">Đăng ký</button>
     </div>
 
     <form id="login-form" class="auth-form" autocomplete="on">
@@ -62,10 +69,19 @@
         <input id="register-email" type="email" autocomplete="email" required>
         <label for="register-password">Mật khẩu (ít nhất 10 ký tự)</label>
         <input id="register-password" type="password" minlength="10" autocomplete="new-password" required>
-        <button id="register-submit" class="submit" type="submit">Tạo tài khoản và mở hỗ trợ</button>
+        <button id="register-submit" class="submit" type="submit" title="Tạo tài khoản và mở hỗ trợ">Tạo tài khoản</button>
     </form>
 
     <div id="message" class="message" role="alert"></div>
+    <div id="central-accounts-actions" hidden>
+        <button id="central-accounts-login" type="button" class="guest-link">Đăng nhập tài khoản tập trung (Internet)</button>
+        <button id="central-accounts-logout" type="button" class="guest-link" hidden>Đăng xuất tài khoản tập trung</button>
+        <p class="role-note">Phiên tài khoản tập trung độc lập với đăng nhập Local; không tự cấp quyền chạy tác vụ.</p>
+    </div>
+    <div id="native-cloud-actions" hidden>
+        <button id="native-cloud-login" class="submit" type="button">Đăng nhập Cloud (Native)</button>
+        <button id="native-cloud-logout" class="guest-link" type="button" hidden>Đăng xuất Cloud</button>
+    </div>
     <div class="role-note">Tài khoản nhân viên CSKH và kỹ thuật viên do quản trị viên cấp. Tài khoản tự đăng ký luôn có vai trò người dùng.</div>
 
     {% if not auth_enforced %}
@@ -79,6 +95,65 @@ const registerTab=document.getElementById('tab-register');
 const loginForm=document.getElementById('login-form');
 const registerForm=document.getElementById('register-form');
 const message=document.getElementById('message');
+async function initializeCentralAccounts(){
+    const bridge=window.pywebview?.api;
+    if(!bridge?.central_accounts_available) return;
+    try{
+        if(!(await bridge.central_accounts_available())?.enabled) return;
+        const actions=document.getElementById('central-accounts-actions');
+        const login=document.getElementById('central-accounts-login');
+        const logout=document.getElementById('central-accounts-logout');
+        actions.hidden=false;
+        login.addEventListener('click',async()=>{
+            const email=document.getElementById('login-email').value.trim();
+            const password=document.getElementById('login-password').value;
+            if(!email||!password){message.textContent='Nhập email và mật khẩu ở phía trên trước.';return;}
+            login.disabled=true;
+            try{
+                const result=await bridge.central_accounts_login(email,password);
+                document.getElementById('login-password').value='';
+                if(result.success){login.hidden=true;logout.hidden=false;message.textContent='Đã đăng nhập tập trung: '+result.role+'. Phiên Local không thay đổi.';}
+                else message.textContent=result.error||'Đăng nhập tập trung không thành công.';
+            }catch(_error){message.textContent='Không thể kết nối máy chủ xác thực.';}
+            finally{login.disabled=false;}
+        });
+        logout.addEventListener('click',async()=>{
+            logout.disabled=true;
+            try{await bridge.central_accounts_logout();login.hidden=false;logout.hidden=true;message.textContent='Đã đăng xuất tài khoản tập trung.';}
+            finally{logout.disabled=false;}
+        });
+    }catch(_error){/* Existing Local login remains usable. */}
+}
+window.addEventListener('pywebviewready',initializeCentralAccounts,{once:true});
+async function initializeNativeCloud(){
+    const bridge=window.pywebview?.api;
+    if(!bridge?.cloud_login_available) return;
+    try{
+        const available=await bridge.cloud_login_available();
+        if(!available?.enabled) return;
+        const actions=document.getElementById('native-cloud-actions');
+        actions.hidden=false;
+        const login=document.getElementById('native-cloud-login');
+        const logout=document.getElementById('native-cloud-logout');
+        login.addEventListener('click',async()=>{
+            login.disabled=true;
+            try{
+                const result=await bridge.cloud_login();
+                message.textContent=result.message||result.error||'Không thể đăng nhập Cloud.';
+                if(result.success){login.hidden=true;logout.hidden=false;}
+            }finally{login.disabled=false;}
+        });
+        logout.addEventListener('click',async()=>{
+            logout.disabled=true;
+            try{
+                const result=await bridge.cloud_logout();
+                message.textContent=result.remote_revoked?'Đã đăng xuất Cloud.':'Đã xóa phiên cục bộ; chưa xác nhận thu hồi Cloud.';
+                logout.hidden=true;login.hidden=false;
+            }finally{logout.disabled=false;}
+        });
+    }catch(_error){/* Legacy login stays unchanged if bridge is absent. */}
+}
+window.addEventListener('pywebviewready',initializeNativeCloud,{once:true});
 
 function switchTab(mode){
     const register=mode==='register';
@@ -125,5 +200,6 @@ registerForm.addEventListener('submit',async event=>{
     finally{button.disabled=false}
 });
 </script>
+<script src="/static/ui_controls.js"></script>
 </body>
 </html>

@@ -16,6 +16,8 @@ from core.support.schemas import (
 from core.support.service import (
     add_message,
     assign_ticket,
+    takeover_ticket,
+    reopen_ticket,
     can_read_ticket,
     create_ticket,
     escalate_ticket,
@@ -211,3 +213,29 @@ def support_staff(
         "success": True,
         "items": [user_summary(user) for user in users],
     }
+
+
+@router.post("/incidents", status_code=201)
+def internal_incident(req: SupportTicketCreateRequest, principal=Depends(get_current_principal), db: Session=Depends(get_db)):
+    try:
+        ticket=create_ticket(db, principal, subject=req.subject, category=req.category, priority=req.priority,
+                             description=req.description, internal=True)
+        return {"success":True,"ticket":ticket_payload(principal,ticket)}
+    except (PermissionError,ValueError) as error:
+        _translate_error(error)
+
+
+@router.post("/tickets/{ticket_id}/takeover")
+def ticket_takeover(ticket_id: uuid.UUID, principal=Depends(get_current_principal), db: Session=Depends(get_db)):
+    try:
+        return {"success":True,"ticket":ticket_payload(principal,takeover_ticket(db,principal,_ticket_or_404(db,ticket_id)))}
+    except (PermissionError,ValueError) as error:
+        _translate_error(error)
+
+
+@router.post("/tickets/{ticket_id}/reopen")
+def ticket_reopen(ticket_id: uuid.UUID, principal=Depends(get_current_principal), db: Session=Depends(get_db)):
+    try:
+        return {"success":True,"ticket":ticket_payload(principal,reopen_ticket(db,principal,_ticket_or_404(db,ticket_id)))}
+    except (PermissionError,ValueError) as error:
+        _translate_error(error)

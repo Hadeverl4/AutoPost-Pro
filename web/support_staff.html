@@ -6,8 +6,12 @@
     <title>AutoPost Pro - CSKH</title>
     <link rel="stylesheet" href="/static/portal.css?v=1.1.0">
     <link rel="icon" type="image/png" href="/static/assets/autopost-icon-256.png">
+    <link rel="stylesheet" href="/static/minimal.css">
+    <link rel="stylesheet" href="/static/ui_system.css">
+    <link rel="stylesheet" href="/static/modal_surfaces.css">
+    <script src="/static/motion.js"></script>
 </head>
-<body class="portal-body" data-support-role="SUPPORT">
+<body class="portal-body" data-support-role="{{ principal.role_name }}">
 <div class="portal-shell">
     <header class="portal-topbar">
         <div class="portal-brand">
@@ -24,7 +28,7 @@
                 {% if principal.role_name == 'ADMIN' %}
                 <a id="back-to-admin" class="portal-btn portal-back-link" href="/admin">← Quay lại quản trị</a>
                 {% endif %}
-                <a class="portal-btn portal-nav-current" href="/staff/support" aria-current="page">Xử lý ticket</a>
+                <a class="portal-btn portal-nav-current" href="{{ '/admin/support' if principal.role_name == 'ADMIN' else '/staff/support' }}" aria-current="page">Xử lý ticket</a>
             </nav>
             <button id="portal-logout" class="portal-btn danger">Đăng xuất</button>
         </div>
@@ -39,11 +43,11 @@
                 <select id="ticket-filter" class="portal-field">
                     <option value="">Tất cả trạng thái</option>
                     <option value="OPEN">Mới tiếp nhận</option>
-                    <option value="IN_PROGRESS">Đang xử lý</option>
+                    {% if principal.role_name != 'ADMIN' %}<option value="IN_PROGRESS">Đang xử lý</option>
                     <option value="WAITING_USER">Chờ người dùng</option>
                     <option value="ESCALATED">Đã chuyển cấp</option>
                     <option value="RESOLVED">Đã giải quyết</option>
-                    <option value="CLOSED">Đã đóng</option>
+                    <option value="CLOSED">Đã đóng</option>{% endif %}
                 </select>
                 <button id="refresh-tickets" class="portal-btn">Làm mới</button>
             </div>
@@ -60,15 +64,15 @@
                 <button id="escalate-admin" class="portal-btn">Chuyển Developer</button>
                 {% endif %}
                 <select id="ticket-status" class="portal-field">
-                    <option value="IN_PROGRESS">Đang xử lý</option>
+                    {% if principal.role_name != 'ADMIN' %}<option value="IN_PROGRESS">Đang xử lý</option>
                     <option value="WAITING_USER">Chờ người dùng</option>
-                    {% if principal.role_name == 'ADMIN' %}
+                    {% endif %}{% if principal.role_name == 'ADMIN' %}
                     <option value="FIX_IN_PROGRESS">Đang khắc phục</option>
                     <option value="FIX_READY">Đã sửa xong</option>
-                    <option value="VERIFYING">Đang xác minh</option>
                     {% endif %}
+                    {% if principal.role_name != 'ADMIN' %}<option value="VERIFYING">Đang xác minh</option>
                     <option value="RESOLVED">Đã giải quyết</option>
-                    <option value="CLOSED">Đã đóng</option>
+                    <option value="CLOSED">Đã đóng</option>{% endif %}
                 </select>
                 <button id="update-status" class="portal-btn success">Cập nhật</button>
             </div>
@@ -85,5 +89,6 @@
 </div>
 <script src="/static/vi_locale.js?v=1.0.0"></script>
 <script src="/static/support_portal.js?v=1.1.0"></script>
+<script src="/static/ui_controls.js"></script>
 </body>
 </html>

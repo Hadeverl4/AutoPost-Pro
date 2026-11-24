@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 import time
 from engines.base_engine import BaseEngine
@@ -6,6 +7,7 @@ from engines.text_formatter import extract_and_append_hashtags
 from engines.human_behavior import HumanBehavior
 from core.batch_control import BatchStoppedError, is_stop_requested
 from core.locator_healer import LocatorHealer, LocatorIntent
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 if sys.platform.startswith('win'):
     try:
@@ -190,27 +192,54 @@ class YouTubeEngine(BaseEngine):
 
         raise Exception("Không bấm được nút Got it trên popup 'We're still checking'.")
 
-    def click_next_button(self):
-        intent = LocatorIntent(
-            action="next_step",
-            selectors=[
-                "#next-button",
-                "button:has-text('Next')",
-                "button:has-text('Tiếp')",
-                "div[role='button']:has-text('Next')",
-                "div[role='button']:has-text('Tiếp')",
-            ],
-            texts=["Next", "Tiếp", "Tiếp tục"],
-            roles=["button"],
-            aria_labels=["Next", "Tiếp", "Tiếp tục"],
-            region="footer-right",
-            context_terms=["Next", "Tiếp", "Continue", "Tiếp tục"],
-            negative_terms=["Back", "Quay lại", "Cancel", "Hủy"],
-            threshold=55,
+    def upload_wizard(self):
+        dialogs = self.page.locator("ytcp-uploads-dialog:visible")
+        return dialogs.last if dialogs.count() else self.page
+
+    def visibility_ready(self):
+        wizard = self.upload_wizard()
+        controls = wizard.locator(
+            "#second-container-expand-button:visible, "
+            "tp-yt-paper-radio-button[name='PRIVATE']:visible"
         )
-        print("🎯 [YouTube] Đang xác định nút Tiếp...")
-        if not self.click_with_healer(intent, clicker=lambda locator: HumanBehavior.click(self.page, locator)):
-            raise Exception("Không tìm thấy nút Tiếp tục khả dụng trên YouTube.")
+        return controls.count() > 0 or (
+            wizard.locator("#done-button:visible").count() > 0
+            and wizard.locator("#next-button:visible").count() == 0
+        )
+
+    def click_next_button(self, timeout_ms=60000):
+        deadline = time.monotonic() + timeout_ms / 1000
+        next_name = re.compile(r"^(?:Next|Continue|Tiếp|Tiếp tục|Tiếp theo)$", re.IGNORECASE)
+        while time.monotonic() < deadline:
+            if self.visibility_ready():
+                return False
+            wizard = self.upload_wizard()
+            candidates = wizard.locator("#next-button button, #next-button").all()
+            candidates += wizard.get_by_role("button", name=next_name).all()
+            for button in candidates:
+                if not button.is_visible() or not button.is_enabled():
+                    continue
+                if button.evaluate("(el) => Boolean(el.closest('[disabled], [aria-disabled=true]'))"):
+                    continue
+                try:
+                    button.click(timeout=1500)
+                    return True
+                except PlaywrightTimeoutError:
+                    continue
+            sleep_youtube_interruptible(0.25)
+        raise ValueError("YouTube Studio chưa có nút Tiếp khả dụng. Kiểm tra bước Kiểm tra trong cửa sổ tải lên.")
+
+    def reach_visibility(self):
+        for _ in range(3):
+            if not self.click_next_button():
+                return
+            sleep_youtube_interruptible(2)
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline:
+            if self.visibility_ready():
+                return
+            sleep_youtube_interruptible(0.25)
+        raise ValueError("YouTube Studio chưa tới bước Chế độ hiển thị. Đã dừng trước khi đặt lịch.")
 
     def bring_visibility_section_into_view(self):
         print("🔎 [YouTube] Đưa khu vực Visibility/Schedule vào vùng nhìn thấy...")
@@ -337,7 +366,6 @@ class YouTubeEngine(BaseEngine):
     def has_scheduled_confirmation(self):
         success_keywords = [
             "video scheduled",
-            "scheduled",
             "đã lên lịch",
             "video đã được lên lịch",
         ]
@@ -420,17 +448,7 @@ class YouTubeEngine(BaseEngine):
             HumanBehavior.click(self.page, kids_radio)
             time.sleep(2)
 
-            print("👉 [YouTube] Bấm Tiếp tục (1/3) - Chi tiết -> Các phần tử...")
-            self.click_next_button()
-            time.sleep(2)
-
-            print("👉 [YouTube] Bấm Tiếp tục (2/3) - Các phần tử -> Kiểm tra...")
-            self.click_next_button()
-            time.sleep(2)
-
-            print("👉 [YouTube] Bấm Tiếp tục (3/3) - Kiểm tra -> Chế độ hiển thị...")
-            self.click_next_button()
-            time.sleep(2)
+            self.reach_visibility()
 
             if schedule_time:
                 import datetime
@@ -550,6 +568,7 @@ class YouTubeEngine(BaseEngine):
                 time.sleep(2)
 
             if click_publish:
+                from engines.publish_receipt import notices, read_receipt
                 if schedule_time:
                     print("🚀 [YouTube] Đang bấm LÊN LỊCH để hoàn tất...")
                 else:
@@ -618,10 +637,14 @@ class YouTubeEngine(BaseEngine):
 
                 max_submit_attempts = 8
                 scheduled_confirmed = False
+                before = notices(self.page)
                 for submit_attempt in range(1, max_submit_attempts + 1):
                     print(f"🚀 [YouTube] Bấm nút LÊN LỊCH/ĐĂNG lần {submit_attempt}/{max_submit_attempts}...")
                     self.click_done_button()
                     time.sleep(3)
+                    receipt = read_receipt(self.page, before, bool(schedule_time), timeout=0)
+                    if receipt != "submitted_unverified":
+                        return receipt
 
                     if schedule_time and self.has_scheduled_confirmation():
                         scheduled_confirmed = True
@@ -633,7 +656,7 @@ class YouTubeEngine(BaseEngine):
                             print("✅ [YouTube] Không còn popup cảnh báo sau khi bấm ĐĂNG.")
                         break
 
-                    if schedule_time and self.dialog_has_text(dialog, ["video scheduled", "scheduled", "đã lên lịch", "video đã được lên lịch"]):
+                    if schedule_time and self.dialog_has_text(dialog, ["video scheduled", "đã lên lịch", "video đã được lên lịch"]):
                         scheduled_confirmed = True
                         break
 
@@ -653,7 +676,7 @@ class YouTubeEngine(BaseEngine):
                             scheduled_confirmed = True
                             break
                         dialog_after_confirm = self.find_visible_dialog()
-                        if schedule_time and dialog_after_confirm and self.dialog_has_text(dialog_after_confirm, ["video scheduled", "scheduled", "đã lên lịch", "video đã được lên lịch"]):
+                        if schedule_time and dialog_after_confirm and self.dialog_has_text(dialog_after_confirm, ["video scheduled", "đã lên lịch", "video đã được lên lịch"]):
                             scheduled_confirmed = True
                             break
                         if dialog_after_confirm and self.dialog_has_text(dialog_after_confirm, still_checking_keywords):
@@ -682,10 +705,10 @@ class YouTubeEngine(BaseEngine):
                         print("🎉 [YouTube][Batch] HẸN LỊCH THÀNH CÔNG - đã xác nhận 'Video scheduled'.")
                     else:
                         print("⚠️ [YouTube] Không xác nhận được cửa sổ 'Video scheduled', nhưng không còn popup chặn. Vui lòng kiểm tra lại trong YouTube Studio nếu cần.")
+                        return read_receipt(self.page, before, True, timeout=0)
+                    return "scheduled"
                 else:
-                    print("⏳ [YouTube] Đang chờ hệ thống xử lý (10 giây)...")
-                    time.sleep(10)
-                    print("🎉 [YouTube][Batch] ĐĂNG VIDEO THÀNH CÔNG.")
+                    return read_receipt(self.page, before, False)
             else:
                 screenshot_path = os.path.join(self.project_root, "screenshots", "youtube_success_test.png")
                 self.page.screenshot(path=screenshot_path)
@@ -706,7 +729,7 @@ class YouTubeEngine(BaseEngine):
 
 def upload_to_youtube(video_filename, title, description, schedule_time=None, click_publish=False, browser_context=None):
     engine = YouTubeEngine(browser_context)
-    engine.upload(video_filename, title, description, schedule_time, click_publish)
+    return engine.upload(video_filename, title, description, schedule_time, click_publish)
 
 if __name__ == "__main__":
     upload_to_youtube(

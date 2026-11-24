@@ -1,12 +1,211 @@
 document.addEventListener('DOMContentLoaded', () => {
     const vi = window.AutoPostVi;
+    const videoDetailOverlays = new WeakMap();
+    const videoContentActivity = new WeakMap();
+    function cardContentActivity(card) {
+        if (!videoContentActivity.has(card)) videoContentActivity.set(card, {stt: '', ai: '', sttError: '', aiError: ''});
+        return videoContentActivity.get(card);
+    }
+    function videoField(card, selector) {
+        const node = card?.querySelector(selector);
+        if (node) return node;
+        const overlay = videoDetailOverlays.get(card);
+        return overlay?.matches(selector) ? overlay : overlay?.querySelector(selector) || null;
+    }
+    function videoFields(card, selector) {
+        if (!card) return [];
+        const nodes = [...card.querySelectorAll(selector)];
+        const overlay = videoDetailOverlays.get(card);
+        if (overlay && !card.contains(overlay)) nodes.push(...overlay.querySelectorAll(selector));
+        return nodes;
+    }
+    window.AutoPostVideoFields = {one: videoField, all: videoFields};
+
+    // Preserve existing inputs, listeners and IDs while presenting a clear publish workflow.
+    const workspace = document.querySelector('.workspace');
+    const channelPanel = workspace?.querySelector('.settings-panel');
+    const videoPanel = document.querySelector('.dashboard-panel');
+    if (workspace && channelPanel && videoPanel) {
+        const scheduleFields = channelPanel.querySelector(':scope > .form-row:not(.profile-row)');
+        const scheduleStrategy = channelPanel.querySelector(':scope > .schedule-strategy');
+        const promptFields = channelPanel.querySelector(':scope > .ai-prompt-group');
+        const aiActions = channelPanel.querySelector(':scope > .action-buttons');
+        const publishActions = videoPanel.querySelector('.dashboard-header-actions');
+        const createStep = (number, heading, description, className) => {
+            const section = document.createElement('section');
+            section.className = `panel glass workflow-step ${className}`;
+            const header = document.createElement('div');
+            header.className = 'section-heading';
+            header.innerHTML = `<span class="section-index">${number}</span><div><h2>${heading}</h2><p>${description}</p></div>`;
+            section.append(header);
+            return section;
+        };
+        channelPanel.classList.add('workflow-step');
+        const channelHeading = channelPanel.querySelector('.section-heading');
+        if (channelHeading) {
+            channelHeading.querySelector('h2').textContent = '1. Chọn hồ sơ và nền tảng đăng';
+            channelHeading.querySelector('p').textContent = 'Chọn kênh, đăng nhập và chọn các nền tảng cần đăng.';
+        }
+        videoPanel.classList.add('workflow-step');
+        videoPanel.querySelector('.dashboard-header-summary h2').childNodes[0].textContent = '2. Upload video và kịch bản ';
+        const schedulePanel = createStep('03', '3. Thiết lập lịch đăng', 'Chọn chiến lược, ngày giờ bắt đầu, xem trước và áp dụng lịch trong cùng một chỗ.', 'workflow-schedule');
+        const aiPanel = createStep('04', '4. Xử lý nội dung video', 'Chuyển giọng nói thành kịch bản bằng Whisper STT, tạo hoặc tạo lại tiêu đề và mô tả bằng Gemini.', 'workflow-ai');
+        const publishPanel = createStep('05', '5. Kiểm tra và bắt đầu đăng', 'Xác nhận video, kênh, nội dung và lịch trước khi chạy chuỗi đăng.', 'workflow-publish');
+        if (scheduleStrategy) schedulePanel.append(scheduleStrategy);
+        if (scheduleFields) schedulePanel.append(scheduleFields);
+        if (promptFields) aiPanel.append(promptFields);
+        if (aiActions) aiPanel.append(aiActions);
+        const sttActions = document.createElement('div');
+        sttActions.className = 'batch-stt-actions';
+        sttActions.innerHTML = '<button id="btn-batch-stt" type="button" class="btn secondary" title="Chép lời hàng loạt các video đã chọn chưa có kịch bản">STT video đã chọn</button><span id="batch-stt-status" role="status">Chỉ chạy với video chưa có kịch bản; không ghi đè bản đã có.</span>';
+        aiActions?.prepend(sttActions.querySelector('#btn-batch-stt'));
+        aiActions?.append(sttActions.querySelector('#batch-stt-status'));
+        if (publishActions) publishPanel.append(publishActions);
+        channelPanel.after(publishPanel);
+        videoPanel.after(schedulePanel, aiPanel);
+        const chooseVideos = document.createElement('button');
+        chooseVideos.type = 'button';
+        chooseVideos.className = 'btn primary workflow-next';
+        chooseVideos.textContent = 'Bước 2: Chọn video →';
+        chooseVideos.addEventListener('click', () => {
+            document.getElementById('video-tab').click();
+            document.getElementById('video-tab').focus();
+        });
+        channelPanel.append(chooseVideos);
+        const continueSchedule = document.createElement('button');
+        continueSchedule.type = 'button';
+        continueSchedule.className = 'btn primary workflow-next';
+        continueSchedule.textContent = 'Bước 3: Thiết lập lịch đăng →';
+        continueSchedule.addEventListener('click', () => {
+            schedulePanel.scrollIntoView({ block: 'start' });
+            schedulePanel.querySelector('button')?.focus({ preventScroll: true });
+        });
+        videoPanel.append(continueSchedule);
+        const videoHeader = videoPanel.querySelector('.dashboard-header');
+        videoHeader?.insertAdjacentHTML('afterend', '<p class="workflow-hint">Bước 2: Upload và chọn video, mở chi tiết để xem hoặc chỉnh kịch bản. Sau đó thiết lập lịch đăng ở bước 3 ngay bên dưới.</p>');
+    }
+    // Activity feed uses textContent, never injects log text as HTML.
+    const activityFeed = document.getElementById('activity-feed');
+    const activityConnection = document.getElementById('activity-connection');
+    const activityModes=[...document.querySelectorAll('[data-activity-view]')];
+    let activityView='friendly';
+    try{const saved=localStorage.getItem('autopost.activity.view');if(['friendly','terminal'].includes(saved))activityView=saved;}catch(_){/* View preferences are optional. */}
+    function setActivityView(mode){
+        if(!activityFeed)return;activityFeed.dataset.view=mode;
+        activityModes.forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.activityView===mode)));
+        try{localStorage.setItem('autopost.activity.view',mode);}catch(_){}
+    }
+    activityModes.forEach(button=>button.addEventListener('click',()=>setActivityView(button.dataset.activityView)));
+    setActivityView(activityView);
+    let lastActivityId = 0;
+    let activityRequestRunning = false;
+    async function pollActivity() {
+        if (!activityFeed || activityRequestRunning || document.hidden) return;
+        activityRequestRunning = true;
+        try {
+            const response = await fetch(`/api/activity-log?after=${lastActivityId}`);
+            if (!response.ok) throw new Error('Không đọc được nhật ký.');
+            const data = await response.json();
+            if (data.events?.length) {
+                const follow=activityFeed.scrollHeight-activityFeed.scrollTop-activityFeed.clientHeight<40;
+                activityFeed.querySelector('.activity-empty')?.remove();
+                for (const entry of data.events) {
+                    const row = document.createElement('div');
+                    row.className = 'activity-entry';
+                    row.dataset.level = entry.level;
+                    const time = document.createElement('time');
+                    time.dateTime=entry.time||'';
+                    const clock=document.createElement('span');clock.className='activity-clock';clock.textContent=(entry.time||'').slice(11,19);
+                    const timestamp=document.createElement('span');timestamp.className='activity-timestamp';timestamp.textContent=entry.time||'';time.append(clock,timestamp);
+                    const category = document.createElement('span');
+                    category.className = 'activity-category';
+                    category.textContent = ({stt:'Whisper',upload:'Upload',ai:'Gemini',draft:'Nháp',system:'Hệ thống',terminal:'Tiến trình đăng'})[entry.category] || 'Hoạt động';
+                    const message = document.createElement('span');
+                    message.className='activity-message';
+                    message.textContent = entry.message || '';
+                    const level=document.createElement('span');level.className='activity-level';level.textContent=({info:'Thông tin',success:'Hoàn tất',warning:'Cần chú ý',error:'Lỗi'})[entry.level]||'Thông tin';
+                    const code=document.createElement('span');code.className='activity-code';code.textContent='['+(({info:'INFO',success:'SUCCESS',warning:'WARN',error:'ERROR'})[entry.level]||'INFO')+']';
+                    row.append(time,level,code,category,message);
+                    row.dataset.category = entry.category;
+                    activityFeed.appendChild(row);
+                    lastActivityId = Math.max(lastActivityId, Number(entry.id) || 0);
+                }
+                while (activityFeed.children.length > 100) activityFeed.firstElementChild.remove();
+                if(follow)activityFeed.scrollTop = activityFeed.scrollHeight;
+            }
+            activityConnection.textContent = 'Đang theo dõi';
+        } catch (error) { activityConnection.textContent = 'Mất kết nối nhật ký'; }
+        finally { activityRequestRunning = false; }
+    }
+    pollActivity();
+    setInterval(pollActivity, 2500);
+    const workspaceTabs = Array.from(document.querySelectorAll('.workspace-tabs [role="tab"]'));
+    function activateWorkspaceTab(tab) {
+        for (const item of workspaceTabs) {
+            const selected = item === tab;
+            item.setAttribute('aria-selected', String(selected));
+            item.tabIndex = selected ? 0 : -1;
+            document.getElementById(item.getAttribute('aria-controls')).hidden = !selected;
+        }
+        if (tab.id === 'activity-tab') {
+            pollActivity();
+            activityFeed.scrollTop = activityFeed.scrollHeight;
+        }
+    }
+    workspaceTabs.forEach((tab, index) => {
+        tab.addEventListener('click', () => activateWorkspaceTab(tab));
+        tab.addEventListener('keydown', event => {
+            let nextIndex;
+            if (event.key === 'ArrowRight') nextIndex = (index + 1) % workspaceTabs.length;
+            else if (event.key === 'ArrowLeft') nextIndex = (index - 1 + workspaceTabs.length) % workspaceTabs.length;
+            else if (event.key === 'Home') nextIndex = 0;
+            else if (event.key === 'End') nextIndex = workspaceTabs.length - 1;
+            else return;
+            event.preventDefault();
+            activateWorkspaceTab(workspaceTabs[nextIndex]);
+            workspaceTabs[nextIndex].focus();
+        });
+    });
+    const iconPaths = {
+        sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+        moon: '<path d="M20.9 13a9 9 0 0 1-9.9-9.9A9 9 0 1 0 20.9 13Z"/>',
+        refresh: '<path d="M20 11a8 8 0 0 0-14-5L3 9m0-6v6h6M4 13a8 8 0 0 0 14 5l3-3m0 6v-6h-6"/>',
+        stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>',
+        sparkles: '<path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Zm7 13 .8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16Z"/>',
+        microphone: '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5m-4 0h8"/>',
+        save: '<path d="M4 3h13l3 3v15H4zM8 3v7h8V3M8 21v-8h8v8"/>',
+        folder: '<path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
+        edit: '<path d="m4 16 12-12 4 4-12 12-5 1 1-5Zm10-10 4 4"/>',
+        key: '<circle cx="8" cy="15" r="5"/><path d="m11.5 11.5 8-8 2 2-2 2 1.5 1.5-2 2-1.5-1.5-2 2"/>',
+        play: '<path d="m8 5 12 7-12 7V5Z"/>',
+        send: '<path d="m22 2-7 20-4-9-9-4 20-7ZM11 13 22 2"/>',
+        lock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/>',
+        unlock: '<rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0"/>',
+    };
+    const iconSvg = name => `<svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true">${iconPaths[name] || iconPaths.sparkles}</svg>`;
+    const installButtonIcon = (id, name) => {
+        const button = document.getElementById(id);
+        if (!button || button.querySelector('.ui-icon')) return;
+        const initial = button.firstChild;
+        if (initial?.nodeType === Node.TEXT_NODE) initial.textContent = initial.textContent.replace(/^\s*[\p{Extended_Pictographic}\uFE0F\u20E3↻⏹⚙☀☾]+\s*/u, '');
+        button.insertAdjacentHTML('afterbegin', iconSvg(name) + ' ');
+    };
+    Object.entries({
+        'btn-rename-profile': 'edit', 'btn-setup-profile': 'key',
+        'btn-stop-ai-gen': 'stop', 'btn-ai-gen': 'sparkles',
+        'btn-stop-batch': 'stop', 'btn-start-batch': 'play',
+        'btn-refresh-publishing-health': 'refresh',
+        'btn-save-profile-platforms': 'save', 'btn-save-ai-settings': 'save',
+        'btn-choose-stt-model': 'folder', 'btn-save-stt-model': 'save',
+        'btn-save-telegram': 'save', 'btn-test-telegram': 'send',
+    }).forEach(([id, name]) => installButtonIcon(id, name));
     const themeToggle = document.getElementById('theme-toggle');
     const themeIcon = document.getElementById('theme-icon');
 
     function applyTheme(theme) {
         const selectedTheme = theme === 'light' ? 'light' : 'dark';
         document.documentElement.dataset.theme = selectedTheme;
-        themeIcon.textContent = selectedTheme === 'dark' ? '☀' : '☾';
+        themeIcon.innerHTML = iconSvg(selectedTheme === 'dark' ? 'sun' : 'moon');
         themeToggle.setAttribute(
             'aria-label',
             selectedTheme === 'dark' ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'
@@ -15,7 +214,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const savedTheme = localStorage.getItem('autopostTheme');
-    const preferredTheme = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+    const preferredTheme = 'dark';
     applyTheme(savedTheme || preferredTheme);
 
     themeToggle.addEventListener('click', () => {
@@ -64,6 +263,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const accountPortalLink = document.getElementById('account-portal-link');
     const accountUserChip = document.getElementById('account-user-chip');
     const accountLogout = document.getElementById('account-logout');
+    const accountChangePassword = document.getElementById('account-change-password');
+    let accountUser = null;
     const publishingHealthPanel = document.getElementById('publishing-health-panel');
     const refreshPublishingHealthButton = document.getElementById('btn-refresh-publishing-health');
     const publishingHealthMessage = document.getElementById('publishing-health-message');
@@ -933,59 +1134,89 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
 
-    async function loadAccountSession() {
-        try {
-            const response = await fetch('/api/auth/session', {
-                credentials: 'same-origin',
-                cache: 'no-store',
+    let accountSessionRevision = 0;
+    const nativeCentralIdentity = new URLSearchParams(window.location.search).get('native_central') === '1';
+    function applyAccountSession(user) {
+        const revision = ++accountSessionRevision;
+        ++persistentPublishingLoadSequence;
+        setPersistentPanelVisible(false);
+        currentPublishingUser = null;
+        accountLoginLink.hidden = !nativeCentralIdentity && Boolean(user);
+        accountPortalLink.hidden = nativeCentralIdentity || !user;
+        accountUserChip.hidden = nativeCentralIdentity || !user;
+        accountLogout.hidden = nativeCentralIdentity || !user;
+        if (accountChangePassword) accountChangePassword.hidden = nativeCentralIdentity || !user;
+        accountUser = nativeCentralIdentity ? null : user || null;
+        for (const list of [platformHealthList, scheduleStatusList, publishTaskStatusList, publishingAttentionList, publishingScheduleCalendar]) list?.replaceChildren();
+        for (const count of [persistentAccountCount, persistentScheduleCount, persistentTaskCount, persistentAttentionCount]) if (count) count.textContent = '0';
+        persistentAttentionCard?.classList.remove('is-alert');
+        if (persistentRuntimeState) persistentRuntimeState.textContent = '—';
+        renderPublishingMonitoringMetrics(null);
+        if (!user) {
+            accountUserChip.textContent = '';
+            accountUserChip.removeAttribute('title');
+            return;
+        }
+        const target = portalForRole(user.role);
+        accountPortalLink.href = target.href;
+        accountPortalLink.textContent = target.label;
+        accountUserChip.textContent = user.full_name || user.email;
+        accountUserChip.title = `${user.email} · ${vi.label(user.role)}`;
+        if (hasPermission(user, 'publish.read')) {
+            loadPersistentPublishingStatus(user).then(() => {
+                if (revision === accountSessionRevision) startPersistentPublishingRefresh(user);
             });
-            const data = await response.json().catch(() => ({}));
-            if (!response.ok || !data.authenticated || !data.user) {
-                currentPublishingUser = null;
-                setPersistentPanelVisible(false);
-                accountLoginLink.hidden = false;
-                accountPortalLink.hidden = true;
-                accountUserChip.hidden = true;
-                accountLogout.hidden = true;
-                return;
-            }
-
-            const target = portalForRole(data.user.role);
-            accountLoginLink.hidden = true;
-            accountPortalLink.hidden = false;
-            accountPortalLink.href = target.href;
-            accountPortalLink.textContent = target.label;
-            accountUserChip.hidden = false;
-            accountUserChip.textContent = data.user.full_name || data.user.email;
-            accountUserChip.title = `${data.user.email} · ${vi.label(data.user.role)}`;
-            accountLogout.hidden = false;
-            if (hasPermission(data.user, 'publish.read')) {
-                await loadPersistentPublishingStatus(data.user);
-                startPersistentPublishingRefresh(data.user);
-            } else {
-                currentPublishingUser = null;
-                setPersistentPanelVisible(false);
-            }
-        } catch (error) {
-            console.warn('Không đọc được trạng thái tài khoản; giữ Guest UI:', error);
-            currentPublishingUser = null;
-            setPersistentPanelVisible(false);
-            accountLoginLink.hidden = false;
-            accountPortalLink.hidden = true;
-            accountUserChip.hidden = true;
-            accountLogout.hidden = true;
         }
     }
 
-    accountLogout?.addEventListener('click', async () => {
+    async function loadAccountSession() {
+        const revision = accountSessionRevision;
         try {
-            await fetch('/api/auth/logout', {
-                method: 'POST',
-                credentials: 'same-origin',
-            });
-        } finally {
-            window.location.reload();
+            const response = await fetch('/api/auth/session', {credentials:'same-origin', cache:'no-store'});
+            const data = await response.json();
+            if (revision !== accountSessionRevision) return;
+            applyAccountSession(response.ok && data.authenticated ? data.user : null);
+        } catch (error) {
+            console.warn('Không đọc được trạng thái tài khoản; giữ Guest UI.');
+            if (revision === accountSessionRevision) applyAccountSession(null);
         }
+    }
+
+    let accountTransitionPending = false;
+    const accountDialog = window.AutoPostAccountDialog.install({
+        trigger: accountLoginLink,
+        onAuthenticated: applyAccountSession,
+        canSubmit: () => currentProcessMode === 'idle' && !accountTransitionPending &&
+            (window.AutoPostPublishingWorkflow?.canSwitchAccount() ?? true),
+        onBusyChange: pending => { accountTransitionPending = pending; },
+    });
+    document.addEventListener('click', event => {
+        if (accountTransitionPending && event.target.closest('#btn-ai-gen,#btn-retry-missing-ai,#btn-start-batch,#btn-batch-stt,.local-stt-btn,.video-ai-generate')) {
+            event.preventDefault(); event.stopImmediatePropagation();
+            if (accountLogout.disabled && !accountLogout.hidden) showCustomAlert('Đang đăng xuất', 'Hãy chờ đăng xuất hoàn tất trước khi chạy tác vụ video.');
+            else accountDialog.open();
+        }
+    }, true);
+
+    accountChangePassword?.addEventListener('click', () => {
+        if (accountUser) accountDialog.openChangePassword(accountUser);
+    });
+
+    accountLogout?.addEventListener('click', async () => {
+        if (currentProcessMode !== 'idle') {
+            await showCustomAlert('Đang xử lý video', 'Hãy chờ tác vụ đang chạy hoàn tất trước khi đổi tài khoản.');
+            return;
+        }
+        accountLogout.disabled = true;
+        accountTransitionPending = true;
+        try {
+            const response = await fetch('/api/auth/logout', {method:'POST', credentials:'same-origin'});
+            const data = await response.json();
+            if (!response.ok || !data.success) throw new Error(vi.message(data.detail || data.error || 'Không thể đăng xuất.'));
+            applyAccountSession(null);
+            accountLoginLink.focus({preventScroll:true});
+        } catch (error) { await showCustomAlert('Đăng xuất', error.message || 'Không thể kết nối đăng xuất.'); }
+        finally { accountTransitionPending = false; accountLogout.disabled = false; }
     });
 
     loadAccountSession();
@@ -1028,10 +1259,13 @@ document.addEventListener('DOMContentLoaded', () => {
         }, 1800);
     }
 
-    shutdownToggle?.addEventListener('click', async () => {
+    let shutdownConfirmOpen = false;
+    async function requestShutdown() {
+        if (shutdownConfirmOpen || document.querySelector('#custom-modal.show')) return;
+        shutdownConfirmOpen = true;
         let statusLabel = 'idle';
         try {
-            const statusRes = await fetch('/api/batch-status');
+            const statusRes = await fetch('/api/batch-status', {signal: AbortSignal.timeout(2000)});
             const statusData = await statusRes.json();
             statusLabel = statusData.status || 'idle';
         } catch (error) {
@@ -1042,17 +1276,21 @@ document.addEventListener('DOMContentLoaded', () => {
             'Phiên AutoPost Pro hiện tại sẽ được tắt hoàn toàn.',
             'Backend local sẽ dừng, giao diện này sẽ mất kết nối cho đến khi bạn mở tool lại.',
             statusLabel === 'running' || statusLabel === 'stopping'
-                ? 'Có tiến trình đang chạy, hệ thống sẽ gửi tín hiệu dừng rồi tắt tool.'
+                ? 'Tắt app lúc này có thể làm gián đoạn tiến trình đang chạy.'
                 : 'Hiện không có batch đang chạy.',
             '',
+            window.AutoPostHasUnsavedRoute?.() ? 'Ô đăng có thay đổi chưa lưu. Thay đổi sẽ bị bỏ khi tắt.' : '',
             'Xác nhận tắt tool?'
         ].join('\n');
 
         const confirmed = await showCustomConfirm('Tắt AutoPost Pro', message);
+        shutdownConfirmOpen = false;
         if (!confirmed) return;
 
-        shutdownToggle.disabled = true;
-        shutdownToggle.style.opacity = '0.65';
+        if (shutdownToggle) {
+            shutdownToggle.disabled = true;
+            shutdownToggle.style.opacity = '0.65';
+        }
         if (runtimeStamp) {
             runtimeStamp.textContent = 'Đang tắt ứng dụng theo yêu cầu...';
         }
@@ -1067,8 +1305,10 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             } catch (error) {
                 console.warn('Không thể đóng cửa sổ Native:', error);
-                shutdownToggle.disabled = false;
-                shutdownToggle.style.opacity = '';
+                if (shutdownToggle) {
+                    shutdownToggle.disabled = false;
+                    shutdownToggle.style.opacity = '';
+                }
                 if (runtimeStamp) {
                     runtimeStamp.textContent = 'Chưa thể tắt ứng dụng. Hãy dùng nút X trên titlebar.';
                 }
@@ -1083,8 +1323,10 @@ document.addEventListener('DOMContentLoaded', () => {
             });
             const data = await res.json();
             if (!res.ok || data?.success !== true) {
-                shutdownToggle.disabled = false;
-                shutdownToggle.style.opacity = '';
+                if (shutdownToggle) {
+                    shutdownToggle.disabled = false;
+                    shutdownToggle.style.opacity = '';
+                }
                 if (runtimeStamp) {
                     runtimeStamp.textContent = 'Không thể tắt tool. Hãy kiểm tra kết nối.';
                 }
@@ -1096,28 +1338,44 @@ document.addEventListener('DOMContentLoaded', () => {
             console.warn('Kết nối bị ngắt trong lúc tắt tool, nhiều khả năng backend đã đóng:', error);
             attemptCloseToolWindow();
         }
-    });
+    }
+    shutdownToggle?.addEventListener('click', () => void requestShutdown());
+    window.AutoPostRequestShutdown = requestShutdown;
 
+    let settingsCloseTimer;
+    let settingsPreviousFocus;
     function openSettings() {
+        clearTimeout(settingsCloseTimer);
+        settingsPreviousFocus = document.activeElement;
         settingsOverlay.hidden = false;
+        settingsOverlay.querySelector('.settings-modal-body').scrollTop = 0;
         document.body.classList.add('settings-open');
         requestAnimationFrame(() => settingsOverlay.classList.add('is-open'));
+        settingsClose.focus({preventScroll:true});
         loadAISettings();
         loadTelegramSettings();
+        loadSttModelSettings();
     }
 
     function closeSettings() {
+        settingsOverlay.hidden = true;
         settingsOverlay.classList.remove('is-open');
         document.body.classList.remove('settings-open');
-        setTimeout(() => {
-            settingsOverlay.hidden = true;
-        }, 180);
+        (settingsPreviousFocus?.isConnected ? settingsPreviousFocus : settingsToggle).focus({preventScroll:true});
     }
 
     settingsToggle.addEventListener('click', openSettings);
     settingsClose.addEventListener('click', closeSettings);
     settingsOverlay.addEventListener('click', event => {
         if (event.target === settingsOverlay) closeSettings();
+    });
+    settingsOverlay.addEventListener('keydown', event => {
+        if (event.key !== 'Tab') return;
+        const nodes = Array.from(settingsOverlay.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled]),summary'))
+            .filter(node => node.checkVisibility() && node.tabIndex >= 0);
+        const first = nodes[0], last = nodes[nodes.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
     });
     document.addEventListener('keydown', event => {
         if (event.key === 'Escape' && !settingsOverlay.hidden) closeSettings();
@@ -1131,114 +1389,63 @@ document.addEventListener('DOMContentLoaded', () => {
     const modalBtnOk = document.getElementById('modal-btn-ok');
     const modalInput = document.getElementById('modal-input');
 
-    function showCustomAlert(title, message) {
-        return new Promise((resolve) => {
+    let dialogTail = Promise.resolve();
+    function appDialog(title, message, kind, initial = '') {
+        const show = () => new Promise(resolve => {
+            const previousFocus = document.activeElement;
+            const prompt = kind === 'prompt';
             modalTitle.textContent = title;
             modalMessage.textContent = message;
-            modalBtnCancel.style.display = 'none';
-            modalBtnOk.textContent = 'Đồng ý';
-            
-            customModal.style.display = 'flex';
-            setTimeout(() => customModal.classList.add('show'), 10);
-            
-            const handleOk = () => {
-                cleanup();
-                resolve();
-            };
-            
-            const cleanup = () => {
-                customModal.classList.remove('show');
-                setTimeout(() => customModal.style.display = 'none', 250);
-                modalBtnOk.removeEventListener('click', handleOk);
-            };
-            
-            modalBtnOk.addEventListener('click', handleOk);
-        });
-    }
-
-    function showCustomConfirm(title, message) {
-        return new Promise((resolve) => {
-            modalTitle.textContent = title;
-            modalMessage.textContent = message;
-            modalBtnCancel.style.display = 'inline-block';
+            modalInput.style.display = prompt ? 'block' : 'none';
+            modalInput.value = initial;
+            modalBtnCancel.style.display = kind === 'alert' ? 'none' : 'inline-block';
             modalBtnCancel.textContent = 'Hủy';
-            modalBtnOk.textContent = 'Xác nhận';
-            
+            modalBtnOk.textContent = prompt ? 'Lưu' : kind === 'alert' ? 'Đồng ý' : 'Xác nhận';
             customModal.style.display = 'flex';
-            setTimeout(() => customModal.classList.add('show'), 10);
-            
-            const handleOk = () => {
-                cleanup();
-                resolve(true);
-            };
-            
-            const handleCancel = () => {
-                cleanup();
-                resolve(false);
-            };
-            
-            const cleanup = () => {
+            customModal.classList.add('show');
+            (prompt ? modalInput : kind === 'alert' ? modalBtnOk : modalBtnCancel).focus();
+            if (prompt) modalInput.select();
+            function finish(accepted) {
                 customModal.classList.remove('show');
-                setTimeout(() => customModal.style.display = 'none', 250);
-                modalBtnOk.removeEventListener('click', handleOk);
-                modalBtnCancel.removeEventListener('click', handleCancel);
-            };
-            
-            modalBtnOk.addEventListener('click', handleOk);
-            modalBtnCancel.addEventListener('click', handleCancel);
-        });
-    }
-
-    function showCustomPrompt(title, message, defaultValue = "") {
-        return new Promise((resolve) => {
-            modalTitle.textContent = title;
-            modalMessage.textContent = message;
-            modalInput.style.display = 'block';
-            modalInput.value = defaultValue;
-            modalBtnCancel.style.display = 'inline-block';
-            modalBtnCancel.textContent = 'Hủy';
-            modalBtnOk.textContent = 'Lưu';
-            
-            customModal.style.display = 'flex';
-            setTimeout(() => {
-                customModal.classList.add('show');
-                modalInput.focus();
-                modalInput.select();
-            }, 10);
-            
-            const handleOk = () => {
-                const val = modalInput.value;
-                cleanup();
-                resolve(val);
-            };
-            
-            const handleCancel = () => {
-                cleanup();
-                resolve(null);
-            };
-            
-            const handleKeyPress = (e) => {
-                if (e.key === 'Enter') {
-                    handleOk();
-                }
-            };
-            
-            const cleanup = () => {
-                customModal.classList.remove('show');
+                modalBtnOk.removeEventListener('click', accept);
+                modalBtnCancel.removeEventListener('click', cancel);
+                customModal.removeEventListener('keydown', keydown);
+                const result = prompt ? accepted ? modalInput.value : null : accepted;
+                modalInput.style.display = 'none';
                 setTimeout(() => {
-                    customModal.style.display = 'none';
-                    modalInput.style.display = 'none';
-                }, 250);
-                modalBtnOk.removeEventListener('click', handleOk);
-                modalBtnCancel.removeEventListener('click', handleCancel);
-                modalInput.removeEventListener('keydown', handleKeyPress);
-            };
-            
-            modalBtnOk.addEventListener('click', handleOk);
-            modalBtnCancel.addEventListener('click', handleCancel);
-            modalInput.addEventListener('keydown', handleKeyPress);
+                    if (!customModal.classList.contains('show')) customModal.style.display = 'none';
+                }, 160);
+                previousFocus?.focus({preventScroll:true});
+                resolve(result);
+            }
+            const accept = () => finish(true), cancel = () => finish(false);
+            function keydown(event) {
+                if (event.key === 'Escape') {
+                    event.preventDefault(); event.stopPropagation(); cancel();
+                } else if (event.key === 'Enter' && event.target === modalInput) {
+                    event.preventDefault(); accept();
+                } else if (event.key === 'Tab') {
+                    const controls = [modalInput, modalBtnCancel, modalBtnOk].filter(node =>
+                        node.style.display !== 'none' && !node.disabled);
+                    const index = controls.indexOf(document.activeElement);
+                    event.preventDefault();
+                    controls[(index + (event.shiftKey ? controls.length - 1 : 1)) % controls.length].focus();
+                }
+            }
+            modalBtnOk.addEventListener('click', accept);
+            modalBtnCancel.addEventListener('click', cancel);
+            customModal.addEventListener('keydown', keydown);
         });
+        const result = dialogTail.then(show);
+        dialogTail = result.catch(() => {});
+        return result;
     }
+    function showCustomAlert(title, message) { return appDialog(title, message, 'alert'); }
+    function showCustomConfirm(title, message) { return appDialog(title, message, 'confirm'); }
+    function showCustomPrompt(title, message, initial = '') { return appDialog(title, message, 'prompt', initial); }
+    window.AutoPostAlert = showCustomAlert;
+    window.AutoPostConfirm = showCustomConfirm;
+    window.AutoPostPrompt = showCustomPrompt;
 
     // Set default start time to tomorrow at 9 AM
     const startTimeInput = document.getElementById('start-time');
@@ -1282,6 +1489,7 @@ document.addEventListener('DOMContentLoaded', () => {
         refreshProfileDropdown = () => {
             const selectedOption = profileSelect.options[profileSelect.selectedIndex];
             trigger.querySelector('.themed-select-value').textContent = selectedOption?.text || '';
+            trigger.title = selectedOption?.text || '';
             menu.innerHTML = '';
             Array.from(profileSelect.options).forEach(option => {
                 const item = document.createElement('button');
@@ -1298,6 +1506,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 });
                 menu.appendChild(item);
             });
+            const add = document.createElement('button');
+            add.type = 'button'; add.className = 'themed-select-option';
+            add.textContent = '+ Thêm hồ sơ kênh';
+            add.addEventListener('click', () => { closeMenu(); document.getElementById('btn-add-profile')?.click(); });
+            menu.appendChild(add);
         };
 
         trigger.addEventListener('click', () => {
@@ -1318,10 +1531,25 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     let closeActiveDateTimePicker = null;
+    let dateTimeSequence=0;
+    function minimumScheduleTime(zone, referenceTime = Date.now(), bufferMinutes = 0) {
+        const nextMinute = new Date((Math.floor(referenceTime / 60000) + 1 + bufferMinutes) * 60000);
+        let formatter;
+        const options = {
+            timeZone: zone || Intl.DateTimeFormat().resolvedOptions().timeZone,
+            year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hourCycle:'h23',
+        };
+        try { formatter = new Intl.DateTimeFormat('en-CA', options); }
+        catch { delete options.timeZone; formatter = new Intl.DateTimeFormat('en-CA', options); }
+        const parts = Object.fromEntries(formatter.formatToParts(nextMinute).map(part => [part.type, part.value]));
+        return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+    }
+    window.AutoPostMinimumScheduleTime = minimumScheduleTime;
 
     function enhanceDateTimeInput(input) {
-        if (!input || input.dataset.themed === 'true') return;
-        input.dataset.themed = 'true';
+        if (!input || input.dataset.themed === 'true') return input?._autoPostDateControl;
+        input.dataset.themed = 'true';input.tabIndex=-1;input.setAttribute('aria-hidden','true');const lifetime=new AbortController();let closeTimer;
+        const accessibleName=input.getAttribute('aria-label')||[...((input.labels?.[0]||input.closest('label'))?.childNodes||[])].filter(n=>n.nodeType===Node.TEXT_NODE).map(n=>n.textContent).join(' ').trim()||'Ngày và giờ';
         const shell = document.createElement('div');
         shell.className = 'themed-datetime-shell';
         input.parentNode.insertBefore(shell, input);
@@ -1332,15 +1560,28 @@ document.addEventListener('DOMContentLoaded', () => {
         trigger.type = 'button';
         trigger.className = 'themed-datetime-trigger';
         trigger.innerHTML = '<span class="themed-datetime-value"></span><span class="themed-datetime-icon" aria-hidden="true">▦</span>';
-        shell.appendChild(trigger);
+        shell.appendChild(trigger);trigger.setAttribute('aria-label',accessibleName);trigger.setAttribute('aria-haspopup','dialog');trigger.setAttribute('aria-expanded','false');
 
         const popover = document.createElement('div');
         popover.className = 'datetime-popover glass';
-        popover.hidden = true;
+        popover.hidden = true;popover.id='autopost-date-picker-'+(++dateTimeSequence);popover.setAttribute('role','dialog');popover.setAttribute('aria-label',accessibleName);trigger.setAttribute('aria-controls',popover.id);
         document.body.appendChild(popover);
 
         let selectedDate = null;
         let visibleMonth = null;
+        let pickerReference = null;
+        function refreshMinimum() {
+            const zone = input._autoPostTimeZone?.() || input.dataset.timezone;
+            const reference = input._autoPostScheduleReference?.() ?? pickerReference ?? Date.now();
+            input.min = minimumScheduleTime(zone, reference);
+            return input.min;
+        }
+        function calendarDate(value) {
+            const [date, time] = value.split('T');
+            const [year, month, day] = date.split('-').map(Number);
+            const [hour, minute] = time.split(':').map(Number);
+            return new Date(year, month - 1, day, hour, minute);
+        }
 
         function parseInputValue() {
             if (!input.value) return new Date();
@@ -1351,14 +1592,11 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         function updateTrigger() {
-            if (!input.value) {
-                trigger.querySelector('.themed-datetime-value').textContent = 'Chọn ngày và giờ';
-                return;
-            }
-            const value = parseInputValue();
-            trigger.querySelector('.themed-datetime-value').textContent =
-                `${String(value.getDate()).padStart(2, '0')}/${String(value.getMonth() + 1).padStart(2, '0')}/${value.getFullYear()} ` +
-                `${String(value.getHours()).padStart(2, '0')}:${String(value.getMinutes()).padStart(2, '0')}`;
+            refreshMinimum();
+            trigger.setAttribute('aria-invalid',String(Boolean(input.value&&input.value<input.min)));
+            if(trigger.disabled!==input.disabled)trigger.disabled=input.disabled;const valueNode=trigger.querySelector('.themed-datetime-value');
+            let text='Chọn ngày và giờ';if(input.value){const value=parseInputValue();if(!Number.isNaN(value.getTime()))text=`${String(value.getDate()).padStart(2,'0')}/${String(value.getMonth()+1).padStart(2,'0')}/${value.getFullYear()} ${String(value.getHours()).padStart(2,'0')}:${String(value.getMinutes()).padStart(2,'0')}`;}
+            if(valueNode.textContent!==text)valueNode.textContent=text;
         }
 
         function sameDate(a, b) {
@@ -1369,6 +1607,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         function renderCalendar() {
+            const restoreCalendarFocus=popover.contains(document.activeElement);
             const year = visibleMonth.getFullYear();
             const month = visibleMonth.getMonth();
             const firstDay = new Date(year, month, 1);
@@ -1428,14 +1667,15 @@ document.addEventListener('DOMContentLoaded', () => {
             `;
 
             const daysContainer = popover.querySelector('.datetime-days');
-            const today = new Date();
+            const today = calendarDate(refreshMinimum());
             for (let index = 0; index < 42; index += 1) {
                 const date = new Date(gridStart);
                 date.setDate(gridStart.getDate() + index);
                 const dayButton = document.createElement('button');
                 dayButton.type = 'button';
                 dayButton.className = 'datetime-day';
-                dayButton.textContent = date.getDate();
+                dayButton.textContent = date.getDate();dayButton.setAttribute('aria-label',date.toLocaleDateString('vi-VN',{day:'2-digit',month:'2-digit',year:'numeric'}));
+                dayButton.disabled = new Date(date.getFullYear(),date.getMonth(),date.getDate()+1) <= new Date(today.getFullYear(),today.getMonth(),today.getDate());
                 if (date.getMonth() !== month) dayButton.classList.add('outside');
                 if (sameDate(date, today)) dayButton.classList.add('today');
                 if (sameDate(date, selectedDate)) dayButton.classList.add('selected');
@@ -1456,8 +1696,8 @@ document.addEventListener('DOMContentLoaded', () => {
                 renderCalendar();
             });
             popover.querySelector('.datetime-today').addEventListener('click', () => {
-                const now = new Date();
-                selectedDate.setFullYear(now.getFullYear(), now.getMonth(), now.getDate());
+                const now = calendarDate(refreshMinimum());
+                selectedDate = now;
                 visibleMonth = new Date(now.getFullYear(), now.getMonth(), 1);
                 renderCalendar();
             });
@@ -1548,18 +1788,42 @@ document.addEventListener('DOMContentLoaded', () => {
                 const dayValue = String(selectedDate.getDate()).padStart(2, '0');
                 const hourValue = String(selectedDate.getHours()).padStart(2, '0');
                 const minuteValue = String(selectedDate.getMinutes()).padStart(2, '0');
-                input.value = `${yearValue}-${monthValue}-${dayValue}T${hourValue}:${minuteValue}`;
+                const value = `${yearValue}-${monthValue}-${dayValue}T${hourValue}:${minuteValue}`;
+                if (value < refreshMinimum()) return;
+                input.value = value;
                 input.dispatchEvent(new Event('change', { bubbles: true }));
                 updateTrigger();
                 closePicker();
             });
+            function updateTimeLimits() {
+                const minimum = calendarDate(refreshMinimum());
+                const dropdowns = [...popover.querySelectorAll('.time-dropdown')];
+                const values = dropdowns.map(dropdown => Number(dropdown.dataset.value));
+                const pm = popover.querySelector('[data-period].active')?.dataset.period === 'pm';
+                function allowed(hour, minute) {
+                    const candidate = new Date(selectedDate);
+                    candidate.setHours(hour % 12 + (pm ? 12 : 0), minute, 0, 0);
+                    return candidate >= minimum;
+                }
+                dropdowns.forEach((dropdown, index) => dropdown.querySelectorAll('button[data-value]').forEach(button => {
+                    button.disabled = index === 0 ? !allowed(Number(button.dataset.value), 59) :
+                        !allowed(values[0], Number(button.dataset.value));
+                }));
+                popover.querySelector('.datetime-apply').disabled = !allowed(values[0], values[1]);
+            }
+            popover.onclick = updateTimeLimits;
+            popover.oninput = updateTimeLimits;
+            popover.onchange = updateTimeLimits;
+            updateTimeLimits();
+            if(restoreCalendarFocus)(popover.querySelector('.datetime-day.selected')||popover.querySelector('button'))?.focus({preventScroll:true});
         }
 
         function positionPopover() {
             const rect = trigger.getBoundingClientRect();
             const width = Math.min(360, window.innerWidth - 24);
             const left = Math.min(Math.max(12, rect.left), window.innerWidth - width - 12);
-            const estimatedHeight = 470;
+            popover.style.width=`${width}px`;popover.style.maxHeight=`${window.innerHeight-24}px`;
+            const estimatedHeight = popover.getBoundingClientRect().height||Math.min(470,window.innerHeight-24);
             const top = rect.bottom + estimatedHeight <= window.innerHeight
                 ? rect.bottom + 8
                 : Math.max(12, rect.top - estimatedHeight - 8);
@@ -1569,45 +1833,45 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         function closePicker() {
+            if(trigger.getAttribute('aria-expanded')!=='true'&&!popover.classList.contains('is-open'))return;
+            clearTimeout(closeTimer);trigger.setAttribute('aria-expanded','false');if(popover.contains(document.activeElement)&&trigger.isConnected&&trigger.checkVisibility())trigger.focus({preventScroll:true});
+            pickerReference = null;
             popover.classList.remove('is-open');
             trigger.classList.remove('is-open');
-            setTimeout(() => {
-                popover.hidden = true;
-            }, 140);
+            closeTimer=setTimeout(() => {popover.hidden = true;}, 140);
             if (closeActiveDateTimePicker === closePicker) closeActiveDateTimePicker = null;
         }
 
         trigger.addEventListener('click', event => {
-            event.stopPropagation();
-            if (!popover.hidden) {
+            event.stopPropagation();if(input.disabled||input.closest('[inert]'))return;clearTimeout(closeTimer);
+            if (trigger.getAttribute('aria-expanded')==='true') {
                 closePicker();
                 return;
             }
             if (closeActiveDateTimePicker) closeActiveDateTimePicker();
             closeActiveDateTimePicker = closePicker;
+            pickerReference = Date.now();
             selectedDate = parseInputValue();
+            const minimum = calendarDate(refreshMinimum());
+            if (!input.value || selectedDate < minimum) selectedDate = minimum;
             visibleMonth = new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
             renderCalendar();
-            positionPopover();
-            popover.hidden = false;
+            popover.hidden = false;positionPopover();trigger.setAttribute('aria-expanded','true');
             requestAnimationFrame(() => {
-                popover.classList.add('is-open');
+                popover.classList.add('is-open');popover.querySelector('button')?.focus({preventScroll:true});
                 trigger.classList.add('is-open');
             });
         });
         popover.addEventListener('click', event => event.stopPropagation());
-        document.addEventListener('click', () => {
-            if (!popover.hidden) closePicker();
-        });
-        window.addEventListener('resize', () => {
-            if (!popover.hidden) positionPopover();
-        });
-        window.addEventListener('scroll', () => {
-            if (!popover.hidden) positionPopover();
-        }, true);
-        input.addEventListener('change', updateTrigger);
-        updateTrigger();
+        document.addEventListener('click', () => {if (!popover.hidden) closePicker();},{signal:lifetime.signal});
+        window.addEventListener('resize', () => {if (!popover.hidden) positionPopover();},{signal:lifetime.signal});
+        window.addEventListener('scroll', () => {if (!popover.hidden) positionPopover();},{capture:true,signal:lifetime.signal});
+        popover.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closePicker();return;}if(event.key==='Tab'){const items=[...popover.querySelectorAll('button,input')].filter(n=>!n.disabled&&n.checkVisibility()),first=items[0],last=items.at(-1);if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus();}else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus();}}});
+        input.addEventListener('change', updateTrigger);input.addEventListener('invalid',event=>{event.preventDefault();trigger.focus();trigger.setAttribute('aria-invalid','true');});
+        const controller={refresh:updateTrigger,close:closePicker,input,trigger,popover,destroy(){lifetime.abort();clearTimeout(closeTimer);if(closeActiveDateTimePicker===closePicker)closeActiveDateTimePicker=null;popover.remove();}};input._autoPostDateControl=controller;
+        updateTrigger();return controller;
     }
+    window.AutoPostControlFactory={enhanceDateTimeInput,closeDateTimePicker:()=>closeActiveDateTimePicker?.()};
 
     initializeProfileDropdown();
     enhanceDateTimeInput(startTimeInput);
@@ -1738,9 +2002,9 @@ document.addEventListener('DOMContentLoaded', () => {
     function clearScheduleCardState(card) {
         card.classList.remove('schedule-invalid');
         card.classList.remove('schedule-valid');
-        const input = card.querySelector('.time-input');
+        const input = videoField(card, '.time-input');
         if (input) input.classList.remove('is-invalid');
-        const warning = card.querySelector('.schedule-warning');
+        const warning = videoField(card, '.schedule-warning');
         if (warning) warning.hidden = true;
     }
 
@@ -1748,9 +2012,9 @@ document.addEventListener('DOMContentLoaded', () => {
         card.classList.remove('schedule-valid');
         card.classList.add('schedule-invalid');
         setCardBorderState(card, "var(--danger)");
-        const input = card.querySelector('.time-input');
+        const input = videoField(card, '.time-input');
         if (input) input.classList.add('is-invalid');
-        const warning = card.querySelector('.schedule-warning');
+        const warning = videoField(card, '.schedule-warning');
         if (warning) {
             warning.hidden = false;
             const text = warning.querySelector('.schedule-warning-text');
@@ -1762,9 +2026,9 @@ document.addEventListener('DOMContentLoaded', () => {
         card.classList.remove('schedule-invalid');
         card.classList.add('schedule-valid');
         setCardBorderState(card, "var(--success)");
-        const input = card.querySelector('.time-input');
+        const input = videoField(card, '.time-input');
         if (input) input.classList.remove('is-invalid');
-        const warning = card.querySelector('.schedule-warning');
+        const warning = videoField(card, '.schedule-warning');
         if (warning) warning.hidden = true;
     }
 
@@ -1772,7 +2036,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!card) return;
         clearScheduleCardState(card);
 
-        const timeVal = card.querySelector('.time-input')?.value;
+        const timeVal = videoField(card, '.time-input')?.value;
         const platforms = getCheckedPlatformsForAuto(card);
         if (!timeVal || platforms.length === 0) {
             setCardBorderState(card, '');
@@ -1793,7 +2057,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function setCardBorderState(card, color) {
         if (!card) return;
-        card.style.borderColor = color;
+        // Scheduling validation must not paint an empty video as fully ready.
+        refreshVideoContentState(card);
     }
 
     function updateMetaTargetVisibility() {
@@ -1831,10 +2096,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function applyProfileSettingsToVideoCards() {
         document.querySelectorAll('.video-card').forEach(card => {
-            card.querySelectorAll('.platforms-group input[type="checkbox"]').forEach(input => {
+            videoFields(card, '.platforms-group input[type="checkbox"]').forEach(input => {
                 input.checked = activeProfilePlatformSettings.platforms.includes(input.value);
             });
-            const metaLabel = card.querySelector('.meta-platform-label');
+            const metaLabel = videoField(card, '.meta-platform-label');
             if (metaLabel) {
                 const targets = activeProfilePlatformSettings.meta_targets
                     .map(value => value === 'facebook' ? 'FB' : 'IG')
@@ -1927,25 +2192,23 @@ Yêu cầu phong cách:
 Kịch bản video:
 "{video_script}"`;
 
-    function loadPromptForProfile() {
+    let promptLoadRevision = 0;
+    async function loadPromptForProfile() {
+        const revision = ++promptLoadRevision;
         const selectedProfile = profileSelect.value;
-        const savedPrompt = localStorage.getItem(`savedAiPrompt_${selectedProfile}`);
-        if (savedPrompt) {
-            aiPromptInput.value = savedPrompt;
-        } else {
-            // Check if there is an old generic 'savedAiPrompt' we can migrate for 'browser_profile'
-            if (selectedProfile === 'browser_profile' && localStorage.getItem('savedAiPrompt')) {
-                aiPromptInput.value = localStorage.getItem('savedAiPrompt');
-                localStorage.setItem(`savedAiPrompt_browser_profile`, aiPromptInput.value);
-            } else {
-                aiPromptInput.value = DEFAULT_PROMPT;
-            }
-        }
+        const before = aiPromptInput.value;
+        try {
+            const store = await window.AutoPostPromptStore.load();
+            if (revision !== promptLoadRevision || selectedProfile !== profileSelect.value || aiPromptInput.value !== before) return;
+            const draft = store.profiles[selectedProfile];
+            aiPromptInput.value = draft ? draft.text : DEFAULT_PROMPT;
+            setPromptLocked(Boolean(draft?.locked));
+            document.dispatchEvent(new CustomEvent('prompt-profile-loaded', {detail: draft || {}}));
+        } catch (_) { /* The prompt toolbar displays the persistence error. */ }
     }
 
     function savePromptForProfile() {
-        const selectedProfile = profileSelect.value;
-        localStorage.setItem(`savedAiPrompt_${selectedProfile}`, aiPromptInput.value);
+        window.AutoPostPromptStore.saveProfile(profileSelect.value, {text: aiPromptInput.value, locked: aiPromptInput.readOnly}).catch(() => {});
     }
 
     // Save prompt on change
@@ -1958,7 +2221,7 @@ Kịch bản video:
         
         const btnSetup = document.getElementById('btn-setup-profile');
         if (btnSetup) {
-            btnSetup.innerHTML = '🔑 Đăng nhập Kênh';
+            btnSetup.innerHTML = ' Đăng nhập Kênh';
             btnSetup.style.background = '';
             btnSetup.style.boxShadow = '';
             btnSetup.disabled = false;
@@ -1979,6 +2242,9 @@ Kịch bản video:
         try {
             const res = await fetch('/api/profile-names');
             const serverNames = await res.json();
+            Object.entries(serverNames).forEach(([key, name]) => {
+                if (/^browser_profile_kenh_[0-9]+$/.test(key) && !Array.from(options).some(option => option.value === key)) profileSelect.add(new Option(String(name), key));
+            });
             for (let i = 0; i < options.length; i++) {
                 const opt = options[i];
                 const serverName = serverNames[opt.value];
@@ -2022,6 +2288,26 @@ Kịch bản video:
         });
     }
 
+    const addProfile = document.createElement('button');
+    addProfile.id = 'btn-add-profile'; addProfile.type = 'button'; addProfile.hidden = true;
+    profileSelect.parentElement.append(addProfile);
+    addProfile.addEventListener('click', async () => {
+        const name = await showCustomPrompt('Thêm hồ sơ kênh', 'Tên kênh mới:', 'Kênh mới');
+        if (!name?.trim()) return;
+        const existing = new Set(Array.from(profileSelect.options, opt => opt.value));
+        let index = 2;
+        while (existing.has(`browser_profile_kenh_${index}`)) index++;
+        const key = `browser_profile_kenh_${index}`;
+        try {
+            const response = await fetch('/api/rename-profile', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({profile:key,name:name.trim()})});
+            if (!response.ok) throw new Error('Không thể lưu kênh mới');
+            profileSelect.add(new Option(name.trim(), key));
+            profileSelect.value = key;
+            profileSelect.dispatchEvent(new Event('change',{bubbles:true}));
+            refreshProfileDropdown();
+        } catch (error) { await showCustomAlert('Không thể thêm kênh', error.message); }
+    });
+
     // Initial load
     loadProfileNames();
 
@@ -2037,26 +2323,160 @@ Kịch bản video:
     const btnTestTelegram = document.getElementById('btn-test-telegram');
     const aiApiKey = document.getElementById('ai-api-key');
     const aiModel = document.getElementById('ai-model');
+    const aiProvider = document.getElementById('ai-provider');
+    const aiLocalModel = document.getElementById('ai-local-model');
     const aiSettingsStatus = document.getElementById('ai-settings-status');
     const btnSaveAISettings = document.getElementById('btn-save-ai-settings');
+    const btnPullAIModel = document.getElementById('btn-pull-ai-model');
+    const btnRemoveAIModel = document.getElementById('btn-remove-ai-model');
+    let loadingAISettings = false;
+    let changingLocalModel = false;
+    let savedAISettings = {};
+    let installedAIModels = new Set();
+    let modelListVersion = 0;
+
+    const sttModelPath = document.getElementById('stt-model-path');
+    const sttModelStatus = document.getElementById('stt-model-status');
+    const gpuAdapter = document.getElementById('stt-gpu-adapter');
+    const gpuStatus = document.getElementById('stt-gpu-status');
+    async function loadGpuSettings() {
+        try {
+            const [settingsResponse, adaptersResponse] = await Promise.all([
+                fetch('/api/local-stt/gpu-settings'), fetch('/api/local-stt/adapters')
+            ]);
+            if (!settingsResponse.ok) throw new Error('Không thể tải GPU settings');
+            const settings = (await settingsResponse.json()).gpu;
+            const detection = adaptersResponse.ok ? await adaptersResponse.json() : {adapters: [], message: 'Không thể kết nối API dò GPU'};
+            const devices = detection.adapters || [];
+            gpuAdapter.replaceChildren(new Option('Tự động (mặc định)', ''));
+            for (const name of devices) gpuAdapter.add(new Option(name, name));
+            if (settings.adapter && !devices.includes(settings.adapter)) gpuAdapter.add(new Option(settings.adapter + ' (chưa phát hiện)', settings.adapter));
+            gpuAdapter.value = settings.adapter || '';
+            document.getElementById('stt-shader').value = settings.shader || 'default';
+            document.getElementById('stt-matrix').value = settings.matrix || 'default';
+            gpuStatus.textContent = devices.length ? `Đã phát hiện ${devices.length} GPU` : (detection.message || 'WhisperPS không trả về GPU');
+        } catch (error) { gpuStatus.textContent = 'Không tải được cấu hình GPU'; }
+    }
+    document.getElementById('btn-refresh-stt-gpu')?.addEventListener('click', loadGpuSettings);
+    document.getElementById('btn-save-stt-gpu')?.addEventListener('click', async () => {
+        try {
+            const response = await fetch('/api/local-stt/gpu-settings', {
+                method: 'POST', headers: {'Content-Type':'application/json'},
+                body: JSON.stringify({implementation:'gpu', adapter:gpuAdapter.value,
+                    shader:document.getElementById('stt-shader').value,
+                    matrix:document.getElementById('stt-matrix').value})
+            });
+            const data = await response.json();
+            if (!response.ok) throw new Error(data.error || 'Không lưu được GPU');
+            gpuStatus.textContent = 'Đã lưu · Áp dụng ở lần STT tiếp theo';
+        } catch (error) { gpuStatus.textContent = error.message; }
+    });
+    loadGpuSettings();
+    async function loadSttModelSettings() {
+        try {
+            const res = await fetch('/api/local-stt/model-settings');
+            if (!res.ok) throw new Error('Không thể đọc model STT.');
+            const data = await res.json();
+            sttModelPath.value = data.model_path || '';
+            sttModelStatus.textContent = data.ready ? 'Sẵn sàng' : (data.model_found ? 'Thiếu engine' : 'Không tìm thấy model');
+        } catch (error) { sttModelStatus.textContent = 'Không đọc được'; }
+    }
+    document.getElementById('btn-choose-stt-model')?.addEventListener('click', async () => {
+        const chooser = window.pywebview?.api?.choose_whisper_model;
+        if (!chooser) {
+            sttModelStatus.textContent = 'Dán đường dẫn model khi dùng giao diện web.';
+            sttModelPath.focus();
+            return;
+        }
+        try {
+            const selected = await chooser();
+            if (selected?.success && selected.path) sttModelPath.value = selected.path;
+        } catch (error) { sttModelStatus.textContent = 'Không thể chọn model'; }
+    });
+    document.getElementById('btn-save-stt-model')?.addEventListener('click', async event => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        sttModelStatus.textContent = 'Đang lưu...';
+        try {
+            const response = await fetch('/api/local-stt/model-settings', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ model_path: sttModelPath.value.trim() }),
+            });
+            const data = await response.json();
+            if (!response.ok || !data.success) throw new Error(data.error || 'Không thể lưu model.');
+            sttModelPath.value = data.model_path;
+            sttModelStatus.textContent = data.ready ? 'Sẵn sàng' : 'Đã lưu · cần engine';
+        } catch (error) { sttModelStatus.textContent = error.message || 'Lưu thất bại'; }
+        finally { button.disabled = false; }
+    });
+
+    function updateAISettingsStatus(data) {
+        savedAISettings = data;
+        aiApiKey.placeholder = data.gemini_configured
+            ? 'Đã lưu khóa API, để trống nếu không thay đổi'
+            : 'Dán khóa API Gemini';
+        aiSettingsStatus.textContent = data.provider === 'ollama'
+            ? data.local_model ? 'Local · ' + data.local_model : 'Local · Chưa chọn model'
+            : data.configured ? 'Gemini · Đã lưu API key' : 'Gemini · Chưa có API key';
+    }
+
+    function renderLocalModelActions() {
+        const disabled = loadingAISettings || changingLocalModel || btnSaveAISettings.disabled;
+        btnPullAIModel.disabled = disabled || !aiLocalModel.value;
+        btnRemoveAIModel.hidden = !installedAIModels.has(aiLocalModel.value);
+        btnRemoveAIModel.disabled = disabled;
+    }
+    aiLocalModel.addEventListener('change', renderLocalModelActions);
+
+    async function refreshInstalledModels() {
+        const version = ++modelListVersion;
+        try {
+            const response = await fetch('/api/ai-settings/models');
+            const data = await response.json();
+            if (version !== modelListVersion) return;
+            installedAIModels = new Set(response.ok && Array.isArray(data.models) ? data.models : []);
+        } catch (_) {
+            if (version !== modelListVersion) return;
+            installedAIModels.clear();
+        }
+        renderLocalModelActions();
+    }
+
+    function setLocalModelBusy(busy) {
+        changingLocalModel = busy;
+        [btnSaveAISettings, aiProvider, aiLocalModel].forEach(control => {control.disabled = busy;});
+        renderLocalModelActions();
+    }
 
     async function loadAISettings() {
+        if (loadingAISettings || btnSaveAISettings.disabled) return;
+        loadingAISettings = true;
+        const fields = [aiApiKey, aiModel, aiProvider, aiLocalModel, btnSaveAISettings];
+        fields.forEach(field => { field.disabled = true; });
+        renderLocalModelActions();
+        aiSettingsStatus.textContent = 'Đang đọc cấu hình…';
         try {
             const res = await fetch('/api/ai-settings');
+            if (!res.ok) throw new Error('Không đọc được cấu hình AI.');
             const data = await res.json();
             aiApiKey.value = '';
-            aiApiKey.placeholder = data.configured
-                ? 'Đã lưu khóa API, để trống nếu không thay đổi'
-                : 'Dán khóa API Gemini';
             aiModel.value = data.model || 'gemma-4-31b-it';
-            aiSettingsStatus.textContent = data.configured ? 'Đã cấu hình' : 'Chưa cấu hình';
+            aiProvider.value = data.provider || 'gemini';
+            aiLocalModel.value = data.local_model ?? 'qwen2.5:1.5b';
+            updateAISettingsStatus(data);
         } catch (e) {
             aiSettingsStatus.textContent = 'Không đọc được';
+        } finally {
+            fields.forEach(field => { field.disabled = false; });
+            loadingAISettings = false;
+            renderLocalModelActions();
+            void refreshInstalledModels();
         }
     }
 
     btnSaveAISettings.addEventListener('click', async () => {
         btnSaveAISettings.disabled = true;
+        renderLocalModelActions();
         aiSettingsStatus.textContent = 'Đang lưu...';
         try {
             const res = await fetch('/api/ai-settings', {
@@ -2064,23 +2484,84 @@ Kịch bản video:
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     api_key: aiApiKey.value.trim(),
-                    model: aiModel.value.trim()
+                    model: aiModel.value.trim(),
+                    provider: aiProvider.value,
+                    local_model: aiLocalModel.value,
                 })
             });
             const data = await res.json();
             if (!res.ok || !data.success) {
-                throw new Error(data.error || 'Không thể lưu cấu hình AI.');
+                throw new Error(data.error || data.detail || 'Không thể lưu cấu hình AI.');
             }
             aiApiKey.value = '';
-            aiApiKey.placeholder = 'Đã lưu khóa API, để trống nếu không thay đổi';
             aiModel.value = data.model;
-            aiSettingsStatus.textContent = data.configured ? 'Đã cấu hình' : 'Chưa cấu hình';
-            await showCustomAlert('AI Gemini', 'Đã lưu khóa API và mô hình AI trên máy này.');
+            updateAISettingsStatus(data);
+            await showCustomAlert('Cấu hình AI', data.provider === 'ollama'
+                ? data.local_model ? 'Đã chọn ' + data.local_model + ' qua Ollama.' : 'Chọn và tải một model để dùng AI local.'
+                : 'Đã chọn Gemini API.');
         } catch (e) {
             aiSettingsStatus.textContent = 'Lưu thất bại';
             await showCustomAlert('Lỗi cấu hình AI', e.message);
         } finally {
             btnSaveAISettings.disabled = false;
+            renderLocalModelActions();
+        }
+    });
+    btnPullAIModel.addEventListener('click', async () => {
+        const model = aiLocalModel.value;
+        if (!model || btnPullAIModel.disabled) return;
+        setLocalModelBusy(true);
+        btnPullAIModel.textContent = 'Đang chuẩn bị ' + model + '…';
+        try {
+            const response = await fetch('/api/ai-settings/pull', {
+                method:'POST', headers:{'Content-Type':'application/json'},
+                body:JSON.stringify({local_model:model}),
+            });
+            const data = await response.json();
+            if (!response.ok || !data.success) throw new Error(data.detail?.message || data.detail || 'Tải model thất bại.');
+            aiProvider.value = data.provider;
+            aiLocalModel.value = data.local_model;
+            ++modelListVersion;
+            installedAIModels.add(model);
+            updateAISettingsStatus(data);
+            renderLocalModelActions();
+            aiProvider.dispatchEvent(new Event('change', {bubbles:true}));
+            await showCustomAlert('Qwen đã sẵn sàng', model + ' đang được dùng để tạo tiêu đề và mô tả AI.');
+        } catch(error) {
+            await showCustomAlert('Tải model', error.message);
+        } finally {
+            setLocalModelBusy(false);
+            btnPullAIModel.textContent = 'Tải và dùng Qwen';
+        }
+    });
+
+    btnRemoveAIModel.addEventListener('click', async () => {
+        const model = aiLocalModel.value;
+        if (btnRemoveAIModel.disabled || !installedAIModels.has(model)) return;
+        const active = savedAISettings.provider === 'ollama' && savedAISettings.local_model === model;
+        const question = `Gỡ ${model} khỏi máy?` + (active
+            ? ' Bạn cần chọn một model local khác trước khi tạo mô tả.'
+            : '');
+        if (!await showCustomConfirm('Gỡ model local', question)) return;
+        if (btnRemoveAIModel.disabled || aiLocalModel.value !== model) return;
+        setLocalModelBusy(true);
+        try {
+            const response = await fetch('/api/ai-settings/models', {
+                method:'DELETE', headers:{'Content-Type':'application/json'},
+                body:JSON.stringify({local_model:model}),
+            });
+            const data = await response.json();
+            if (!response.ok || !data.success) throw new Error(data.detail || 'Gỡ model thất bại.');
+            ++modelListVersion;
+            installedAIModels.delete(model);
+            aiLocalModel.value = data.local_model;
+            aiLocalModel.dispatchEvent(new Event('change', {bubbles:true}));
+            updateAISettingsStatus(data);
+            await showCustomAlert('Đã gỡ model local', `${model} đã được gỡ khỏi máy.`);
+        } catch (error) {
+            await showCustomAlert('Gỡ model thất bại', error.message);
+        } finally {
+            setLocalModelBusy(false);
         }
     });
 
@@ -2155,21 +2636,24 @@ Kịch bản video:
     });
 
     loadTelegramSettings();
-    loadAISettings();
 
     let isPromptLocked = false;
-    btnLockPrompt.addEventListener('click', () => {
-        isPromptLocked = !isPromptLocked;
+    function setPromptLocked(locked) {
+        isPromptLocked = locked;
         aiPromptInput.readOnly = isPromptLocked;
         if (isPromptLocked) {
-            btnLockPrompt.textContent = '🔒';
+            btnLockPrompt.innerHTML = iconSvg('lock');
             aiPromptInput.style.opacity = '0.7';
             aiPromptInput.style.cursor = 'not-allowed';
         } else {
-            btnLockPrompt.textContent = '🔓';
+            btnLockPrompt.innerHTML = iconSvg('unlock');
             aiPromptInput.style.opacity = '1';
             aiPromptInput.style.cursor = 'text';
         }
+    }
+    btnLockPrompt.addEventListener('click', () => {
+        setPromptLocked(!isPromptLocked);
+        savePromptForProfile();
     });
 
     // Elements
@@ -2186,9 +2670,9 @@ Kịch bản video:
         btnOpenVideoFolder.disabled = true;
         try {
             const result = await window.pywebview.api.open_video_folder();
-            if (!result?.success) alert('Không thể mở thư mục video.');
+            if (!result?.success) await showCustomAlert('Mở thư mục video', 'Không thể mở thư mục video.');
         } catch (_error) {
-            alert('Không thể mở thư mục video.');
+            await showCustomAlert('Mở thư mục video', 'Không thể mở thư mục video.');
         } finally {
             btnOpenVideoFolder.disabled = false;
         }
@@ -2198,6 +2682,14 @@ Kịch bản video:
     const btnStopBatch = document.getElementById('btn-stop-batch');
     const btnStartBatch = document.getElementById('btn-start-batch');
     const videoList = document.getElementById('video-list');
+    const contentLegend = document.createElement('div');
+    contentLegend.className = 'video-content-legend';
+    for (const [state, text] of [['empty', 'Trống'], ['error', 'Có lỗi'], ['working', 'AI / STT đang chạy'], ['transcribed', 'Đã có kịch bản'], ['complete', 'Đủ nội dung']]) {
+        const item = document.createElement('span'); item.dataset.state = state;
+        const dot = document.createElement('i'); dot.setAttribute('aria-hidden', 'true');
+        item.append(dot, document.createTextNode(text)); contentLegend.append(item);
+    }
+    videoList.before(contentLegend);
     const videoCount = document.getElementById('video-count');
     const stopAiGenIdleHtml = btnStopAiGen ? btnStopAiGen.innerHTML : '';
     const stopAiGenStoppingHtml = '<span class="spinner"></span> Đang dừng...';
@@ -2206,13 +2698,55 @@ Kịch bản video:
     const startBatchIdleHtml = btnStartBatch ? btnStartBatch.innerHTML : '';
 
     let videos = [];
+    let savedVideoDrafts = {};
+    const draftTimers = new Map();
+    const draftWrites = new Map();
+    const draftFields = ['script', 'yt_title', 'yt_desc', 'tt_desc', 'fb_desc', 'ig_desc', 'x_desc', 'th_desc'];
+    const draftSelectors = ['.script-input', '.yt-title', '.yt-desc', '.tt-desc', '.fb-desc', '.ig-desc', '.x-desc', '.th-desc'];
+    function collectVideoDraft(card) {
+        const fields = {};
+        draftFields.forEach((key, i) => { fields[key] = videoField(card, draftSelectors[i]).value; });
+        fields.schedule_time = videoField(card, '.time-input').value;
+        fields.schedule_group = card.dataset.scheduleGroup || '';
+        fields.platforms = Array.from(videoFields(card, '.platforms-group input:checked')).map(input => input.value);
+        fields.selected = videoField(card, '.video-select-checkbox').checked;
+        return fields;
+    }
+    async function persistVideoDraft(card, video) {
+        if (!card?.isConnected) return;
+        const fields = collectVideoDraft(card);
+        const filename = video.filename;
+        const previous = draftWrites.get(filename) || Promise.resolve();
+        const write = previous.catch(() => {}).then(async () => {
+            const response = await fetch('/api/videos/draft', {
+                method: 'POST', headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({filename, fields}),
+            });
+            if (!response.ok) throw new Error('Không thể lưu nội dung video.');
+            savedVideoDrafts[filename] = fields;
+        });
+        draftWrites.set(filename, write);
+        try { await write; }
+        finally { if (draftWrites.get(filename) === write) draftWrites.delete(filename); }
+    }
+    function scheduleDraftSave(card, video, immediate = false) {
+        refreshVideoContentState(card);
+        clearTimeout(draftTimers.get(video.filename));
+        const save = () => {
+            draftTimers.delete(video.filename);
+            return persistVideoDraft(card, video).catch(error => console.error('[Draft]', error));
+        };
+        if (immediate) return save();
+        draftTimers.set(video.filename, setTimeout(save, 450));
+    }
     let stopRequested = false;
     let currentProcessMode = 'idle';
 
     function setScanButtonState(label, disabled = false, spinning = false) {
         const icon = btnScan.querySelector('.scan-button-icon');
         const text = btnScan.querySelector('.scan-button-text');
-        if (text) text.textContent = label;
+        if (text && window.AutoPostStableLabel) window.AutoPostStableLabel.set(text, label, ['Quét lại', 'Đang quét']);
+        else if (text) text.textContent = label;
         if (icon) {
             icon.textContent = '↻';
             icon.classList.toggle('is-spinning', spinning);
@@ -2225,7 +2759,7 @@ Kịch bản video:
             btnStopAiGen.disabled = currentProcessMode !== 'ai';
         }
         if (btnStopBatch) {
-            btnStopBatch.disabled = currentProcessMode !== 'batch';
+            if (!btnStopBatch.dataset.workspaceJob) btnStopBatch.disabled = currentProcessMode !== 'batch';
         }
     }
 
@@ -2281,34 +2815,173 @@ Kịch bản video:
 
     resetStopState();
 
-    btnScan.addEventListener('click', async () => {
+    let refreshingVideoList = null;
+    function refreshVideoList(skipDraftFlush = false) {
+        if (refreshingVideoList) return refreshingVideoList;
+        refreshingVideoList = loadVideoList(skipDraftFlush).finally(() => { refreshingVideoList = null; });
+        return refreshingVideoList;
+    }
+    async function loadVideoList(skipDraftFlush) {
+        setScanButtonState('Đang quét', true, true);
         try {
-            setScanButtonState("Đang quét", true, true);
+            if (openedVideoCard) closeVideoDetail(openedVideoCard);
+            videoList.inert = true;
+            // Flush edits only. Scanning should not rewrite every video in the library.
+            if (!skipDraftFlush) {
+                const pending = [...draftWrites.values()];
+                videos.forEach((video, index) => {
+                    if (!draftTimers.has(video.filename)) return;
+                    clearTimeout(draftTimers.get(video.filename));
+                    draftTimers.delete(video.filename);
+                    pending.push(persistVideoDraft(document.getElementById(`video-card-${index}`), video));
+                });
+                await Promise.all(pending);
+            }
             const res = await fetch('/api/videos');
             const data = await res.json();
-            videos = data.videos;
+            if (!res.ok || !Array.isArray(data.videos)) throw new Error(data.detail || 'Không đọc được thư viện video.');
+            await renderVideos(data.videos, data.drafts || {});
+            librarySignature = typeof data.signature === 'string' ? data.signature : null;
             videoCount.textContent = videos.length;
-            
             const selectAllLabel = document.getElementById('select-all-label');
             const selectAllCheckbox = document.getElementById('select-all-checkbox');
-            
             if (videos.length === 0) {
                 videoList.innerHTML = `<div class="empty-state"><p>Chưa có video nào. Vui lòng thả video vào thư mục <code>uploads/</code> và quét lại.</p></div>`;
-                setScanButtonState("Quét lại");
-                if (selectAllLabel) selectAllLabel.style.display = 'none';
-                return;
             }
-
-            renderVideos();
-            applySchedule();
-            setScanButtonState("Quét lại");
-            if (selectAllLabel) selectAllLabel.style.display = 'flex';
-            if (selectAllCheckbox) selectAllCheckbox.checked = true;
+            if (selectAllLabel) selectAllLabel.style.display = videos.length ? 'flex' : 'none';
+            if (selectAllCheckbox) selectAllCheckbox.checked = videos.length > 0 && [...videoList.querySelectorAll('.video-select-checkbox')].every(input => input.checked);
+            return true;
         } catch (error) {
             console.error(error);
-            await showCustomAlert("Lỗi", "Lỗi khi kết nối với máy chủ!");
-            setScanButtonState("Quét lại");
+            showCustomAlert('Không thể quét video', error.message || 'Không đọc được thư viện video.');
+            return false;
+        } finally {
+            videoList.inert = false;
+            setScanButtonState('Quét lại');
         }
+    }
+    btnScan.addEventListener('click', () => refreshVideoList());
+
+    const btnUploadVideo = document.getElementById('btn-upload-video');
+    const uploadInput = document.getElementById('video-upload-input');
+    const uploadStatus = document.getElementById('video-upload-status');
+    let importingVideos = false;
+    // Auto-sync replaces a manual refresh: a cheap name signature decides when a full rescan is needed.
+    // A rescan closes an open video detail, so it waits while the user edits a video or imports files.
+    let librarySignature = null, librarySyncRunning = false;
+    async function syncLibraryIfChanged() {
+        if (librarySyncRunning || librarySignature === null || document.hidden || refreshingVideoList || importingVideos || openedVideoCard) return;
+        librarySyncRunning = true;
+        try {
+            const response = await fetch('/api/videos/signature', { cache: 'no-store' });
+            const data = response.ok ? await response.json() : null;
+            if (typeof data?.signature === 'string' && data.signature !== librarySignature) await refreshVideoList();
+        } catch (_error) {
+            // Busy or offline: the next focus or timer tick tries again.
+        } finally {
+            librarySyncRunning = false;
+        }
+    }
+    window.addEventListener('focus', () => void syncLibraryIfChanged());
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) void syncLibraryIfChanged(); });
+    setInterval(() => void syncLibraryIfChanged(), 10000);
+    let processingUploads = false;
+    let lastImportSummary = '';
+    window.AutoPostDeleteVideo = async filename => {
+        if (importingVideos || !await showCustomConfirm('Xóa khỏi thư viện',
+            `Chuyển “${filename}” vào thư mục deleted-videos để có thể khôi phục?`)) return;
+        try {
+            await window.AutoPostPublishingWorkflow.command('delete_video', {filename});
+            pendingUploadTranscripts.delete(filename);
+            await refreshVideoList();
+        } catch (error) {
+            await showCustomAlert('Chưa thể xóa video', error.message);
+        }
+    };
+    const pendingUploadTranscripts = new Set();
+    function reportVideoImport(message) {
+        uploadStatus.textContent = message;
+        videoList.dispatchEvent(new CustomEvent('video-import-status', {detail: {message, busy: importingVideos}}));
+    }
+    async function processUploadTranscripts() {
+        if (processingUploads) return;
+        processingUploads = true;
+        try {
+            while (pendingUploadTranscripts.size) {
+                const filename = pendingUploadTranscripts.values().next().value;
+                pendingUploadTranscripts.delete(filename);
+                await new Promise(resolve => setTimeout(resolve, 30));
+                if (refreshingVideoList) await refreshingVideoList;
+                const index = videos.findIndex(video => video.filename === filename);
+                const card = document.getElementById(`video-card-${index}`);
+                if (!card?.isConnected || videoField(card, '.script-input')?.value.trim()) continue;
+                if (!importingVideos) reportVideoImport(`${lastImportSummary} Đang chép lời nền: ${filename}`);
+                await transcribeVideoCard(card, videos[index], '', true);
+            }
+        } finally {
+            processingUploads = false;
+            if (!importingVideos && uploadStatus.textContent.includes('Đang chép lời nền:')) {
+                reportVideoImport(`${lastImportSummary} Đã xử lý hàng đợi chép lời. Xem trạng thái trên từng video.`);
+            }
+        }
+    }
+    btnUploadVideo?.addEventListener('click', () => uploadInput.click());
+    uploadInput?.addEventListener('change', async () => {
+        const files = Array.from(uploadInput.files || []);
+        if (!files.length || importingVideos) return;
+        importingVideos = true;
+        btnUploadVideo.disabled = true;
+        const imported = [], failures = [];
+        let refreshed = false;
+        try {
+          for (const [index, file] of files.entries()) {
+           try {
+            reportVideoImport(`Đang tải ${index + 1}/${files.length}: ${file.name}`);
+            const response = await fetch('/api/videos/upload', {
+                method: 'POST',
+                headers: { 'X-Video-Filename': encodeURIComponent(file.name), 'Content-Type': 'application/octet-stream' },
+                body: file,
+            });
+            const result = await response.json();
+            if (!response.ok || !result.success) throw new Error(result.detail || 'Không thể upload video.');
+            imported.push(result.filename);
+           } catch (error) { failures.push(`${file.name}: ${error.message}`); }
+          }
+          if (imported.length) {
+              reportVideoImport(`Đã tải ${imported.length} video. Đang cập nhật thư viện…`);
+              // A scan started before the last file was copied may not include it.
+              if (refreshingVideoList) await refreshingVideoList;
+              refreshed = await refreshVideoList();
+          }
+        } finally {
+            uploadInput.value = '';
+            importingVideos = false;
+            btnUploadVideo.disabled = false;
+        }
+        const firstErrors = failures.slice(0, 3).join('; ');
+        lastImportSummary=`Đã tải ${imported.length}/${files.length} video.` + (firstErrors ? ` Lỗi (${failures.length}): ${firstErrors}.` : '') +
+            (imported.length && !refreshed ? ' Bấm Quét lại để cập nhật thư viện.' : '');
+        reportVideoImport(lastImportSummary);
+        videoList.dispatchEvent(new CustomEvent('video-import-finished', {detail: {files: refreshed ? imported : []}}));
+        if (refreshed) {
+            imported.forEach(filename => pendingUploadTranscripts.add(filename));
+            void processUploadTranscripts();
+        }
+    });
+
+    document.getElementById('btn-clear-drafts')?.addEventListener('click', async () => {
+        const confirmed = await showCustomConfirm('Bắt đầu chuỗi đăng mới',
+            'Xóa tất cả transcript STT, mô tả, tiêu đề, lịch và lựa chọn đã lưu? Video gốc và Excel sẽ được giữ nguyên.');
+        if (!confirmed) return;
+        draftTimers.forEach(timer => clearTimeout(timer));
+        draftTimers.clear();
+        try {
+            await Promise.allSettled([...draftWrites.values()]);
+            const response = await fetch('/api/videos/drafts/clear', {method: 'POST'});
+            if (!response.ok) throw new Error('Không thể xóa nội dung đã lưu.');
+            savedVideoDrafts = {};
+            await refreshVideoList(true);
+        } catch (error) { await showCustomAlert('Lỗi Clear', error.message); }
     });
 
     // Select/Deselect All Videos logic
@@ -2320,6 +2993,8 @@ Kịch bản video:
             checkboxes.forEach(cb => {
                 cb.checked = isChecked;
                 cb.closest('.video-card')?.classList.toggle('is-unselected', !isChecked);
+                const index = Number(cb.dataset.index);
+                if (videos[index]) scheduleDraftSave(cb.closest('.video-card'), videos[index]);
             });
         });
     }
@@ -2340,7 +3015,7 @@ Kịch bản video:
         if (!card) return false;
         const selectors = ['.yt-title', '.yt-desc', '.tt-desc', '.fb-desc', '.ig-desc', '.x-desc', '.th-desc'];
         return selectors.some(sel => {
-            const el = card.querySelector(sel);
+            const el = videoField(card, sel);
             return el && el.value.trim() !== '';
         });
     }
@@ -2348,44 +3023,115 @@ Kịch bản video:
     function cardContentBody(card) {
         return {
             youtube: {
-                title: card.querySelector('.yt-title')?.value.trim() || '',
-                description: card.querySelector('.yt-desc')?.value.trim() || '',
+                title: videoField(card, '.yt-title')?.value.trim() || '',
+                description: videoField(card, '.yt-desc')?.value.trim() || '',
             },
             tiktok: {
-                description: card.querySelector('.tt-desc')?.value.trim() || '',
+                description: videoField(card, '.tt-desc')?.value.trim() || '',
             },
             facebook: {
-                description: card.querySelector('.fb-desc')?.value.trim() || '',
+                description: videoField(card, '.fb-desc')?.value.trim() || '',
             },
             instagram: {
-                description: card.querySelector('.ig-desc')?.value.trim() || '',
+                description: videoField(card, '.ig-desc')?.value.trim() || '',
             },
             x: {
-                description: card.querySelector('.x-desc')?.value.trim() || '',
+                description: videoField(card, '.x-desc')?.value.trim() || '',
             },
             threads: {
-                description: card.querySelector('.th-desc')?.value.trim() || '',
+                description: videoField(card, '.th-desc')?.value.trim() || '',
             },
         };
     }
 
-    function cardQualityKeywords(card) {
-        const raw = card.querySelector('.quality-keywords')?.value || '';
-        return raw
-            .split(',')
-            .map(item => item.trim())
-            .filter(Boolean);
+    // The platforms a video is scored on: those of its ô đăng, else every platform with content.
+    // The TF-IDF score here and the one at approval both use only those that have text.
+    function cardScoredPlatforms(card, bodies = cardContentBody(card)) {
+        const targets = window.AutoPostPublishingWorkflow?.platformsFor?.(videoField(card, '.file-name')?.textContent);
+        const hasText = platform => Object.values(bodies[platform] || {}).some(Boolean);
+        return Object.keys(bodies).filter(platform => (targets?.length ? targets.includes(platform) : true) && hasText(platform));
     }
 
+    function cardQualityBody(card) {
+        const bodies = cardContentBody(card);
+        return Object.fromEntries(cardScoredPlatforms(card, bodies).map(platform => [platform, bodies[platform]]));
+    }
+
+    function cardQualityKeywords(card) {
+        // Same parser as the approval step (seo_scoring.js), so both see the same keywords.
+        const raw = videoField(card, '.quality-keywords')?.value || '';
+        return window.AutoPostSEO ? window.AutoPostSEO.parseKeywords(raw) : raw.split(',').map(item => item.trim()).filter(Boolean);
+    }
+
+    function renderSeoOptimization(card) {
+        const container = videoField(card, '.seo-optimization-results');
+        if (!container || !window.AutoPostSEO) return;
+        container.replaceChildren();
+        const keywords = cardQualityKeywords(card);
+        const bodies = cardContentBody(card);
+        // Score the platforms of the video's ô đăng; otherwise every platform that already has content.
+        const targets = window.AutoPostPublishingWorkflow?.platformsFor?.(videoField(card, '.file-name')?.textContent);
+        const enabled = new Set(targets?.length ? targets : Object.keys(bodies).filter(platform => Object.values(bodies[platform] || {}).some(Boolean)));
+        const platforms = Object.keys(window.AutoPostSEO.RULES).filter(platform => enabled.has(platform));
+        if (!platforms.length) {
+            container.textContent = 'Chưa có nền tảng để chấm: đưa video vào ô đăng hoặc nhập nội dung cho một nền tảng.';
+            return;
+        }
+        for (const platform of platforms) {
+            const result = window.AutoPostSEO.assess(platform, bodies[platform], keywords);
+            const section = document.createElement('section');
+            section.className = 'seo-platform-card';
+            const heading = document.createElement('div');
+            heading.className = 'seo-platform-heading';
+            const name = document.createElement('strong'); name.textContent = result.label;
+            const points = document.createElement('strong'); points.className = 'seo-platform-points';
+            points.dataset.band = result.band; points.textContent = `${result.score}/100`;
+            heading.append(name, points); section.append(heading);
+            for (const check of result.checks) {
+                const row = document.createElement('div'); row.className = 'seo-rule';
+                const mark = document.createElement('span');
+                mark.dataset.band = check.passed === null ? 'unrated' : check.passed ? 'good' : 'poor';
+                mark.textContent = check.passed === null ? 'Chưa đo' : `${Math.round(check.earned)}/${check.max}`;
+                const label = document.createElement('span');label.textContent=check.label;
+                row.append(label, mark);
+                if (check.passed !== true) {
+                    const advice = document.createElement('small'); advice.textContent = check.advice;
+                    row.append(advice);
+                }
+                section.append(row);
+            }
+            container.append(section);
+        }
+    }
+    document.addEventListener('click', event => {
+        const button = event.target.closest?.('.seo-evaluate-btn');
+        if (!button) return;
+        const card = button.closest('.video-card') ||
+            (button.closest('.video-detail-overlay') === openedVideoOverlay ? openedVideoCard : null);
+        if (!card) return;
+        renderSeoOptimization(card);
+    });
+
     function renderCardQuality(card, quality) {
-        const panel = card.querySelector('.quality-analysis');
+        const panel = videoField(card, '.quality-analysis');
         if (!panel) return;
+        const scoreBand = value => value === null || value === undefined || !Number.isFinite(Number(value))
+            ? 'unrated' : Number(value) < 50 ? 'poor' : Number(value) < 75 ? 'moderate' : 'good';
         const setMetric = (name, value) => {
             const element = panel.querySelector(`[data-quality-metric="${name}"]`);
             if (!element) return;
+            const band = scoreBand(value);
+            element.dataset.band = band;
             element.textContent = value === null || value === undefined
-                ? 'Chưa có'
-                : `${Number(value).toFixed(1)}`;
+                ? 'Chưa đánh giá'
+                : `${Number(value).toFixed(1)}/100`;
+            const explanations = {
+                relevance: 'TF-IDF + cosine giữa kịch bản và nội dung từng nền tảng (0–100).',
+                keywords: 'Tỷ lệ từ khóa mục tiêu xuất hiện trong nội dung (0–100). Chưa nhập từ khóa sẽ không tính điểm này.',
+                platform: 'Quy tắc nội bộ: có nội dung, trường không rỗng, giới hạn độ dài theo nền tảng (0–100).',
+                overall: 'Trọng số: liên quan 70%, từ khóa 20%, nền tảng 10%. Nếu thiếu từ khóa, chuẩn hóa lại phần trọng số còn lại.'
+            };
+            element.title = `${explanations[name]} Mức điểm: đỏ < 50; vàng 50–74,9; xanh từ 75. ${band === 'unrated' ? 'Chưa có dữ liệu.' : ''}`;
         };
 
         setMetric('relevance', quality.relevance_score);
@@ -2394,20 +3140,40 @@ Kịch bản video:
         setMetric('overall', quality.overall_score);
 
         const status = panel.querySelector('.quality-status');
-        status.textContent = quality.status === 'PASS' ? 'ĐẠT' : 'CẦN XEM LẠI';
+        const score = Number(quality.overall_score);
+        status.textContent = score >= 75 ? 'TỐT' : score >= 50 ? 'CẦN CẢI THIỆN' : 'YẾU';
         status.classList.remove('pass', 'needs-review', 'stale', 'loading', 'error');
-        status.classList.add(quality.status === 'PASS' ? 'pass' : 'needs-review');
+        status.classList.add(score >= 75 ? 'pass' : 'needs-review');
+        status.dataset.band = scoreBand(quality.overall_score);
 
         const warnings = quality.details?.warnings || [];
         const hint = panel.querySelector('.quality-hint');
         hint.textContent = warnings.length
-            ? `Cảnh báo: ${warnings.join(', ')}`
-            : 'TF-IDF và độ tương đồng cosin · kết quả hỗ trợ bước duyệt nội dung.';
+            ? `Cần kiểm tra: ${warnings.map(code => ({LOW_RELEVANCE:'Nội dung chưa sát kịch bản',LOW_KEYWORD_COVERAGE:'Thiếu từ khóa mục tiêu',PLATFORM_REVIEW_NEEDED:'Thiếu trường hoặc vượt giới hạn nội bộ',COPIED_FROM_SCRIPT:'Nội dung gần như chép nguyên kịch bản; khi duyệt cần xác nhận'})[code] || code).join('; ')}. Đỏ <50, vàng 50–74, xanh ≥75.`
+            : 'Đỏ 0–49 · Vàng 50–74 · Xanh 75–100. Đây là điểm heuristic nội bộ, không phải điểm SEO do nền tảng cung cấp.';
+        // Which IDF the relevance used: the user's script library, or only this script/output pair.
+        const idf = quality.details?.idf_source;
+        if (idf) hint.textContent += idf.mode === 'library' ? ` IDF tính từ ${idf.documents} kịch bản trong thư viện.` : ' IDF tính từ cặp kịch bản–nội dung (thư viện chưa đủ 5 kịch bản).';
+        const breakdown = panel.querySelector('.quality-breakdown');
+        if (breakdown) {
+            breakdown.replaceChildren();
+            const platformResults = quality.details?.platforms || {};
+            const relevanceResults = quality.details?.relevance_by_platform || {};
+            const keywordResults = quality.details?.keyword_coverage_by_platform || {};
+            Object.entries(platformResults).forEach(([platform, result]) => {
+                const line = document.createElement('p');
+                const rules = result.rules || {};
+                const missing = Object.entries(rules).filter(([, rule]) => !rule.passed).map(([key]) => ({has_content:'thiếu nội dung',non_empty_fields:'có trường trống',within_length_limit:'ngoài giới hạn độ dài'})[key] || key);
+                line.textContent = `${platform}: ${Number(result.score).toFixed(0)}/100 quy tắc · liên quan ${relevanceResults[platform] === undefined ? 'chưa đo' : Number(relevanceResults[platform]).toFixed(0)+'/100'} · từ khóa ${keywordResults[platform] == null ? 'chưa đo' : Number(keywordResults[platform]).toFixed(0)+'/100'}${missing.length ? ' · '+missing.join(', ') : ''}`;
+                breakdown.append(line);
+            });
+        }
         panel.dataset.qualityFresh = 'true';
+        renderSeoOptimization(card);
     }
 
     function markCardQualityStale(card) {
-        const panel = card.querySelector('.quality-analysis');
+        const panel = videoField(card, '.quality-analysis');
         if (!panel || panel.dataset.qualityFresh !== 'true') return;
         panel.dataset.qualityFresh = 'false';
         const status = panel.querySelector('.quality-status');
@@ -2416,12 +3182,14 @@ Kịch bản video:
         status.classList.add('stale');
         const hint = panel.querySelector('.quality-hint');
         hint.textContent = 'Nội dung đã thay đổi. Bấm “Đánh giá lại” để cập nhật điểm.';
+        const seo = panel.querySelector('.seo-optimization-results');
+        if (seo) seo.textContent = 'Nội dung đã thay đổi. Đánh giá lại để cập nhật điểm tối ưu SEO.';
     }
 
     async function evaluateCardQuality(card, video, options = {}) {
-        const panel = card?.querySelector('.quality-analysis');
+        const panel = videoField(card, '.quality-analysis');
         if (!card || !panel) return null;
-        const sourceText = card.querySelector('.script-input')?.value.trim() || video?.script || '';
+        const sourceText = videoField(card, '.script-input')?.value.trim() || video?.script || '';
         if (!sourceText) {
             if (!options.silent) {
                 await showCustomAlert('Phân tích chất lượng nội dung', 'Video chưa có kịch bản nguồn để đánh giá mức độ liên quan.');
@@ -2431,6 +3199,12 @@ Kịch bản video:
         if (!isCardGenerated(card)) {
             if (!options.silent) {
                 await showCustomAlert('Phân tích chất lượng nội dung', 'Hãy tạo hoặc nhập nội dung trước khi chạy đánh giá.');
+            }
+            return null;
+        }
+        if (!cardScoredPlatforms(card).length) {
+            if (!options.silent) {
+                await showCustomAlert('Phân tích chất lượng nội dung', 'Nền tảng trong ô đăng của video chưa có nội dung. Nhập nội dung cho nền tảng đó trước khi đánh giá.');
             }
             return null;
         }
@@ -2451,7 +3225,7 @@ Kịch bản video:
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     source_text: sourceText,
-                    body: cardContentBody(card),
+                    body: cardQualityBody(card),
                     keywords: keywords.length ? keywords : null,
                     pass_threshold: 60,
                 }),
@@ -2477,6 +3251,7 @@ Kịch bản video:
     }
 
     btnAiGen.addEventListener('click', async () => {
+        if (currentProcessMode !== 'idle') return;
         stopRequested = false;
         setProcessMode('ai');
         if (videos.length === 0) {
@@ -2489,7 +3264,7 @@ Kịch bản video:
         let filledCount = 0;
         for (let i = 0; i < videos.length; i++) {
             const card = document.getElementById(`video-card-${i}`);
-            const isChecked = card ? card.querySelector('.video-select-checkbox').checked : true;
+            const isChecked = card ? videoField(card, '.video-select-checkbox').checked : true;
             if (isChecked) {
                 activeCount++;
                 if (isCardGenerated(card)) {
@@ -2504,13 +3279,11 @@ Kịch bản video:
             return;
         }
 
-        // Ask the user if they want to skip existing content (default is Yes if resuming from crash)
-        let skipExisting = false;
+        // Explicit confirmation for regeneration; Cancel must never overwrite drafts.
         if (filledCount > 0) {
-            skipExisting = await showCustomConfirm(
-                "Phát hiện nội dung có sẵn",
-                `Có ${filledCount}/${activeCount} video đã có sẵn nội dung.\n\nBạn có muốn BỎ QUA chúng và chỉ tạo nội dung cho các video còn trống không?\n(Chọn "Xác nhận" để tiếp tục từ video bị treo trước đó, hoặc "Hủy" để viết lại toàn bộ từ đầu)`
-            );
+            const regenerate = await showCustomConfirm('Xác nhận tạo lại nội dung',
+                `${filledCount}/${activeCount} video đã có nội dung AI. Bạn đã tạo nội dung trước đó. Bạn có muốn TẠO LẠI và thay thế title/description hiện có không?\n\nXác nhận: tạo lại toàn bộ video được chọn. Hủy: giữ nguyên nội dung và không chạy AI.`);
+            if (!regenerate) { resetStopState(); return; }
         }
         
         const promptTemplate = document.getElementById('ai-prompt').value;
@@ -2518,141 +3291,166 @@ Kịch bản video:
         btnAiGen.disabled = true;
         if (btnStopAiGen) btnStopAiGen.disabled = false;
 
-        let successCount = 0;
-        let processedCount = 0;
-        let consecutiveFailures = 0;
-        const maxConsecutiveFailures = 5;
+        const targets = videos.map((video, index) => ({video, card: document.getElementById(`video-card-${index}`)}))
+            .filter(({card}) => videoField(card, '.video-select-checkbox')?.checked);
+        try {
+            const result = await runAiContentQueue(targets, promptTemplate, btnAiGen, false);
+            if (result.stopped) await showCustomAlert('Đã dừng', 'Đã dừng tạo nội dung AI. Các nội dung đã lưu được giữ nguyên.');
+            else await showCustomAlert('Hoàn tất AI', `Đã tạo đủ nội dung ${result.completed}/${targets.length} video · Khôi phục ${result.recovered} · Còn lỗi ${result.failed.length}. Có thể nhấn “Bổ sung mô tả AI” để tiếp tục.`);
+        } catch (error) {
+            await showCustomAlert('Lỗi tạo nội dung', error.message || 'Không thể tiếp tục tạo nội dung.');
+        } finally {
+            btnAiGen.innerHTML = btnText;
+            btnAiGen.disabled = false;
+            resetStopAiGenLabel();
+            resetStopState();
+        }
+    });
 
-        for (let i = 0; i < videos.length; i++) {
-            if (stopRequested) break;
-            const card = document.getElementById(`video-card-${i}`);
-            const isChecked = card ? card.querySelector('.video-select-checkbox').checked : true;
-            if (!isChecked) continue;
-
-            // Auto-skip filled cards if requested
-            if (skipExisting && isCardGenerated(card)) {
-                console.log(`Bỏ qua video đã có sẵn nội dung: ${videos[i].filename}`);
-                setCardBorderState(card, "var(--success)");
-                successCount++;
-                continue;
-            }
-
-            processedCount++;
-            
-            // Apply delay between requests (skipping first processed card)
-            if (processedCount > 1) {
-                btnAiGen.textContent = `⏳ Giãn cách chống nghẽn API (${processedCount - 1}/${activeCount})...`;
-                await new Promise(resolve => setTimeout(resolve, 5000));
-                if (stopRequested) break;
-            }
-
-            let attempt = 0;
-            const maxAttempts = 3;
-            let success = false;
-
-            while (attempt < maxAttempts && !success) {
-                if (stopRequested) break;
-                attempt++;
-                btnAiGen.textContent = `⏳ Đang gọi AI (${processedCount}/${activeCount}) - Thử lần ${attempt}...`;
-                setCardBorderState(card, "var(--warning)");
-
-                try {
-                    const controller = new AbortController();
-                    const timeoutId = setTimeout(() => controller.abort(), 60000); // 60s timeout limit
-
-                    const res = await fetch('/api/generate-content', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ videos: [videos[i]], prompt: promptTemplate }),
-                        signal: controller.signal
+    const AI_BUSY_LABELS = ['Đang tạo mô tả…', 'Đang thử lại AI…'];
+    function setAiButtonLabel(button, label) {
+        button.dataset.idleLabel ??= button.textContent.trim();
+        if (window.AutoPostStableLabel) window.AutoPostStableLabel.set(button, label, [button.dataset.idleLabel, ...AI_BUSY_LABELS]);
+        else button.textContent = label;
+    }
+    async function runAiContentQueue(targets, promptTemplate, button, fillOnly, fallbackPlatforms = []) {
+        try { return await window.AutoPostAiContentQueue.run(targets, {
+            shouldStop: () => stopRequested,
+            generate: async ({video, card}, {recovery}) => {
+                if (!card.isConnected) throw new Error('Video đã được tải lại hoặc xóa.');
+                const data = await window.AutoPostAIJobs.generate(
+                    {...video, script: videoField(card, '.script-input').value}, promptTemplate, {
+                        shouldStop: () => stopRequested,
+                        onProgress: job => {
+                            const labels = {queued:'Đang xếp hàng AI', starting:'Đang chuẩn bị AI',
+                                waiting_slot:'Đang chờ lượt gọi AI', waiting_quota:'Đang chờ hạn mức AI',
+                                waiting_retry:'Đang chờ thử lại AI', reconnecting:'Đang kết nối lại tác vụ AI',
+                                waiting_provider:'Google phản hồi chậm, đang chờ kết quả',
+                                switching_model:'Đang chuyển model dự phòng', attempt:'Đang gọi AI', calling:'Đang tạo mô tả AI'};
+                            cardContentActivity(card).aiPhase = [labels[job.phase] || 'Đang xử lý AI', job.model, job.fallback_reason ? `Đã chuyển vì ${job.fallback_reason}` : ''].filter(Boolean).join(' · ');
+                            refreshVideoContentState(card);
+                        },
                     });
-                    clearTimeout(timeoutId);
-                    
-                    const data = await res.json();
-                    if (res.status === 499 || data.stopped) {
-                        stopRequested = true;
-                        break;
-                    }
-                    
-                    if (data.success && data.results.length > 0) {
-                        const resData = data.results[0];
-                        if (card) {
-                            card.querySelector('.yt-title').value = resData.youtube?.title || '';
-                            card.querySelector('.yt-desc').value = resData.youtube?.description || '';
-                            card.querySelector('.tt-desc').value = resData.tiktok?.description || '';
-                            card.querySelector('.fb-desc').value = resData.facebook?.description || '';
-                            card.querySelector('.ig-desc').value = resData.instagram?.description || '';
-                            card.querySelector('.x-desc').value = resData.x?.description || '';
-                            card.querySelector('.th-desc').value = resData.threads?.description || '';
-                        }
-                        await evaluateCardQuality(card, videos[i], { silent: true });
-                        setCardBorderState(card, "var(--success)");
-                        successCount++;
-                        success = true;
-                        consecutiveFailures = 0; // Reset consecutive failures count
-                    } else {
-                        throw new Error(data.error || 'API trả về kết quả lỗi');
-                    }
-                } catch (e) {
-                    console.error(`Lỗi lần thử ${attempt} cho video ${videos[i].filename}:`, e);
-                    if (attempt < maxAttempts) {
-                        btnAiGen.textContent = `⏳ Treo/Lỗi API. Tự động thử lại sau 10 giây...`;
-                        await new Promise(resolve => setTimeout(resolve, 10000));
-                        if (stopRequested) break;
-                    } else {
-                        // All attempts for this video failed
-                        setCardBorderState(card, "red");
-                        consecutiveFailures++;
-
-                        if (consecutiveFailures >= maxConsecutiveFailures) {
-                            btnAiGen.innerHTML = btnText;
-                            btnAiGen.disabled = false;
-                            resetStopAiGenLabel();
-                            resetStopState();
-                            await showCustomAlert("Lỗi Nghiêm Trọng", `Đã xảy ra lỗi liên tiếp ${maxConsecutiveFailures} video.\n\nTiến trình bị tạm dừng để kiểm tra mạng/API key.`);
-                            return;
-                        }
-
-                        // Cooling period to let API recover, then proceed to next video automatically (unattended recovery)
-                        btnAiGen.textContent = `⚠️ Lỗi video. Tự động chuyển video tiếp theo sau 30 giây...`;
-                        await new Promise(resolve => setTimeout(resolve, 30000));
-                        if (stopRequested) break;
+                const generated = data.results[0];
+                if (fillOnly || recovery) fillEmptyContentForAuto(card, generated);
+                else {
+                    const fields = {'.yt-title': generated.youtube?.title, '.yt-desc': generated.youtube?.description,
+                        '.tt-desc': generated.tiktok?.description, '.fb-desc': generated.facebook?.description,
+                        '.ig-desc': generated.instagram?.description, '.x-desc': generated.x?.description, '.th-desc': generated.threads?.description};
+                    for (const [selector, value] of Object.entries(fields)) {
+                        if (typeof value === 'string' && value.trim()) videoField(card, selector).value = value;
                     }
                 }
-            }
+                await scheduleDraftSave(card, video, true);
+                const selectedPlatforms = getCheckedPlatformsForAuto(card);
+                const platforms = selectedPlatforms.length ? selectedPlatforms : fallbackPlatforms;
+                if (!platforms.length || getMissingFieldsForAuto(card, platforms).length) throw new Error('AI chưa bổ sung đủ nội dung cho các nền tảng đã chọn.');
+                await evaluateCardQuality(card, video, {silent: true});
+            },
+            onEvent: (event, {card, video}, details) => {
+                const state = cardContentActivity(card);
+                if (event === 'running') { state.ai = 'running'; state.aiError = ''; setAiButtonLabel(button, details.round ? 'Đang thử lại AI…' : 'Đang tạo mô tả…'); }
+                if (event === 'completed') { state.ai = 'done'; state.aiError = ''; state.aiPhase = ''; }
+                if (event === 'failed') { state.ai = 'error'; state.aiError = details.message || 'Tạo mô tả AI thất bại'; }
+                if (event === 'stopped') state.ai = '';
+                refreshVideoContentState(card);
+            },
+        }); } finally { refreshAiDiagnostics(); }
+    }
 
-            if (stopRequested) break;
-        }
-
-        if (stopRequested) {
-            btnAiGen.innerHTML = btnText;
-            btnAiGen.disabled = false;
-            resetStopAiGenLabel();
-            resetStopState();
-            await showCustomAlert("Đã dừng", "Tiến trình tạo nội dung bằng AI đã được dừng.");
+    async function generateVideoContent(card, video, button) {
+        const status = videoField(card, '.video-ai-status');
+        if (currentProcessMode !== 'idle') {
+            status.textContent = 'Hãy chờ tác vụ đang chạy hoàn tất.';
             return;
         }
-
-        btnAiGen.textContent = `✅ Hoàn tất AI (${successCount}/${activeCount})`;
-        setTimeout(() => {
-            btnAiGen.innerHTML = btnText;
-            btnAiGen.disabled = false;
-            resetStopAiGenLabel();
+        if (!videoField(card, '.script-input').value.trim()) {
+            status.textContent = 'Hãy thêm kịch bản hoặc chép lời trước khi tạo mô tả.';
+            return;
+        }
+        button.disabled = true;
+        setProcessMode('ai');
+        try {
+            if (videoFields(card, '.platform-content-grid input, .platform-content-grid textarea').some(field => field.value.trim()) &&
+                !await showCustomConfirm('Tạo lại nội dung AI', 'Tạo lại tiêu đề và mô tả của video này?')) return;
+            stopRequested = false;
+            status.textContent = 'Đang xử lý…';
+            const result = await runAiContentQueue([{card, video}], document.getElementById('ai-prompt').value,
+                button, false, ['youtube', 'tiktok', 'meta', 'x', 'threads']);
+            status.textContent = result.stopped ? 'Đã dừng.' : result.completed ? 'Đã tạo và lưu nội dung.' :
+                cardContentActivity(card).aiError || 'Chưa tạo được nội dung.';
+        } catch (error) {
+            status.textContent = error.message || 'Chưa tạo được nội dung.';
+        } finally {
+            button.disabled = false;
+            setAiButtonLabel(button, 'Tạo mô tả AI');
             resetStopState();
-        }, 3000);
+        }
+    }
+
+    async function refreshAiDiagnostics() {
+        const label = document.getElementById('ai-diagnostics');
+        if (!label) return;
+        try {
+            const response = await fetch('/api/ai-jobs/diagnostics');
+            if (!response.ok) return;
+            const data = await response.json(), counts = data.counters || {};
+            const reasons = [['RATE_LIMIT','giới hạn tần suất'],['PROVIDER_TEMPORARY','lỗi dịch vụ'],['TIMEOUT','timeout'],
+                ['NETWORK','lỗi kết nối'],['INVALID_RESPONSE','sai cấu trúc'],['QUOTA_EXHAUSTED','hết quota ngày'],
+                ['AUTH_OR_PERMISSION','lỗi key/quyền'],['BILLING_REQUIRED','lỗi thanh toán'],['MODEL_UNAVAILABLE','model không khả dụng'],
+                ['REQUEST_REJECTED','yêu cầu bị từ chối'],['PROVIDER_ERROR','lỗi Google khác'],['UNKNOWN','lỗi chưa phân loại']];
+            const errors = reasons.filter(([code]) => counts[code]).map(([code, text]) => `${counts[code]} ${text}`).join(' · ');
+            label.textContent = `AI trong phiên này: ${counts.attempts || 0} lượt thử · ${counts.successes || 0} thành công · ${errors || 'chưa ghi nhận lỗi'}`;
+        } catch (_) {}
+    }
+
+    const retryAiButton = document.createElement('button');
+    retryAiButton.type = 'button';
+    retryAiButton.className = 'btn secondary';
+    retryAiButton.id = 'btn-retry-missing-ai';
+    retryAiButton.textContent = 'Bổ sung mô tả AI';
+    retryAiButton.title = 'Chỉ bổ sung nội dung AI còn thiếu hoặc bị lỗi cho video đã chọn';
+    btnAiGen.after(retryAiButton);
+    const aiDiagnostics = document.createElement('span');
+    aiDiagnostics.id = 'ai-diagnostics'; aiDiagnostics.className = 'ai-diagnostics';
+    aiDiagnostics.setAttribute('role', 'status');
+    aiDiagnostics.textContent = 'Thống kê kết nối AI sẽ cập nhật sau mỗi lượt chạy.';
+    btnAiGen.parentElement.append(aiDiagnostics);
+    refreshAiDiagnostics();
+    retryAiButton.addEventListener('click', async () => {
+        if (currentProcessMode !== 'idle' || btnAiGen.disabled) return;
+        const targets = videos.map((video, index) => ({video, card: document.getElementById(`video-card-${index}`)}))
+            .filter(({card}) => videoField(card, '.video-select-checkbox')?.checked && getMissingFieldsForAuto(card, getCheckedPlatformsForAuto(card)).length);
+        if (!targets.length) { await showCustomAlert('Bổ sung AI', 'Các video đã chọn đã đủ nội dung cho nền tảng đang chọn.'); return; }
+        stopRequested = false;
+        setProcessMode('ai');
+        const oldText = retryAiButton.dataset.idleLabel || retryAiButton.textContent.trim();
+        retryAiButton.disabled = true;
+        btnAiGen.disabled = true;
+        if (btnStopAiGen) btnStopAiGen.disabled = false;
+        try {
+            const result = await runAiContentQueue(targets, document.getElementById('ai-prompt').value, retryAiButton, true);
+            await showCustomAlert(result.stopped ? 'Đã dừng' : 'Bổ sung AI', `Hoàn tất ${result.completed}/${targets.length} · Khôi phục ${result.recovered} · Còn thiếu ${targets.length - result.completed}. Nội dung đã có được giữ nguyên.`);
+        } catch (error) { await showCustomAlert('Lỗi bổ sung AI', error.message); }
+        finally { setAiButtonLabel(retryAiButton, oldText); retryAiButton.disabled = false; btnAiGen.disabled = false; resetStopAiGenLabel(); resetStopState(); }
     });
 
     if (btnStopAiGen) {
         btnStopAiGen.addEventListener('click', async () => {
             requestLocalStop();
             btnStopAiGen.innerHTML = stopAiGenStoppingHtml;
-            await requestRemoteStopIfNeeded();
+            try { await window.AutoPostAIJobs.cancelActive(); } catch (error) { console.warn('Chưa gửi được yêu cầu dừng AI.'); }
             btnStopAiGen.disabled = true;
         });
     }
 
     if (btnStopBatch) {
         btnStopBatch.addEventListener('click', async () => {
+            const current = latestBatchStatus?.current_video;
+            const message = current
+                ? `Yêu cầu dừng khi đang xử lý “${current}”? Kiểm tra nền tảng nếu lượt này đã được gửi.`
+                : 'Dừng tiến trình trước lượt đăng tiếp theo?';
+            if (!await showCustomConfirm('Dừng tiến trình đăng', message) || currentProcessMode !== 'batch') return;
             requestLocalStop();
             setProcessMode('batch');
             btnStopBatch.innerHTML = stopBatchStoppingHtml;
@@ -2679,7 +3477,7 @@ Kịch bản video:
     const PLATFORM_STATUS_META = {
         pending: { label: 'Chờ', symbol: '•', className: 'pending' },
         running: { label: 'Đang xử lý', symbol: '↻', className: 'running' },
-        success: { label: 'Hoàn tất', symbol: '✓', className: 'success' },
+        success: { label: 'Hoàn tất', symbol: 'OK', className: 'success' },
         error: { label: 'Lỗi', symbol: '!', className: 'error' },
     };
 
@@ -2716,38 +3514,47 @@ Kịch bản video:
     }
 
     function selectedPlatformKeys(card) {
-        return Array.from(card.querySelectorAll('.platforms-group input[type="checkbox"]:checked'))
+        return Array.from(videoFields(card, '.platforms-group input[type="checkbox"]:checked'))
             .map(input => input.value);
     }
 
+    let openedVideoOverlay = null;
     function openVideoDetail(card) {
-        if (!card) return;
+        if (!card || refreshingVideoList) return;
         if (openedVideoCard && openedVideoCard !== card) {
             closeVideoDetail(openedVideoCard);
         }
-        const overlay = card.querySelector('.video-detail-overlay');
+        const overlay = videoField(card, '.video-detail-overlay');
         if (!overlay) return;
         openedVideoCard = card;
+        openedVideoOverlay = overlay;
+        // Portal outside the scrollable library modal so this nested dialog is never clipped.
+        videoDetailOverlays.set(card, overlay);
+        document.body.appendChild(overlay);
         overlay.hidden = false;
         document.body.classList.add('video-detail-open');
-        requestAnimationFrame(() => overlay.classList.add('is-open'));
+        requestAnimationFrame(() => {overlay.classList.add('is-open'); overlay.querySelector('.video-detail-close')?.focus();});
     }
 
     function closeVideoDetail(card = openedVideoCard) {
         if (!card) return;
-        const overlay = card.querySelector('.video-detail-overlay');
+        const overlay = openedVideoOverlay || videoField(card, '.video-detail-overlay');
         if (!overlay) return;
         overlay.classList.remove('is-open');
         document.body.classList.remove('video-detail-open');
         setTimeout(() => {
-            if (!overlay.classList.contains('is-open')) overlay.hidden = true;
+            if (!overlay.classList.contains('is-open')) {
+                overlay.hidden = true;
+                if (card.isConnected) card.appendChild(overlay);
+                if (openedVideoOverlay === overlay) openedVideoOverlay = null;
+            }
         }, 150);
         if (openedVideoCard === card) openedVideoCard = null;
     }
 
     function renderPlatformProgress(card, progressPlatforms = null) {
-        const summary = card.querySelector('.video-summary-platforms');
-        const detail = card.querySelector('.video-progress-platforms');
+        const summary = videoField(card, '.video-summary-platforms');
+        const detail = videoField(card, '.video-progress-platforms');
         const selected = progressPlatforms
             ? Object.keys(progressPlatforms)
             : selectedPlatformKeys(card);
@@ -2807,19 +3614,19 @@ Kịch bản video:
         const statusMeta = VIDEO_STATUS_META[statusKey] || VIDEO_STATUS_META.queued;
         card.dataset.processStatus = statusKey;
 
-        card.querySelectorAll('.video-summary-status, .video-detail-status').forEach(element => {
+        videoFields(card, '.video-summary-status, .video-detail-status').forEach(element => {
             element.textContent = statusMeta.label;
             element.className = `${element.classList.contains('video-detail-status') ? 'video-detail-status' : 'video-summary-status'} ${statusMeta.className}`;
         });
 
-        card.querySelectorAll('.video-progress-fill').forEach(fill => {
+        videoFields(card, '.video-progress-fill').forEach(fill => {
             fill.style.width = `${percent}%`;
         });
-        card.querySelectorAll('.video-progress-text').forEach(text => {
+        videoFields(card, '.video-progress-text').forEach(text => {
             text.textContent = total > 0 ? `${done}/${total} nền tảng · ${percent}%` : 'Chưa chọn nền tảng';
         });
 
-        const errorBox = card.querySelector('.video-detail-error');
+        const errorBox = videoField(card, '.video-detail-error');
         const errorMessages = [];
         if (progress?.error) errorMessages.push(vi.message(progress.error));
         if (platforms) {
@@ -2835,11 +3642,65 @@ Kịch bản video:
 
     function refreshVideoCardSummary(card, progress = null) {
         if (!card) return;
-        const timeValue = card.querySelector('.time-input')?.value || progress?.schedule_time || '';
-        const scheduleLabel = card.querySelector('.video-summary-schedule');
+        const timeValue = videoField(card, '.time-input')?.value || progress?.schedule_time || '';
+        const scheduleLabel = videoField(card, '.video-summary-schedule');
         if (scheduleLabel) scheduleLabel.textContent = formatCompactSchedule(timeValue);
         updateVideoProgressVisuals(card, progress);
+        refreshVideoContentState(card, progress);
     }
+
+    function refreshVideoContentState(card, progress) {
+        if (!card) return;
+        const activity = cardContentActivity(card);
+        if (progress === undefined) progress = latestBatchStatus?.videos?.find(item => item.filename === videoField(card, '.file-name')?.textContent);
+        const platforms = window.AutoPostPublishingWorkflow?.platformsFor(videoField(card,'.file-name')?.textContent) || getCheckedPlatformsForAuto(card);
+        const selectors = [];
+        if (platforms.includes('youtube')) selectors.push('.yt-desc');
+        if (platforms.includes('tiktok')) selectors.push('.tt-desc');
+        if (platforms.includes('meta')) {
+            if (activeProfilePlatformSettings.meta_targets.includes('facebook')) selectors.push('.fb-desc');
+            if (activeProfilePlatformSettings.meta_targets.includes('instagram')) selectors.push('.ig-desc');
+        }
+        if (platforms.includes('facebook')) selectors.push('.fb-desc');
+        if (platforms.includes('instagram')) selectors.push('.ig-desc');
+        if (platforms.includes('x')) selectors.push('.x-desc');
+        if (platforms.includes('threads')) selectors.push('.th-desc');
+        const hasLocalAi = Boolean(activity.ai);
+        const failed = card.classList.contains('schedule-invalid') ||
+            ['failed', 'completed_with_errors'].includes(progress?.status) ||
+            (!hasLocalAi && progress?.status === 'skipped_ai') ||
+            Object.values(progress?.platforms || {}).some(item => item.status === 'error');
+        const state = window.AutoPostVideoContentState.derive({
+            script: videoField(card, '.script-input')?.value || '',
+            descriptions: selectors.map(selector => videoField(card, selector)?.value || ''),
+            titleReady: !platforms.includes('youtube') || Boolean(videoField(card, '.yt-title')?.value.trim()),
+            stt: activity.stt, ai: activity.ai || (progress?.ai_status === 'running' ? 'running' : ''),
+            failed: failed || (!hasLocalAi && progress?.ai_status === 'error'),
+        });
+        card.dataset.contentState = state.state;
+        card.style.removeProperty('border-color');
+        const label = videoField(card, '.video-content-label');
+        if (label) { label.textContent = state.state === 'working' && activity.ai === 'running' ? activity.aiPhase || state.label : state.label; label.title = activity.aiError || activity.sttError || progress?.error || state.label; }
+        for (const [name, ready, text] of [
+            ['script', state.scriptReady, state.scriptReady ? 'Đã có kịch bản' : 'Chưa có kịch bản'],
+            ['description', state.descriptionReady, state.total ? `Mô tả: ${state.filled}/${state.total} nền tảng đã có` : 'Chưa chọn nền tảng mô tả'],
+        ]) {
+            const indicator = videoField(card, `[data-content-indicator="${name}"]`);
+            if (indicator) {
+                indicator.dataset.ready = String(ready);
+                indicator.title = text; indicator.setAttribute('aria-label', text);
+                if (name === 'description') {
+                    indicator.dataset.partial = String(state.filled > 0 && !ready);
+                    indicator.style.setProperty('--content-fraction', `${state.total ? 360 * state.filled / state.total : 0}deg`);
+                    indicator.querySelector('span').textContent = state.total ? `Mô tả ${state.filled}/${state.total}` : 'Mô tả';
+                }
+            }
+        }
+    }
+
+    document.addEventListener('target-schedule-change',()=>{
+        videoList.querySelectorAll('.video-card').forEach(card=>refreshVideoContentState(card));
+    });
 
     function applyBatchProgress(statusData) {
         if (!statusData) return;
@@ -2848,7 +3709,19 @@ Kịch bản video:
         videos.forEach((video, index) => {
             const card = document.getElementById(`video-card-${index}`);
             if (!card) return;
-            refreshVideoCardSummary(card, byFilename.get(video.filename) || null);
+            const progress = byFilename.get(video.filename) || null;
+            const activity = cardContentActivity(card);
+            if (progress?.content) {
+                const signature = JSON.stringify(progress.content);
+                if (activity.backendContent !== signature) {
+                    activity.backendContent = signature;
+                    fillEmptyContentForAuto(card, progress.content);
+                    scheduleDraftSave(card, video);
+                }
+            }
+            if (progress?.ai_status === 'running' && activity.backendAi !== 'running' && currentProcessMode !== 'ai') activity.ai = '';
+            activity.backendAi = progress?.ai_status;
+            refreshVideoCardSummary(card, progress);
         });
     }
 
@@ -2868,9 +3741,123 @@ Kịch bản video:
         }
     });
 
-    function renderVideos() {
-        videoList.innerHTML = '';
-        videos.forEach((vid, index) => {
+    async function transcribeVideoCard(card, vid, preparation = '', protectDraft = false) {
+        const sttButton = videoField(card, '.local-stt-btn');
+        if (!sttButton || (sttButton.disabled && !preparation)) return;
+        if ((preparation || protectDraft) && (!card.isConnected || videoField(card, '.script-input')?.value.trim())) return {skipped: true};
+        const state = videoField(card, '.local-stt-state');
+        const progress = videoField(card, '.local-stt-progress');
+        const elapsedLabel = videoField(card, '.local-stt-elapsed');
+        const started = performance.now();
+        progress.hidden = false;
+        progress.dataset.running = 'true';
+        const showElapsed = () => {
+            const seconds = Math.floor((performance.now() - started) / 1000);
+            elapsedLabel.textContent = `Đang nhận dạng · ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')} · chưa có % từ WhisperPS`;
+        };
+        showElapsed();
+        const clock = setInterval(showElapsed, 1000);
+        sttButton.disabled = true;
+        const activity = cardContentActivity(card);
+        activity.stt = 'running'; activity.sttError = '';
+        refreshVideoContentState(card);
+        state.textContent = 'Đang xử lý STT cục bộ...';
+        try {
+            const response = await fetch('/api/local-stt/transcribe', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ filename: vid.filename, preparation }),
+            });
+            const result = await response.json();
+            if (!response.ok || !result.success) throw new Error(result.error || 'STT không thành công.');
+            if (protectDraft && refreshingVideoList) await refreshingVideoList;
+            if ((preparation || protectDraft) && (!card.isConnected || videoField(card, '.script-input')?.value.trim())) {
+                elapsedLabel.textContent = 'Đã bỏ qua';
+                return {skipped: true};
+            }
+            vid.script = result.transcript;
+            if (!result.transcript?.trim()) throw new Error('STT không trả về kịch bản.');
+            videoField(card, '.script-input').value = result.transcript;
+            activity.stt = 'done';
+            await scheduleDraftSave(card, vid, true);
+            const language = result.timing?.language;
+            const confidence = result.timing?.language_probability;
+            const label = language ? `${language.toUpperCase()}${Number.isFinite(confidence) ? ` · ${Math.round(confidence * 100)}%` : ''}` : '';
+            state.textContent = `Đã nhận bản chép lời${label ? ` (${label})` : ''}. Hãy kiểm tra lại trước khi tạo nội dung.`;
+            elapsedLabel.textContent = 'Hoàn tất · 100%';
+            return result;
+        } catch (error) {
+            activity.stt = 'error'; activity.sttError = error.message || 'STT thất bại';
+            state.textContent = error.message || 'Không thể chạy STT.';
+            elapsedLabel.textContent = 'STT thất bại';
+            if (preparation) throw error;
+        } finally {
+            if (activity.stt === 'running') activity.stt = '';
+            refreshVideoContentState(card);
+            clearInterval(clock);
+            progress.dataset.running = 'false';
+            sttButton.disabled = false;
+        }
+    }
+
+    const batchSttButton = document.getElementById('btn-batch-stt');
+    const batchSttStatus = document.getElementById('batch-stt-status');
+    batchSttButton?.addEventListener('click', async () => {
+        if (batchSttButton.disabled || currentProcessMode !== 'idle') return;
+        const targets = videos.map((video, index) => ({video, card: document.getElementById(`video-card-${index}`)}))
+            .filter(({card}) => card?.querySelector('.video-select-checkbox')?.checked);
+        if (!targets.length) { await showCustomAlert('STT hàng loạt', 'Vui lòng chọn ít nhất một video.'); return; }
+        const pending = targets.filter(({card}) => !videoField(card, '.script-input')?.value.trim());
+        if (!pending.length) { await showCustomAlert('STT hàng loạt', 'Các video đã chọn đều có kịch bản. Không có nội dung nào bị ghi đè.'); return; }
+        const accepted = await showCustomConfirm('STT hàng loạt', `Dò và gom nhóm ngôn ngữ cho ${pending.length}/${targets.length} video chưa có kịch bản, rồi chép lời lần lượt từng nhóm? Các kịch bản có sẵn được giữ nguyên.`);
+        if (!accepted) return;
+        batchSttButton.disabled = true;
+        let completed = 0, failed = 0, detected = 0, activeLanguage = '';
+        for (const {card} of pending) videoField(card, '.local-stt-btn').disabled = true;
+        try {
+            const result = await window.AutoPostSttQueue.run(pending, {
+                prepare: async ({video, card}) => {
+                    if (!card.isConnected) throw new Error('Video đã được tải lại hoặc xóa khỏi danh sách.');
+                    const response = await fetch('/api/local-stt/prepare', {
+                        method: 'POST', headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({filename: video.filename}),
+                    });
+                    const result = await response.json();
+                    if (!response.ok || !result.success || !result.preparation) throw new Error(result.error || 'Không dò được ngôn ngữ.');
+                    return result;
+                },
+                transcribe: ({video, card}, prepared) => transcribeVideoCard(card, video, prepared.preparation),
+                onEvent: (event, {card}, details) => {
+                    const state = videoField(card, '.local-stt-state');
+                    const activity = cardContentActivity(card);
+                    if (event === 'detecting') { activity.stt = 'running'; activity.sttError = ''; }
+                    if (event === 'completed') activity.stt = 'done';
+                    if (event === 'skipped') activity.stt = '';
+                    if (event === 'failed') { activity.stt = 'error'; activity.sttError = details.message || 'STT thất bại'; }
+                    refreshVideoContentState(card);
+                    if (event === 'detecting') state.textContent = 'Đang dò ngôn ngữ…';
+                    if (event === 'queued') { detected++; state.textContent = `Đã xếp nhóm ${details.language.toUpperCase()} · chờ chép lời`; }
+                    if (event === 'transcribing') activeLanguage = details.language.toUpperCase();
+                    if (event === 'completed') completed++;
+                    if (event === 'skipped') state.textContent = 'Đã bỏ qua để giữ kịch bản hiện có hoặc video đã tải lại.';
+                    if (event === 'failed') { failed++; state.textContent = details.message || 'STT thất bại.'; }
+                    batchSttStatus.textContent = `Dò ngôn ngữ: ${detected}/${pending.length} · Nhóm: ${activeLanguage || 'đang chuẩn bị'} · Hoàn tất: ${completed} · Lỗi: ${failed}`;
+                },
+            });
+            batchSttStatus.textContent = `Đã hoàn thành ${result.completed}/${pending.length} · Lỗi ${result.failed} · Bỏ qua ${result.skipped}`;
+        } catch (error) {
+            batchSttStatus.textContent = error.message || 'STT hàng loạt gặp lỗi.';
+        } finally {
+            batchSttButton.disabled = false;
+            for (const {card} of pending) videoField(card, '.local-stt-btn').disabled = false;
+        }
+    });
+
+    async function renderVideos(nextVideos, nextDrafts) {
+        const fragment = document.createDocumentFragment();
+        const scheduleStart = Date.parse(document.getElementById('start-time').value);
+        const scheduleGap = Number.parseInt(document.getElementById('interval-days').value, 10) || 1;
+        const metaTargets = activeProfilePlatformSettings.meta_targets.map(value => value === 'facebook' ? 'FB' : 'IG').join('/');
+        for (const [index, vid] of nextVideos.entries()) {
             const card = document.createElement('div');
             card.className = 'video-card';
             card.id = `video-card-${index}`;
@@ -2878,7 +3865,7 @@ Kịch bản video:
                 <div class="video-card-summary" tabindex="0" role="button" aria-label="Mở chi tiết video">
                     <div class="video-summary-top">
                         <input type="checkbox" class="video-select-checkbox" checked data-index="${index}" aria-label="Chọn video">
-                        <div class="video-summary-icon" aria-hidden="true">▶</div>
+                        <div class="video-summary-icon" aria-hidden="true">${String(index + 1).padStart(2, '0')}</div>
                         <div class="video-summary-title-wrap">
                             <div class="file-name"></div>
                             <div class="video-summary-schedule">Chưa đặt lịch</div>
@@ -2886,11 +3873,19 @@ Kịch bản video:
                         <span class="video-summary-status queued">Chờ xử lý</span>
                     </div>
                     <div class="video-summary-platforms"></div>
+                    <div class="video-content-indicators">
+                        <span class="video-content-indicator" data-content-indicator="script"><i aria-hidden="true"></i><span>Kịch bản</span></span>
+                        <span class="video-content-indicator" data-content-indicator="description"><i aria-hidden="true"></i><span>Mô tả</span></span>
+                        <span class="video-content-label" role="status"></span>
+                    </div>
                     <div class="video-summary-progress-row">
                         <div class="video-progress-track"><span class="video-progress-fill"></span></div>
                         <span class="video-progress-text">0/0 nền tảng · 0%</span>
                     </div>
-                    <button type="button" class="video-open-detail">Xem chi tiết</button>
+                    <div class="video-summary-actions">
+                        <button type="button" class="video-open-detail">Xem chi tiết</button>
+                        <button type="button" class="btn danger video-delete">Xóa</button>
+                    </div>
                 </div>
 
                 <div class="video-detail-overlay" hidden>
@@ -2925,19 +3920,31 @@ Kịch bản video:
                                     <input type="datetime-local" class="time-input" data-index="${index}">
                                 </div>
                                 <div class="schedule-warning" hidden>
-                                    <span class="schedule-warning-icon">⚠</span>
+                                    <span class="schedule-warning-icon"></span>
                                     <span class="schedule-warning-text"></span>
                                 </div>
                             </div>
 
                             <div class="video-detail-section">
                                 <div class="form-group">
-                                    <label>Kịch bản (từ danh_sach_video.xlsx):</label>
-                                    <textarea class="script-input" rows="4" placeholder="Kịch bản video..." readonly></textarea>
+                                    <label>Kịch bản nguồn (Excel hoặc Whisper STT):</label>
+                                    <textarea class="script-input" rows="4" placeholder="Kịch bản video..."></textarea>
+                                    <div class="local-stt-controls">
+                                        <button type="button" class="btn secondary local-stt-btn" title="Chuyển giọng nói thành văn bản bằng model STT cục bộ">${iconSvg('microphone')} Chép lời (STT)</button>
+                                        <span class="local-stt-state" role="status"></span>
+                                    </div>
+                                    <div class="local-stt-progress" hidden data-running="false" role="group" aria-label="Tiến trình Whisper STT">
+                                        <div class="local-stt-progress-track"><span class="local-stt-progress-fill"></span></div>
+                                        <span class="local-stt-elapsed">Đang chuẩn bị...</span>
+                                    </div>
                                 </div>
                             </div>
 
                             <div class="video-detail-section platform-content-grid">
+                        <div class="video-ai-controls">
+                            <button type="button" class="btn secondary video-ai-generate">Tạo mô tả AI</button>
+                            <span class="video-ai-status" role="status"></span>
+                        </div>
                         <div class="form-group">
                             <label>YouTube (tiêu đề và mô tả):</label>
                             <input type="text" class="yt-title" placeholder="Tiêu đề YouTube...">
@@ -2948,13 +3955,19 @@ Kịch bản video:
                             <textarea class="tt-desc" rows="2" placeholder="Mô tả TikTok..."></textarea>
                         </div>
                         <div class="form-group">
-                            <label>Meta (Facebook / Instagram):</label>
+                            <label>Facebook (mô tả):</label>
                             <textarea class="fb-desc" rows="2" placeholder="Mô tả Facebook..."></textarea>
+                        </div>
+                        <div class="form-group">
+                            <label>Instagram (mô tả):</label>
                             <textarea class="ig-desc" rows="2" placeholder="Mô tả Instagram..."></textarea>
                         </div>
                         <div class="form-group">
-                            <label>X & Threads:</label>
+                            <label>X (Twitter):</label>
                             <textarea class="x-desc" rows="2" placeholder="Mô tả X (Twitter)..."></textarea>
+                        </div>
+                        <div class="form-group">
+                            <label>Threads:</label>
                             <textarea class="th-desc" rows="2" placeholder="Mô tả Threads..."></textarea>
                         </div>
                     </div>
@@ -2963,21 +3976,27 @@ Kịch bản video:
                         <div class="quality-analysis-header">
                             <div>
                                 <strong>Phân tích chất lượng nội dung</strong>
-                                <span>TF-IDF và độ tương đồng cosin</span>
+                                <span>Thang 0–100: đỏ &lt; 50, vàng 50–74, xanh ≥ 75 · heuristic nội bộ</span>
                             </div>
                             <span class="quality-status">CHƯA ĐÁNH GIÁ</span>
                         </div>
                         <div class="quality-metrics">
-                            <div><span>Mức độ liên quan</span><strong data-quality-metric="relevance">—</strong></div>
-                            <div><span>Độ phủ từ khóa</span><strong data-quality-metric="keywords">—</strong></div>
-                            <div><span>Phù hợp nền tảng</span><strong data-quality-metric="platform">—</strong></div>
-                            <div><span>Điểm tổng hợp</span><strong data-quality-metric="overall">—</strong></div>
+                            <div><span>Mức độ liên quan (TF-IDF cosine)</span><strong data-quality-metric="relevance">—</strong></div>
+                            <div><span>Độ phủ từ khóa mục tiêu</span><strong data-quality-metric="keywords">—</strong></div>
+                            <div><span>Quy tắc nền tảng</span><strong data-quality-metric="platform">—</strong></div>
+                            <div><span>Điểm tổng hợp có trọng số</span><strong data-quality-metric="overall">—</strong></div>
                         </div>
                         <div class="quality-controls">
                             <input class="quality-keywords" type="text" placeholder="Từ khóa mục tiêu, phân cách bằng dấu phẩy (tùy chọn)">
                             <button type="button" class="btn secondary quality-evaluate-btn">Đánh giá lại</button>
                         </div>
                         <p class="quality-hint">Điểm hỗ trợ bước duyệt; không tự động phê duyệt hoặc đăng nội dung.</p>
+                        <div class="quality-breakdown" aria-label="Giải thích điểm theo nền tảng"></div>
+                        <div class="seo-optimization">
+                            <div class="quality-analysis-header"><div><strong>SEO Optimization Score · theo nền tảng</strong><span>Tiêu đề, mô tả, từ khóa, hashtag và độ tự nhiên. Chỉ là tiêu chí nội bộ, không dự báo lượt xem hoặc thứ hạng.</span></div></div>
+                            <button type="button" class="btn secondary seo-evaluate-btn">Chấm SEO riêng</button>
+                            <div class="seo-optimization-results">Bấm Chấm SEO riêng để chấm theo nền tảng trong ô đăng của video. Không cần kịch bản nguồn.</div>
+                        </div>
                             </div>
 
                             <div class="video-detail-section">
@@ -2996,15 +4015,56 @@ Kịch bản video:
                     </section>
                 </div>
             `;
-            videoList.appendChild(card);
-            card.querySelector('.file-name').textContent = vid.filename;
-            card.querySelector('.video-detail-title').textContent = vid.filename;
-            card.querySelector('.script-input').value = vid.script || '';
+            window.AutoPostVideoDetail.install(card, index);
+            videoField(card, '.file-name').textContent = vid.filename;
+            videoField(card, '.video-detail-title').textContent = vid.filename;
+            videoField(card, '.script-input').value = vid.script || '';
+            const draft = nextDrafts[vid.filename];
+            if (draft && typeof draft === 'object') {
+                draftFields.forEach((key, i) => {
+                    if (typeof draft[key] === 'string') videoField(card, draftSelectors[i]).value = draft[key];
+                });
+                if (typeof draft.script === 'string') vid.script = draft.script;
+                card.dataset.scheduleGroup = typeof draft.schedule_group === 'string' ? draft.schedule_group : '';
+                if (typeof draft.schedule_time === 'string') videoField(card, '.time-input').value = draft.schedule_time;
+                if (Array.isArray(draft.platforms)) videoFields(card, '.platforms-group input').forEach(input => {
+                    input.checked = draft.platforms.includes(input.value);
+                });
+                if (typeof draft.selected === 'boolean') videoField(card, '.video-select-checkbox').checked = draft.selected;
+            }
+            if (!draft?.schedule_time && Number.isFinite(scheduleStart)) {
+                const date = new Date(scheduleStart);
+                date.setDate(date.getDate() + index * scheduleGap);
+                if (Number.isFinite(date.getTime())) {
+                    videoField(card, '.time-input').value = new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+                }
+            }
+            const platforms = Array.isArray(draft?.platforms) ? draft.platforms : activeProfilePlatformSettings.platforms;
+            videoFields(card, '.platforms-group input[type="checkbox"]').forEach(input => { input.checked = platforms.includes(input.value); });
+            videoField(card, '.meta-platform-label').textContent = `Meta (${metaTargets || 'chưa chọn'})`;
+            card.addEventListener('input', () => scheduleDraftSave(card, vid));
+            card.addEventListener('change', () => scheduleDraftSave(card, vid));
+            const sttButton = videoField(card, '.local-stt-btn');
+            const aiButton = videoField(card, '.video-ai-generate');
+            aiButton.addEventListener('click', () => generateVideoContent(card, vid, aiButton));
+            sttButton.addEventListener('click', () => transcribeVideoCard(card, vid));
 
-            const summary = card.querySelector('.video-card-summary');
-            const openButton = card.querySelector('.video-open-detail');
-            const closeButton = card.querySelector('.video-detail-close');
-            const detailOverlay = card.querySelector('.video-detail-overlay');
+            const summary = videoField(card, '.video-card-summary');
+            const openButton = videoField(card, '.video-open-detail');
+            const deleteButton = videoField(card, '.video-delete');
+            deleteButton.setAttribute('aria-label', 'Xóa ' + vid.filename);
+            deleteButton.addEventListener('click', event => {
+                event.stopPropagation();
+                void window.AutoPostDeleteVideo(vid.filename);
+            });
+            const closeButton = videoField(card, '.video-detail-close');
+            const detailOverlay = videoField(card, '.video-detail-overlay');
+            ['input', 'change'].forEach(type => detailOverlay.addEventListener(type, () => {
+                if (!card.contains(detailOverlay)) {
+                    scheduleDraftSave(card, vid);
+                    videoList.dispatchEvent(new Event('video-library-change'));
+                }
+            }));
             const openDetail = () => openVideoDetail(card);
             openButton.addEventListener('click', event => {
                 event.stopPropagation();
@@ -3025,37 +4085,41 @@ Kịch bản video:
                 if (event.target === detailOverlay) closeVideoDetail(card);
             });
 
-            const timeInput = card.querySelector('.time-input');
-            enhanceDateTimeInput(timeInput);
+            const timeInput = videoField(card, '.time-input');
             timeInput.addEventListener('change', () => {
                 refreshScheduleCardState(card);
                 refreshVideoCardSummary(card, latestBatchStatus?.videos?.find(item => item.filename === vid.filename) || null);
             });
-            card.querySelector('.quality-evaluate-btn').addEventListener('click', () => {
+            videoField(card, '.quality-evaluate-btn').addEventListener('click', () => {
                 evaluateCardQuality(card, vid);
             });
-            card.querySelector('.quality-keywords').addEventListener('input', () => markCardQualityStale(card));
-            card.querySelectorAll('.yt-title, .yt-desc, .tt-desc, .fb-desc, .ig-desc, .x-desc, .th-desc').forEach(field => {
+            videoField(card, '.quality-keywords').addEventListener('input', () => markCardQualityStale(card));
+            videoFields(card, '.yt-title, .yt-desc, .tt-desc, .fb-desc, .ig-desc, .x-desc, .th-desc').forEach(field => {
                 field.addEventListener('input', () => markCardQualityStale(card));
             });
-            card.querySelectorAll('.platforms-group input[type="checkbox"]').forEach(checkbox => {
+            videoFields(card, '.platforms-group input[type="checkbox"]').forEach(checkbox => {
                 checkbox.addEventListener('change', () => {
                     refreshScheduleCardState(card);
                     refreshVideoCardSummary(card, latestBatchStatus?.videos?.find(item => item.filename === vid.filename) || null);
                 });
             });
-            card.querySelector('.video-select-checkbox').addEventListener('change', event => {
+            videoField(card, '.video-select-checkbox').addEventListener('change', event => {
                 card.classList.toggle('is-unselected', !event.target.checked);
             });
+            refreshScheduleCardState(card);
             refreshVideoCardSummary(card);
-        });
-        applyProfileSettingsToVideoCards();
-        document.querySelectorAll('.video-card').forEach(refreshScheduleCardState);
-        document.querySelectorAll('.video-card').forEach(card => refreshVideoCardSummary(card));
+            fragment.append(card);
+            // Leave input and painting time between batches without exposing a half-built list.
+            if ((index + 1) % 12 === 0) await new Promise(resolve => setTimeout(resolve, 0));
+        }
+        if (openedVideoCard) closeVideoDetail(openedVideoCard);
+        videos = nextVideos;
+        savedVideoDrafts = nextDrafts;
+        videoList.replaceChildren(fragment);
         syncBatchProgressOnce();
     }
 
-    function applySchedule() {
+    function applySchedule(preserveSaved = false) {
         if (videos.length === 0) return;
         
         const startStr = document.getElementById('start-time').value;
@@ -3066,6 +4130,7 @@ Kịch bản video:
 
         const timeInputs = document.querySelectorAll('.time-input');
         timeInputs.forEach((input, index) => {
+            if (preserveSaved && savedVideoDrafts[videos[index]?.filename]?.schedule_time) return;
             const targetDate = new Date(startDate);
             targetDate.setDate(targetDate.getDate() + (index * intervalDays));
             
@@ -3076,43 +4141,169 @@ Kịch bản video:
         });
     }
     
-    // Add event listener to start date or interval to auto-recalculate
-    document.getElementById('start-time').addEventListener('change', applySchedule);
-    document.getElementById('interval-days').addEventListener('change', applySchedule);
+    // Schedule preview is deliberately side-effect-free until user explicitly applies it.
+    const scheduleMode = document.getElementById('schedule-mode');
+    const previewButton = document.getElementById('btn-preview-schedule');
+    const applyButton = document.getElementById('btn-apply-schedule');
+    const scheduleMessage = document.getElementById('schedule-strategy-message');
+    const previewCalendar = document.getElementById('schedule-preview-calendar');
+    const previewWrap = document.querySelector('.schedule-preview-wrap');
+    let schedulePreview = null;
+    const scheduleControls = ['start-time', 'interval-days', 'schedule-mode', 'schedule-interval-unit',
+        'schedule-group-size', 'schedule-group-gap', 'schedule-group-days', 'schedule-slots'];
+    function invalidateSchedulePreview() {
+        schedulePreview = null;
+        applyButton.disabled = true;
+        previewWrap.hidden = true;
+        previewCalendar.replaceChildren();
+        scheduleMessage.textContent = 'Thiết lập đã thay đổi. Hãy xem trước lịch để áp dụng.';
+    }
+    function updateScheduleMode() {
+        document.querySelectorAll('[data-schedule-mode]').forEach(item => {
+            item.hidden = item.dataset.scheduleMode !== scheduleMode.value;
+        });
+        invalidateSchedulePreview();
+    }
+    function selectedScheduleCards() {
+        return videos.map((video, index) => ({ video, card: document.getElementById(`video-card-${index}`) }))
+            .filter(item => item.card?.querySelector('.video-select-checkbox')?.checked);
+    }
+    scheduleControls.forEach(id => {
+        document.getElementById(id)?.addEventListener('input', invalidateSchedulePreview);
+        document.getElementById(id)?.addEventListener('change', () => {
+            if (id === 'schedule-mode') updateScheduleMode();
+            else invalidateSchedulePreview();
+        });
+    });
+    previewButton.addEventListener('click', () => {
+        try {
+            const targets = selectedScheduleCards();
+            if (!targets.length) throw new Error('Hãy chọn ít nhất một video ở bước 2.');
+            const config = {
+                start: document.getElementById('start-time').value,
+                mode: scheduleMode.value,
+                interval: document.getElementById('interval-days').value,
+                unit: document.getElementById('schedule-interval-unit').value,
+                groupSize: document.getElementById('schedule-group-size').value,
+                groupGap: document.getElementById('schedule-group-gap').value,
+                groupDays: document.getElementById('schedule-group-days').value,
+                slots: document.getElementById('schedule-slots').value,
+            };
+            const dates = window.SchedulePlanner.generate(config, targets.length);
+            const violations = [];
+            schedulePreview = targets.map((target, i) => {
+                const platforms = getCheckedPlatformsForAuto(target.card);
+                const issues = getScheduleViolations(dates[i], platforms);
+                if (issues.length) violations.push(`${target.video.filename}: ${issues.map(issue => issue.message).join('; ')}`);
+                return { ...target, date: dates[i] };
+            });
+            window.AutoPostScheduleCalendar.render(previewCalendar, schedulePreview.map(item => ({
+                filename:item.video.filename, date:item.date,
+            })));
+            previewWrap.hidden = false;
+            applyButton.disabled = violations.length > 0;
+            scheduleMessage.textContent = violations.length ? `Lịch chưa hợp lệ: ${violations.slice(0, 3).join(' | ')}` : `Đã xem trước ${targets.length} video. Nhấn Áp dụng để cập nhật lịch.`;
+        } catch (error) {
+            invalidateSchedulePreview();
+            scheduleMessage.textContent = error.message || 'Không thể tạo lịch xem trước.';
+        }
+    });
+    applyButton.addEventListener('click', async () => {
+        if (!schedulePreview?.length) return;
+        const current = selectedScheduleCards();
+        if (current.length !== schedulePreview.length || current.some((item, i) => item.video.filename !== schedulePreview[i].video.filename)) {
+            invalidateSchedulePreview();
+            scheduleMessage.textContent = 'Danh sách video đã thay đổi, vui lòng xem trước lại.';
+            return;
+        }
+        for (const item of schedulePreview) {
+            const input = videoField(item.card, '.time-input');
+            input.value = item.date;
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+            await scheduleDraftSave(item.card, item.video, true);
+        }
+        scheduleMessage.textContent = `Đã áp dụng lịch cho ${schedulePreview.length} video. Có thể chỉnh riêng từng video trước khi đăng.`;
+        applyButton.disabled = true;
+        schedulePreview = null;
+    });
+    updateScheduleMode();
+
+    // Group selection is independent of posting checkboxes; use the same policy and draft store.
+    window.AutoPostGroupSchedule = {
+        validate(cards, dates) {
+            if (currentProcessMode !== 'idle' || accountTransitionPending) throw new Error('Hãy chờ tiến trình hiện tại kết thúc trước khi đổi lịch nhóm.');
+            if (!cards.length || cards.length !== dates.length) throw new Error('Nhóm video không hợp lệ.');
+            for (let i = 0; i < cards.length; i++) {
+                const card = cards[i];
+                if (!card.isConnected || !videoList.contains(card)) throw new Error('Danh sách video đã thay đổi. Hãy chọn lại.');
+                const issues = getScheduleViolations(dates[i], getCheckedPlatformsForAuto(card));
+                if (issues.length) throw new Error(`${videoField(card, '.file-name').textContent}: ${issues.map(x => x.message).join('; ')}`);
+            }
+        },
+        async apply(cards, dates, group) {
+            this.validate(cards, dates);
+            let saved = 0;
+            for (let i = 0; i < cards.length; i++) {
+                if (!cards[i].isConnected || !videoList.contains(cards[i])) {
+                    throw new Error(`Đã lưu ${saved}/${cards.length} video. Danh sách đã thay đổi; hãy đóng và chọn lại nhóm.`);
+                }
+                const card = cards[i], input = videoField(card, '.time-input');
+                const video = videos[Number(card.id.replace('video-card-', ''))];
+                const old = {date: input.value, group: card.dataset.scheduleGroup || ''};
+                clearTimeout(draftTimers.get(video.filename));
+                input.value = dates[i]; card.dataset.scheduleGroup = group;
+                try {
+                    await persistVideoDraft(card, video);
+                    saved++;
+                } catch (error) {
+                    input.value = old.date; card.dataset.scheduleGroup = old.group;
+                    throw new Error(`Đã lưu ${saved}/${cards.length} video. Không lưu được ${video.filename}; hãy thử lại. Các video chưa lưu giữ lịch cũ.`);
+                } finally {
+                    refreshScheduleCardState(card);
+                    refreshVideoCardSummary(card);
+                    videoList.dispatchEvent(new Event('video-library-change'));
+                    document.dispatchEvent(new Event('video-group-schedule-change'));
+                }
+            }
+        },
+    };
 
     // Removed old btn-start-batch listener to prevent duplicate API calls
     function getCheckedPlatformsForAuto(card) {
-        return Array.from(card.querySelectorAll('.platforms-group input[type="checkbox"]:checked')).map(cb => cb.value);
+        // A video in an ô đăng uses its accounts' platforms; the old per-video checkboxes are hidden there.
+        const targets = window.AutoPostPublishingWorkflow?.platformsFor?.(videoField(card, '.file-name')?.textContent);
+        if (targets?.length) return [...new Set(targets.map(platform => ['facebook', 'instagram'].includes(platform) ? 'meta' : platform))];
+        return Array.from(videoFields(card, '.platforms-group input[type="checkbox"]:checked')).map(cb => cb.value);
     }
 
     function getMissingFieldsForAuto(card, platforms) {
         const missing = [];
         if (platforms.includes('youtube')) {
-            if (!card.querySelector('.yt-title').value.trim()) missing.push('YouTube title');
-            if (!card.querySelector('.yt-desc').value.trim()) missing.push('YouTube description');
+            if (!videoField(card, '.yt-title').value.trim()) missing.push('YouTube title');
+            if (!videoField(card, '.yt-desc').value.trim()) missing.push('YouTube description');
         }
-        if (platforms.includes('tiktok') && !card.querySelector('.tt-desc').value.trim()) missing.push('TikTok description');
+        if (platforms.includes('tiktok') && !videoField(card, '.tt-desc').value.trim()) missing.push('TikTok description');
         if (platforms.includes('meta')) {
-            if (activeProfilePlatformSettings.meta_targets.includes('facebook') && !card.querySelector('.fb-desc').value.trim()) {
+            if (activeProfilePlatformSettings.meta_targets.includes('facebook') && !videoField(card, '.fb-desc').value.trim()) {
                 missing.push('Facebook description');
             }
-            if (activeProfilePlatformSettings.meta_targets.includes('instagram') && !card.querySelector('.ig-desc').value.trim()) {
+            if (activeProfilePlatformSettings.meta_targets.includes('instagram') && !videoField(card, '.ig-desc').value.trim()) {
                 missing.push('Instagram description');
             }
         }
-        if (platforms.includes('x') && !card.querySelector('.x-desc').value.trim()) missing.push('X description');
-        if (platforms.includes('threads') && !card.querySelector('.th-desc').value.trim()) missing.push('Threads description');
+        if (platforms.includes('x') && !videoField(card, '.x-desc').value.trim()) missing.push('X description');
+        if (platforms.includes('threads') && !videoField(card, '.th-desc').value.trim()) missing.push('Threads description');
         return missing;
     }
 
     function fillEmptyContentForAuto(card, data) {
-        if (!card.querySelector('.yt-title').value.trim()) card.querySelector('.yt-title').value = data.youtube?.title || '';
-        if (!card.querySelector('.yt-desc').value.trim()) card.querySelector('.yt-desc').value = data.youtube?.description || '';
-        if (!card.querySelector('.tt-desc').value.trim()) card.querySelector('.tt-desc').value = data.tiktok?.description || '';
-        if (!card.querySelector('.fb-desc').value.trim()) card.querySelector('.fb-desc').value = data.facebook?.description || '';
-        if (!card.querySelector('.ig-desc').value.trim()) card.querySelector('.ig-desc').value = data.instagram?.description || '';
-        if (!card.querySelector('.x-desc').value.trim()) card.querySelector('.x-desc').value = data.x?.description || '';
-        if (!card.querySelector('.th-desc').value.trim()) card.querySelector('.th-desc').value = data.threads?.description || '';
+        if (!videoField(card, '.yt-title').value.trim()) videoField(card, '.yt-title').value = data.youtube?.title || '';
+        if (!videoField(card, '.yt-desc').value.trim()) videoField(card, '.yt-desc').value = data.youtube?.description || '';
+        if (!videoField(card, '.tt-desc').value.trim()) videoField(card, '.tt-desc').value = data.tiktok?.description || '';
+        if (!videoField(card, '.fb-desc').value.trim()) videoField(card, '.fb-desc').value = data.facebook?.description || '';
+        if (!videoField(card, '.ig-desc').value.trim()) videoField(card, '.ig-desc').value = data.instagram?.description || '';
+        if (!videoField(card, '.x-desc').value.trim()) videoField(card, '.x-desc').value = data.x?.description || '';
+        if (!videoField(card, '.th-desc').value.trim()) videoField(card, '.th-desc').value = data.threads?.description || '';
     }
 
     async function generateMissingContentForAuto(video, card, promptTemplate) {
@@ -3129,6 +4320,7 @@ Kịch bản video:
             throw new Error(data.error || 'AI không trả về nội dung hợp lệ.');
         }
         fillEmptyContentForAuto(card, data.results[0]);
+        await scheduleDraftSave(card, video, true);
         await evaluateCardQuality(card, video, { silent: true });
     }
 
@@ -3146,13 +4338,13 @@ Kịch bản video:
                 applyBatchProgress(statusData);
 
                 if (status === 'running') {
-                    btnStart.innerHTML = '<span class="spinner"></span> Đang chạy chuỗi hẹn lịch...';
+                    btnStart.innerHTML = '<span class="spinner"></span> Đang lên lịch…';
                     setProcessMode('batch');
                     continue;
                 }
 
                 if (status === 'stopping') {
-                    btnStart.innerHTML = '<span class="spinner"></span> Đang dừng, chờ queue hiện tại hoàn tất...';
+                    btnStart.innerHTML = '<span class="spinner"></span> Đang dừng…';
                     setProcessMode('batch');
                     continue;
                 }
@@ -3172,12 +4364,189 @@ Kịch bản video:
                 return;
             } catch (e) {
                 console.error("Lỗi kiểm tra trạng thái batch:", e);
-                btnStart.innerHTML = '<span class="spinner"></span> Đang chạy, chờ server phản hồi...';
+                btnStart.innerHTML = '<span class="spinner"></span> Chờ máy chủ…';
             }
         }
     }
 
+    function reviewBatchVideos(profileLabel) {
+        const targets = videos.map((video, index) => ({video, card: document.getElementById(`video-card-${index}`)}))
+            .filter(({card}) => Boolean(card));
+        const overlay = document.createElement('div');
+        overlay.className = 'batch-review-overlay';
+        overlay.setAttribute('role', 'presentation');
+        const dialog = document.createElement('section');
+        dialog.className = 'batch-review-dialog';
+        dialog.setAttribute('role', 'dialog');
+        dialog.setAttribute('aria-modal', 'true');
+        dialog.setAttribute('aria-label', 'Rà soát trước khi đăng hàng loạt');
+        const title = document.createElement('h2');
+        title.textContent = `Kiểm tra trước khi đăng · ${profileLabel}`;
+        const intro = document.createElement('p');
+        intro.textContent = `Chọn những video sẽ đăng trong ${targets.length} video. Kiểm tra kịch bản, nội dung và thời gian. Smart Batch có thể dùng Gemini bổ sung title/description còn thiếu, nhưng không tự tạo script.`;
+        const list = document.createElement('div');
+        list.className = 'batch-review-list';
+        const chosen = new Set(targets.filter(item => videoField(item.card, '.video-select-checkbox')?.checked).map(item => item.video.filename));
+        const calendar = document.createElement('div');
+        calendar.className = 'batch-review-calendar';
+        const dayDetails = document.createElement('div');
+        dayDetails.className = 'batch-review-day-details';
+        let visibleCalendarMonth = null;
+        function drawCalendar() {
+            calendar.replaceChildren();
+            const scheduled = targets.filter(item => chosen.has(item.video.filename) && videoField(item.card, '.time-input')?.value);
+            if (!scheduled.length) { dayDetails.textContent = 'Chưa có video nào có lịch đăng.'; return; }
+            const dates = scheduled.map(item => videoField(item.card, '.time-input').value.slice(0,10)).sort();
+            if (!visibleCalendarMonth) visibleCalendarMonth = dates[0].slice(0,7);
+            const [year, month] = visibleCalendarMonth.split('-').map(Number);
+            const navigation = document.createElement('div'); navigation.className='batch-calendar-navigation';
+            const prev = document.createElement('button'); prev.type='button'; prev.className='btn secondary';prev.textContent='Trước';
+            const next = document.createElement('button'); next.type='button'; next.className='btn secondary';next.textContent='Sau';
+            const shiftMonth = offset => {
+                const target = new Date(year, month - 1 + offset, 1);
+                visibleCalendarMonth = `${target.getFullYear()}-${String(target.getMonth()+1).padStart(2,'0')}`;
+                drawCalendar();
+            };
+            prev.addEventListener('click',()=>shiftMonth(-1));
+            next.addEventListener('click',()=>shiftMonth(1));
+            const heading = document.createElement('strong');
+            heading.textContent = `Lịch đăng · ${String(month).padStart(2,'0')}/${year}`;
+            navigation.append(prev,heading,next);calendar.append(navigation);
+            const grid = document.createElement('div');grid.className='batch-calendar-grid';
+            for (const title of ['T2','T3','T4','T5','T6','T7','CN']) {
+                const label=document.createElement('span');label.textContent=title;grid.append(label);
+            }
+            const offset=(new Date(year,month-1,1).getDay()+6)%7;
+            for(let i=0;i<offset;i++) grid.append(document.createElement('span'));
+            const count=new Date(year,month,0).getDate();
+            for(let day=1;day<=count;day++){
+                const iso=`${year}-${String(month).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+                const matches=scheduled.filter(item=>videoField(item.card, '.time-input').value.startsWith(iso));
+                const button=document.createElement('button');button.type='button';button.className='batch-calendar-day';
+                button.textContent=String(day);
+                if(matches.length){button.classList.add('has-video');button.setAttribute('aria-label',`${day}/${month}: ${matches.length} video`);}
+                button.addEventListener('click',()=>{
+                    dayDetails.replaceChildren();
+                    const heading=document.createElement('strong');heading.textContent=`Ngày ${day}/${month}/${year}`;dayDetails.append(heading);
+                    matches.forEach(item=>{const line=document.createElement('p');line.textContent=`${videoField(item.card, '.time-input').value.slice(11)} · ${item.video.filename}`;dayDetails.append(line);});
+                    if(!matches.length){const none=document.createElement('p');none.textContent='Không có video';dayDetails.append(none);}
+                });
+                grid.append(button);
+            }
+            calendar.append(grid);
+            dayDetails.textContent=`${scheduled.length} video có lịch. Chọn ngày có dấu xanh để xem danh sách.`;
+        }
+        let openDetailFromReview = () => {};
+        let needsAttention = 0;
+        const needsReview = new Map();
+        for (const {video, card} of targets) {
+            const platforms = getCheckedPlatformsForAuto(card);
+            const missing = getMissingFieldsForAuto(card, platforms);
+            if (!videoField(card, '.script-input')?.value.trim()) missing.unshift('Kịch bản nguồn (script/STT)');
+            if (!platforms.length) missing.unshift('Chưa chọn nền tảng');
+            const time = videoField(card, '.time-input')?.value || '';
+            if (!time) missing.push('Ngày giờ đăng');
+            else for (const violation of getScheduleViolations(time, platforms)) missing.push(`Lịch: ${violation.message}`);
+            if (missing.length) needsAttention++;
+            needsReview.set(video.filename, missing.length > 0);
+            const row = document.createElement('article');
+            row.className = 'batch-review-item';
+            const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.checked=chosen.has(video.filename);
+            checkbox.setAttribute('aria-label',`Đăng ${video.filename}`);
+            checkbox.addEventListener('change',()=>{
+                if(checkbox.checked)chosen.add(video.filename);else chosen.delete(video.filename);
+                drawCalendar();
+                summary.textContent = `Đã chọn ${chosen.size}/${targets.length} video · ${Array.from(chosen).filter(filename => needsReview.get(filename)).length} video cần kiểm tra thông tin.`;
+            });
+            const top = document.createElement('div'); top.className='review-card-top';
+            const badge = document.createElement('span'); badge.className='review-card-status';
+            badge.dataset.ready=String(!missing.length); badge.textContent=missing.length?'Cần bổ sung':'Sẵn sàng';
+            top.append(checkbox,badge);
+            const name = document.createElement('strong'); name.className='review-card-title';
+            name.textContent=video.filename; name.title=video.filename;
+            const schedule = document.createElement('div'); schedule.className='review-card-schedule';
+            const date = document.createElement('strong'); date.textContent=time?`${time.slice(8,10)}/${time.slice(5,7)}/${time.slice(0,4)}`:'Chưa đặt ngày';
+            const clock = document.createElement('span'); clock.textContent=time?time.slice(11,16):'Chưa đặt giờ';
+            schedule.append(date,clock);
+            const checks = document.createElement('div'); checks.className='review-card-checks';
+            const scriptOk=Boolean(videoField(card,'.script-input')?.value.trim());
+            const scheduleOk=Boolean(time)&&!getScheduleViolations(time,platforms).length;
+            for(const [label,ok] of [['Kịch bản',scriptOk],['Lịch đăng',scheduleOk]]) {
+                const chip=document.createElement('span');chip.dataset.ready=String(ok);chip.textContent=`${ok?'✓':'!'} ${label}`;checks.append(chip);
+            }
+            const platformGrid=document.createElement('div');platformGrid.className='review-platform-grid';
+            for(const key of platforms) {
+                const tile=document.createElement('div');tile.className='review-platform-tile';
+                const fields=getMissingFieldsForAuto(card,[key]);tile.dataset.ready=String(!fields.length);
+                const label=document.createElement('strong');label.textContent=({youtube:'YouTube',tiktok:'TikTok',meta:'Meta',x:'X',threads:'Threads'})[key]||key;
+                const status=document.createElement('small');status.textContent=fields.length?`Thiếu ${fields.length} mục`:'Đủ nội dung';
+                tile.title=fields.length?fields.join(', '):'Đầy đủ nội dung';tile.append(label,status);platformGrid.append(tile);
+            }
+            if(!platforms.length){const empty=document.createElement('span');empty.className='review-card-empty';empty.textContent='Chưa chọn nền tảng';platformGrid.append(empty);}
+            const detail=document.createElement('button');detail.type='button';detail.className='btn secondary';detail.textContent='Xem chi tiết';
+            detail.addEventListener('click',()=>openDetailFromReview(card));
+            row.append(top,name,schedule,checks,platformGrid,detail);
+            list.append(row);
+        }
+        const summary = document.createElement('p');
+        summary.className = 'batch-review-summary';
+        summary.textContent = `Đã chọn ${chosen.size}/${targets.length} video · ${Array.from(chosen).filter(filename => needsReview.get(filename)).length} video cần kiểm tra thông tin.`;
+        const footer = document.createElement('div');
+        footer.className = 'batch-review-actions';
+        const cancel = document.createElement('button');
+        cancel.type = 'button'; cancel.className = 'btn secondary'; cancel.textContent = 'Quay lại chỉnh sửa';
+        const confirm = document.createElement('button');
+        confirm.type = 'button'; confirm.className = 'btn success'; confirm.textContent = 'Xác nhận chạy'; confirm.title = 'Xác nhận chạy Smart Batch cho video đã chọn';
+        footer.append(cancel, confirm);
+        drawCalendar();
+        const header=document.createElement('header');header.className='batch-review-header';header.append(title,intro,summary);
+        const body=document.createElement('div');body.className='batch-review-body';
+        const sidebar=document.createElement('aside');sidebar.className='batch-review-sidebar';sidebar.append(calendar,dayDetails);
+        body.append(sidebar,list);dialog.append(header,body,footer);
+        overlay.append(dialog);
+        document.body.append(overlay);
+        document.body.classList.add('batch-review-open');
+        const previousFocus = document.activeElement;
+        return new Promise(resolve => {
+            let settled = false;
+            function keydown(event) {
+                if (event.key === 'Escape') finish(false);
+                if (event.key === 'Tab') {
+                    const focusable = Array.from(dialog.querySelectorAll('button:not([disabled]),input:not([disabled])'));
+                    const first = focusable[0], last = focusable[focusable.length - 1];
+                    if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+                    else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+                }
+            }
+            function finish(approved, detailCard = null) {
+                if (settled) return;
+                settled = true;
+                document.removeEventListener('keydown', keydown, true);
+                overlay.remove();
+                document.body.classList.remove('batch-review-open');
+                if (detailCard) openVideoDetail(detailCard);
+                else previousFocus?.focus?.();
+                resolve(approved);
+            }
+            openDetailFromReview = card => finish(false, card);
+            cancel.addEventListener('click', () => finish(false));
+            confirm.addEventListener('click', () => {
+                if (!chosen.size) { dayDetails.textContent='Chọn ít nhất một video trước khi tiếp tục.'; return; }
+                targets.forEach(item=>{
+                    const checkbox=videoField(item.card, '.video-select-checkbox');
+                    checkbox.checked=chosen.has(item.video.filename);
+                    checkbox.dispatchEvent(new Event('change',{bubbles:true}));
+                });
+                finish(true);
+            });
+            overlay.addEventListener('click', event => { if (event.target === overlay) finish(false); });
+            document.addEventListener('keydown', keydown, true);
+            cancel.focus();
+        });
+    }
+
     document.getElementById('btn-start-batch').addEventListener('click', async (event) => {
+        if (window.AutoPostPublishingWorkflow) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         stopRequested = false;
@@ -3192,7 +4561,7 @@ Kịch bản video:
         let activeCount = 0;
         for (let i = 0; i < videos.length; i++) {
             const card = document.getElementById(`video-card-${i}`);
-            const isChecked = card ? card.querySelector('.video-select-checkbox').checked : true;
+            const isChecked = card ? videoField(card, '.video-select-checkbox').checked : true;
             if (isChecked) activeCount++;
         }
         if (activeCount === 0) {
@@ -3205,16 +4574,19 @@ Kịch bản video:
         const selectedProfile = profileSelect.value;
         const selectedProfileText = profileSelect.options[profileSelect.selectedIndex].text;
 
+        const reviewed = await reviewBatchVideos(selectedProfileText);
+        if (!reviewed) { resetStopState(); return; }
+
         const scheduleErrors = [];
         for (let i = 0; i < videos.length; i++) {
             const card = document.getElementById(`video-card-${i}`);
-            const isChecked = card ? card.querySelector('.video-select-checkbox').checked : true;
+            const isChecked = card ? videoField(card, '.video-select-checkbox').checked : true;
             if (!isChecked || !card) continue;
 
             refreshScheduleCardState(card);
             if (!card.classList.contains('schedule-invalid')) continue;
 
-            const timeVal = card.querySelector('.time-input').value;
+            const timeVal = videoField(card, '.time-input').value;
             const platforms = getCheckedPlatformsForAuto(card);
             const violations = getScheduleViolations(timeVal, platforms);
             if (violations.length > 0) {
@@ -3262,10 +4634,10 @@ Kịch bản video:
         try {
             for (let i = 0; i < videos.length; i++) {
                 const card = document.getElementById(`video-card-${i}`);
-                const isChecked = card ? card.querySelector('.video-select-checkbox').checked : true;
+                const isChecked = card ? videoField(card, '.video-select-checkbox').checked : true;
                 if (!isChecked) continue;
 
-                const timeVal = card.querySelector('.time-input').value;
+                const timeVal = videoField(card, '.time-input').value;
                 if (!timeVal) {
                     await showCustomAlert("Thiếu thông tin", `Vui lòng chọn ngày giờ đăng cho video "${videos[i].filename}"!`);
                     btnStart.disabled = false;
@@ -3283,7 +4655,7 @@ Kịch bản video:
                 const platforms = getCheckedPlatformsForAuto(card);
                 const missing = getMissingFieldsForAuto(card, platforms);
                 if (missing.length > 0) {
-                    card.style.borderColor = "var(--primary)";
+                    refreshVideoContentState(card);
                 }
 
                 payload.push({
@@ -3291,28 +4663,28 @@ Kịch bản video:
                     schedule_time: timeVal.replace('T', ' '),
                     content: {
                         youtube: {
-                            title: card.querySelector('.yt-title').value,
-                            description: card.querySelector('.yt-desc').value
+                            title: videoField(card, '.yt-title').value,
+                            description: videoField(card, '.yt-desc').value
                         },
                         tiktok: {
                             title: '',
-                            description: card.querySelector('.tt-desc').value
+                            description: videoField(card, '.tt-desc').value
                         },
                         facebook: {
                             title: '',
-                            description: card.querySelector('.fb-desc').value
+                            description: videoField(card, '.fb-desc').value
                         },
                         instagram: {
                             title: '',
-                            description: card.querySelector('.ig-desc').value
+                            description: videoField(card, '.ig-desc').value
                         },
                         x: {
                             title: '',
-                            description: card.querySelector('.x-desc').value
+                            description: videoField(card, '.x-desc').value
                         },
                         threads: {
                             title: '',
-                            description: card.querySelector('.th-desc').value
+                            description: videoField(card, '.th-desc').value
                         }
                     },
                     platforms: platforms,
@@ -3321,7 +4693,7 @@ Kịch bản video:
             }
 
             const autoShutdown = document.getElementById('auto-shutdown-checkbox')?.checked || false;
-            btnStart.innerHTML = '<span class="spinner"></span> Đang gửi smart batch...';
+            btnStart.innerHTML = '<span class="spinner"></span> Đang gửi…';
             const res = await fetch('/api/start-smart-batch', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -3329,7 +4701,7 @@ Kịch bản video:
             });
             const data = await res.json();
             if (data.success) {
-                btnStart.innerHTML = '<span class="spinner"></span> Đang chạy chuỗi hẹn lịch...';
+                btnStart.innerHTML = '<span class="spinner"></span> Đang lên lịch…';
                 await syncBatchProgressOnce();
                 await waitForBatchReset(btnStart, oldText);
             } else if (data.stopped) {
@@ -3378,7 +4750,7 @@ Kịch bản video:
             });
             const data = await res.json();
             if (data.success) {
-                btnSetup.innerHTML = '✅ Đã thiết lập';
+                btnSetup.innerHTML = ' Đã thiết lập';
                 btnSetup.style.background = 'var(--success)';
                 btnSetup.style.boxShadow = '0 0 10px rgba(16, 185, 129, 0.4)';
                 await showCustomAlert("Hoàn tất", `Đã lưu trạng thái đăng nhập thành công cho Profile [${selectedProfileText}]!`);

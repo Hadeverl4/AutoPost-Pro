@@ -542,40 +542,15 @@ class XEngine(BaseEngine):
                     raise
 
             if click_post:
+                from engines.publish_receipt import notices, read_receipt
+                before = notices(self.page)
                 if schedule_time:
                     print("🚀 [X] Đang bấm nút SCHEDULE trong popup soạn bài...")
                     self.click_x_post_button(is_schedule=True)
                 else:
                     print("🚀 [X] Đang bấm nút ĐĂNG (POST)...")
                     self.click_x_post_button(is_schedule=False)
-
-                print("⏳ [X] Theo dõi tiến trình hoàn tất và popup đề xuất (tối đa 20 giây)...")
-                start_p = time.time()
-                while time.time() - start_p < 10.0:
-                    try:
-                        dialog = self.page.locator("div[role='dialog'], [class*='modal'], [class*='dialog']").last
-                        if dialog.is_visible():
-                            print("⚠️ [X] Phát hiện popup xuất hiện sau khi click đăng bài.")
-                            for kw in ["Not now", "Got it", "Đã hiểu", "Done", "Hoàn tất", "Close", "Đóng", "Skip", "Bỏ qua"]:
-                                btn = dialog.locator(f"button:has-text('{kw}'), div[role='button']:has-text('{kw}')").first
-                                if btn.is_visible():
-                                    print(f"👉 [X] Bấm nút đóng popup: '{kw}'")
-                                    HumanBehavior.click(self.page, btn)
-                                    time.sleep(1)
-                                    break
-                    except Exception:
-                        pass
-                    time.sleep(1.0)
-
-                if schedule_time:
-                    self.wait_for_compose_popup_to_close(text_box, timeout=20.0)
-
-                self.wait_for_completion_signal(is_schedule=bool(schedule_time), timeout=20.0, compose_text_box=text_box)
-
-                if schedule_time:
-                    print("🎉 [X] Lên lịch bài THÀNH CÔNG!")
-                else:
-                    print("🎉 [X] Đăng bài THÀNH CÔNG!")
+                return read_receipt(self.page, before, bool(schedule_time))
             else:
                 screenshot_path = os.path.join(self.project_root, "screenshots", "x_success_test.png")
                 self.page.screenshot(path=screenshot_path)
@@ -595,7 +570,7 @@ class XEngine(BaseEngine):
 
 def upload_to_x(video_filename, post_text, schedule_time=None, click_post=False, browser_context=None):
     engine = XEngine(browser_context)
-    engine.upload(video_filename, post_text, schedule_time, click_post)
+    return engine.upload(video_filename, post_text, schedule_time, click_post)
 
 if __name__ == "__main__":
     test_text = "Thử nghiệm lên lịch thật 1 video từ hệ thống AutoPost! #test #automation"

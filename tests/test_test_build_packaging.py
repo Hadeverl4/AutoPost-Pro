@@ -86,7 +86,7 @@ class TestBuildContractTests(unittest.TestCase):
     def test_test_build_spec_bundles_required_resources(self):
         spec = (ROOT / "AutoPost_Pro_Test.spec").read_text(encoding="utf-8")
         self.assertIn('("web", "web")', spec)
-        self.assertIn('("danh_sach_video.xlsx", ".")', spec)
+        self.assertIn('("packaging/danh_sach_video.xlsx", ".")', spec)
         self.assertIn('(".env.example", ".")', spec)
         self.assertIn('("migrations", "migrations")', spec)
         self.assertIn('collect_all("playwright")', spec)

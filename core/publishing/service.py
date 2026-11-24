@@ -201,6 +201,19 @@ def create_publish_task(
         task_payload.setdefault("video_path", video_asset.file_path)
         task_payload.setdefault("video_source_url", video_asset.source_url)
 
+    # New explicit post modes share the local inspector. Old tasks without a
+    # selected mode retain their existing gateway preflight behaviour.
+    options = task_payload.get("target_options") or {}
+    if options.get("post_type"):
+        from core.video_compatibility import assess, inspect_video
+        metadata = inspect_video(task_payload.get("video_path") or "")
+        verdict = assess(metadata, account.platform, options["post_type"])
+        if verdict["status"] == "blocked":
+            raise ValueError(" ".join(verdict["issues"]))
+        if verdict["status"] in {"warning", "unknown"} and options.get("compatibility_acknowledged") is not True:
+            raise ValueError("Cần xác nhận cảnh báo tương thích của nơi đăng.")
+        task_payload["media_preflight"] = {"metadata": metadata, "compatibility": verdict}
+
     task = PublishTask(
         schedule_id=schedule.id if schedule else None,
         content_item_id=content.id,
@@ -208,7 +221,7 @@ def create_publish_task(
         status=PublishTaskStatus.PENDING.value,
         attempt_count=0,
         max_attempts=max_attempts,
-        next_attempt_at=schedule.scheduled_for if schedule else _now(),
+        next_attempt_at=datetime.fromisoformat(task_payload["scheduled_for"]) if schedule else _now(),
         idempotency_key=key,
         payload=task_payload,
     )

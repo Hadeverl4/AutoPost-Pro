@@ -18,7 +18,11 @@ build/
 !AutoPost_Pro_Test.spec
 !AutoPost_Pro_Beta.spec
 !AutoPost_Pro_Native_Beta.spec
+!AutoPost_Pro_Native_QA.spec
 artifacts/
+/autopost_accounts_stage_bundle.tar
+/Tivi cổ điển tải video giữa địa cầu.png
+/danh_sach_video.xlsx
 # Keep the user-supplied source workbook as a local copy; only the vetted
 # checksum-locked packaging/danh_sach_video.xlsx is allowed in Beta builds.
 packaging/AutoPost_Beta_Empty_Template.xlsx
@@ -28,10 +32,15 @@ browser_profile/
 browser_profile_*/
 
 # Local assets & uploads
+models/stt-language/
+/models/*.bin
+/models/*.gguf
 uploads/*
 !uploads/.gitkeep
 logs/*
 !logs/.gitkeep
+# Regenerable media previews and metadata
+cache/
 screenshots/*
 !screenshots/.gitkeep
 _debug_archive/
@@ -42,7 +51,25 @@ core/profile_names.json
 core/profile_platform_settings.json
 core/telegram_settings.json
 core/ai_settings.json
+core/prompt_library.json
 core/locator_memory.json
+core/stt_model_settings.json
+core/stt_gpu_settings.json
+core/video_drafts.json
+core/live_publishing.json
+/core/workspace_accounts/
+/auth/
+/api_connections/
+/ai_local/
+/content_reviews/
+/publish_history/
+/webview/
+*.dpapi
+*.sqlite3
+.env.*
+!.env.example
+/docs/agent_state/JOURNAL.md
+/docs/agent_state/HANDOFFS/
 
 # Excel temp files
 ~$*.xlsx

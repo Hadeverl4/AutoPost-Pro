@@ -7,6 +7,8 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     function setStatus(message) {
         updateStatus.textContent = message;
+        updateStatus.title = message;
+        updateStatus.setAttribute('role','status');
         updateStatus.hidden = !message;
     }
 
@@ -17,7 +19,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         const data = await response.json();
         if (!data.enabled || !data.installed_version) return;
         checkButton.hidden = false;
-        checkButton.textContent = `Kiểm tra cập nhật (${data.installed_version})`;
+        checkButton.textContent = 'Kiểm tra cập nhật';
         checkButton.title = `AutoPost Pro Beta ${data.installed_version}`;
     } catch (_) {
         return;

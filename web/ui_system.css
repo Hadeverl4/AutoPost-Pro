@@ -1,0 +1,148 @@
+/* Shared control geometry and motion for the Native app and account portals. */
+:root {
+    --ui-control-height: 42px;
+    --ui-control-radius: 8px;
+    --ui-motion: 150ms;
+}
+button, input, select, textarea { font-family: inherit; }
+:is(.btn,.portal-btn,.account-button,.icon-button,.guest-link,.submit,
+    .themed-select-trigger,.themed-datetime-trigger) {
+    min-height: var(--ui-control-height);
+    border-radius: var(--ui-control-radius);
+    border-width: 1px;
+    box-shadow: none;
+    line-height: 1.4;
+    transition: background-color var(--ui-motion) ease, border-color var(--ui-motion) ease,
+        color var(--ui-motion) ease, box-shadow var(--ui-motion) ease;
+}
+:is(.btn,.portal-btn,.account-button,.icon-button,.guest-link,.submit):hover,
+:is(.btn,.portal-btn,.account-button,.icon-button,.guest-link,.submit):active { transform: none; }
+:is(input[type=text],input[type=email],input[type=password],input[type=number],
+    input[type=search],input[type=url],select) {
+    min-height: var(--ui-control-height);
+    border-radius: var(--ui-control-radius);
+    line-height: 1.4;
+}
+input[type=checkbox],input[type=radio] { flex-shrink: 0; vertical-align: middle; }
+.ui-select-shell { position: relative; display: block; width: 100%; min-width: 0; }
+.ui-select-shell > select, input.native-datetime-value {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    opacity: 0;
+    pointer-events: none;
+}
+.ui-select-shell > .themed-select-trigger {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    width: 100%;
+    padding: 10px 12px;
+    border: 1px solid var(--control-border);
+    background: var(--input-bg);
+    color: var(--text-main);
+    text-align: left;
+    cursor: pointer;
+}
+.themed-select-value,.themed-datetime-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.themed-select-arrow,.themed-datetime-icon { flex-shrink: 0; color: var(--text-muted); }
+.ui-select-popover {
+    position: fixed;
+    z-index: 20020;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 6px;
+    border: 1px solid var(--control-border);
+    border-radius: 10px;
+    background: var(--surface);
+    box-shadow: var(--shadow-lg);
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+    transform: none;
+}
+.ui-select-popover[hidden] { display: none !important; }
+.ui-select-popover .themed-select-option {
+    display: block;
+    width: 100%;
+    min-height: 40px;
+    padding: 9px 10px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-main);
+    font: inherit;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+.ui-select-popover .themed-select-option[aria-selected=true],
+.ui-select-popover .themed-select-option:hover { background: var(--accent-soft); color: var(--accent-text); }
+.ui-select-popover .themed-select-option:disabled { color: var(--text-muted); opacity: .65; cursor: default; }
+.ui-select-popover .themed-select-option:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.datetime-popover {
+    z-index: 20010 !important;
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--control-border);
+    border-radius: 10px;
+    background: var(--surface);
+}
+.themed-datetime-trigger[aria-invalid=true],.themed-select-trigger[aria-invalid=true] { border-color: var(--danger); }
+.themed-datetime-trigger:disabled,.themed-select-trigger:disabled {
+    color: var(--text-muted); background: var(--surface-raised); cursor: not-allowed;
+}
+.publishing-shared-tools { display: grid; grid-template-columns: minmax(0,1fr) auto; grid-template-areas: "actions refresh" "presets presets"; gap: 14px; align-items: end; }
+.publishing-shared-tools > .map-upload-shortcuts { grid-area: actions; align-items: center; }
+.publishing-shared-tools > [data-workflow-refresh] { grid-area: refresh; }
+.publishing-shared-tools > .batch-destinations { grid-area: presets; }
+.publishing-shared-tools .upload-group-picker { align-items: end; }
+.publishing-shared-tools .upload-group-picker label { display: grid; gap: 6px; }
+.publishing-view-switch .btn,.publishing-group-columns .btn,.publishing-account-directory .btn { min-height: var(--ui-control-height); }
+.publishing-view-switch { align-self: center; }
+.workflow-account-form { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.workflow-account-form .btn { width: auto; }
+.workflow-account-list { min-width: 0; }
+.workflow-account-card { min-width: 0; }
+.account-card-heading h3,.account-card-heading strong { overflow-wrap: anywhere; }
+.route-editor legend,.publishing-common-choices legend { font-size: 13px; }
+.route-platforms label,.route-video-list label,.publishing-common-choices label { align-items: center; min-height: 40px; }
+.route-platforms input[type=checkbox],.route-video-list input[type=checkbox] { margin-top: 0; }
+.map-upload-modal-body > :is(.workflow-accounts,.route-editor,.batch-schedule,.batch-video-overrides) { width: 100%; box-sizing: border-box; }
+.map-upload-modal-body .batch-schedule-fields label,.target-row label { align-content: start; }
+.publishing-list-video small { min-height: 15px; }
+.publishing-group-status { align-self: center; }
+:is(.publishing-list-group,.workflow-account-card,.target-row) { transition: border-color var(--ui-motion) ease; }
+.settings-section :is(input,select,.select-shell,.themed-datetime-shell),
+.account-auth-dialog :is(input,select,.select-shell) { min-width: 0; max-width: 100%; }
+@media(max-width:600px) {
+    .publishing-shared-tools { gap: 10px; }
+    .publishing-shared-tools .map-upload-shortcuts { gap: 8px; }
+    .publishing-shared-tools .upload-group-picker { display: grid; grid-template-columns: minmax(0,1fr); }
+    .publishing-shared-tools .upload-group-picker label { min-width: 0; }
+    .publishing-shared-tools .upload-group-picker .btn { width: 100%; }
+    .publishing-view-switch { align-self: start; }
+    .account-card-actions { align-items: stretch; }
+}
+@media(prefers-reduced-motion:reduce) {
+    :is(.btn,.portal-btn,.account-button,.icon-button,.submit,.themed-select-trigger,
+        .themed-datetime-trigger,.ui-select-popover,.datetime-popover,.publishing-list-group,
+        .app-modal-dialog,.settings-drawer,.video-detail-modal) { transition: none !important; animation: none !important; }
+}
+
+@keyframes ui-popover-in { from { opacity: 0; transform: translateY(-3px); } to { opacity: 1; transform: translateY(0); } }
+.ui-select-popover.is-open { animation: ui-popover-in var(--ui-motion) ease-out both; }
+.ui-select-popover .themed-select-option[aria-selected=true] { font-weight: 500; }
+@media(prefers-reduced-motion:reduce) { .ui-select-popover.is-open { animation: none !important; } }
+
+/* A button reserves its widest label, so state changes never resize it or move neighbours. */
+.stable-label { display:inline-grid;justify-items:center; }
+.stable-label > * { grid-area:1 / 1; }
+.stable-label-reserve { visibility:hidden; }
+/* Selected list options keep the same weight as the rest; the colour marks the choice. */
+.themed-select-option.themed-select-option,.themed-select-option.themed-select-option[aria-selected] { font-weight:500; }

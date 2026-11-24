@@ -9,7 +9,7 @@ import unittest
 from contextlib import nullcontext
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 from fastapi.testclient import TestClient
 
 import desktop_native
@@ -34,6 +34,20 @@ class FakeResponse:
 
 
 class NativeShellTests(unittest.TestCase):
+    def test_qa_entry_isolates_editable_workspace_and_disables_database_and_publishing(self):
+        from native_qa_entry import configure_qa_environment
+        environment={'LOCALAPPDATA':'C:/isolated-qa-fixture','AUTOPOST_DATA_DIR':'do-not-reuse',
+                     'AUTH_ENFORCE':'true','PUBLISH_EXECUTION_ENABLED':'true','DATABASE_URL':'do-not-connect',
+                     'AUTOPOST_BOOTSTRAP_ADMIN_EMAIL':'do-not-use'}
+        root=configure_qa_environment(environment)
+        self.assertTrue(root.endswith('AutoPostPro-Native-QA-20261108'))
+        self.assertEqual(environment['AUTOPOST_NATIVE_PREVIEW'],'0')
+        self.assertEqual(environment['AUTH_ENFORCE'],'false')
+        self.assertEqual(environment['PUBLISH_EXECUTION_ENABLED'],'false')
+        self.assertEqual(environment['PUBLISH_RUNTIME_ENABLED'],'false')
+        self.assertIn('@127.0.0.1:1/',environment['DATABASE_URL'])
+        self.assertEqual(environment['AUTOPOST_BOOTSTRAP_ADMIN_EMAIL'],'')
+
     def test_beta_environment_never_enables_worker_or_opens_browser(self):
         env = {
             "PUBLISH_RUNTIME_ENABLED": "true",
@@ -50,6 +64,17 @@ class NativeShellTests(unittest.TestCase):
         self.assertEqual(env["GUEST_TOOL_ACCESS_ENABLED"], "true")
         self.assertIn("@127.0.0.1:1/", env["DATABASE_URL"])
         self.assertNotIn("do-not-modify", env["DATABASE_URL"])
+
+    def test_editable_native_qa_allows_drafts_but_blocks_legacy_publish(self):
+        with patch.object(web_app,'LAUNCH_MODE','native_full'),patch.object(web_app.Config,'PUBLISH_EXECUTION_ENABLED',False),patch.object(web_app.Config,'AUTH_ENFORCE',False),patch.object(web_app,'save_draft',return_value={'script':'fixture'}) as save:
+            client=TestClient(web_app.app)
+            for path in ['/api/start-batch','/api/start-smart-batch']:
+                response=client.post(path,json={})
+                self.assertEqual(response.status_code,403)
+                self.assertIn('Đăng thật đang tắt',response.json()['error'])
+            response=client.post('/api/videos/draft',json={'filename':'qa.mp4','fields':{'script':'fixture'}})
+            self.assertEqual(response.status_code,200)
+            save.assert_called_once_with('qa.mp4',{'script':'fixture'})
 
     def test_native_beta_http_apis_reject_all_mutating_requests(self):
         with patch.object(web_app, "LAUNCH_MODE", "native"):
@@ -136,7 +161,8 @@ class NativeShellTests(unittest.TestCase):
         uvicorn = ModuleType("uvicorn")
         uvicorn.Config = Mock(return_value="mock-config")
         uvicorn.Server = Mock(return_value=fake_server)
-        window = SimpleNamespace(destroy=Mock())
+        before_show = MagicMock()
+        window = SimpleNamespace(destroy=Mock(), events=SimpleNamespace(before_show=before_show, closing=MagicMock()))
         webview = ModuleType("webview")
         webview.create_window = Mock(return_value=window)
         def start(**kwargs):
@@ -145,21 +171,26 @@ class NativeShellTests(unittest.TestCase):
             self.assertFalse(kwargs["private_mode"])
             self.assertTrue(fake_server.started)
             self.assertTrue(kwargs["storage_path"].endswith("webview"))
+            before_show.__iadd__.call_args.args[0]()
             bridge = webview.create_window.call_args.kwargs["js_api"]
             self.assertIsInstance(bridge, desktop_native.NativeWindowBridge)
             self.assertEqual(bridge.request_close(), {"success": True})
             window.destroy.assert_called_once()
         webview.start = Mock(side_effect=start)
 
+        observer_log = Mock()
         with (
             patch.dict(os.environ, {"PUBLISH_RUNTIME_ENABLED": "true"}, clear=False),
             patch.object(desktop_native.sys, "platform", "win32"),
             patch.dict("sys.modules", {"uvicorn": uvicorn, "webview": webview, "main": web_app}),
             patch.object(desktop_native, "single_native_instance", return_value=nullcontext()),
             patch.object(desktop_native, "find_shared_data_runtime", return_value=None),
+            patch.object(desktop_native, "native_webview_log", return_value=nullcontext(observer_log)),
+            patch.object(desktop_native, "observe_native_webview") as observe,
         ):
             self.assertEqual(desktop_native.run_native_shell(), 0)
 
+        observe.assert_called_once_with(window, observer_log)
         self.assertTrue(fake_server.should_exit)
         self.assertEqual(webview.create_window.call_args.kwargs["url"], "http://127.0.0.1:55331/")
         self.assertFalse(webview.create_window.call_args.kwargs["frameless"])
@@ -170,6 +201,81 @@ class NativeShellTests(unittest.TestCase):
         self.assertEqual(kwargs["host"], "127.0.0.1")
         self.assertEqual(kwargs["port"], 0)
         self.assertEqual(kwargs["workers"], 1)
+
+    def test_native_webview_reloads_only_after_confirmed_renderer_exit(self):
+        failure_event = MagicMock()
+        core = SimpleNamespace(ProcessFailed=failure_event, Reload=Mock())
+        control = SimpleNamespace(CoreWebView2=core, NavigationCompleted=MagicMock())
+        form = SimpleNamespace(webview=control, IsDisposed=False, Visible=True, BeginInvoke=Mock())
+        system = ModuleType("System")
+        system.Action = lambda callback: callback
+        forms = ModuleType("System.Windows.Forms")
+        forms.DialogResult = SimpleNamespace(Yes="yes")
+        forms.MessageBox = SimpleNamespace(Show=Mock(side_effect=["no", "yes", "ok"]))
+        forms.MessageBoxButtons = SimpleNamespace(YesNo="YesNo", OK="OK")
+        forms.MessageBoxIcon = SimpleNamespace(Warning="Warning")
+        log = Mock()
+
+        with patch.dict("sys.modules", {"System": system, "System.Windows.Forms": forms}):
+            desktop_native.observe_native_webview(SimpleNamespace(native=form), log)
+
+        process_failed = failure_event.__iadd__.call_args.args[0]
+        process_failed(core, SimpleNamespace(ProcessFailedKind="GpuProcessExited"))
+        form.BeginInvoke.assert_not_called()
+
+        for answer in ("no", "yes"):
+            process_failed(core, SimpleNamespace(ProcessFailedKind="RenderProcessExited"))
+            form.BeginInvoke.call_args.args[0]()
+            self.assertEqual(core.Reload.call_count, int(answer == "yes"))
+
+        process_failed(core, SimpleNamespace(ProcessFailedKind="BrowserProcessExited"))
+        form.BeginInvoke.call_args.args[0]()
+        core.Reload.assert_called_once_with()
+        self.assertEqual(forms.MessageBox.Show.call_args.args[3], forms.MessageBoxButtons.OK)
+
+    def test_native_webview_stops_request_interception_for_large_uploads(self):
+        for failure in (None, RuntimeError("interop")):
+            with self.subTest(failure=failure):
+                remove_filter = Mock(side_effect=failure)
+                failure_event = MagicMock()
+                core = SimpleNamespace(ProcessFailed=failure_event, RemoveWebResourceRequestedFilter=remove_filter)
+                control = SimpleNamespace(CoreWebView2=core, NavigationCompleted=MagicMock())
+                system = ModuleType("System")
+                system.Action = lambda callback: callback
+                forms = ModuleType("System.Windows.Forms")
+                forms.DialogResult = forms.MessageBox = forms.MessageBoxButtons = forms.MessageBoxIcon = None
+                interop = ModuleType("Microsoft.Web.WebView2.Core")
+                interop.CoreWebView2WebResourceContext = SimpleNamespace(All="all-contexts")
+                log = Mock()
+                modules = {"System": system, "System.Windows.Forms": forms, "Microsoft.Web.WebView2.Core": interop}
+
+                with patch.dict("sys.modules", modules):
+                    desktop_native.observe_native_webview(SimpleNamespace(native=SimpleNamespace(webview=control)), log)
+
+                remove_filter.assert_called_once_with("*", "all-contexts")
+                failure_event.__iadd__.assert_called_once()
+                if failure is None:
+                    log.info.assert_any_call("resource_interception_removed")
+                    log.warning.assert_not_called()
+                else:
+                    log.warning.assert_called_once_with("resource_interception_kept type=%s", "RuntimeError")
+
+    def test_titlebar_close_waits_for_the_app_confirmation(self):
+        bridge = desktop_native.NativeWindowBridge()
+        window = SimpleNamespace(
+            events=SimpleNamespace(loaded=SimpleNamespace(is_set=lambda: True)),
+            run_js=Mock(return_value=True),
+            destroy=Mock(),
+        )
+        bridge._attach(window)
+        with patch.object(desktop_native.threading, "Thread") as thread:
+            self.assertIs(bridge._confirm_titlebar_close(), False)
+            thread.call_args.kwargs["target"]()
+        self.assertIn("AutoPostRequestShutdown()", window.run_js.call_args.args[0])
+        window.destroy.assert_not_called()
+        window.destroy.side_effect = lambda: self.assertIsNone(bridge._confirm_titlebar_close())
+        self.assertEqual(bridge.request_close(), {"success": True})
+        window.destroy.assert_called_once()
 
     def test_native_js_bridge_only_closes_its_attached_window(self):
         bridge = desktop_native.NativeWindowBridge()
@@ -183,7 +289,17 @@ class NativeShellTests(unittest.TestCase):
         self.assertEqual(
             [name for name in dir(bridge)
              if not name.startswith("_") and callable(getattr(bridge, name))],
-            ["open_video_folder", "request_close"],
+            ["central_accounts_admin_create_user", "central_accounts_admin_snapshot",
+             "central_accounts_admin_update_role", "central_accounts_admin_update_status",
+             "central_accounts_available", "central_accounts_change_password",
+             "central_accounts_login",
+             "central_accounts_logout",
+             "central_accounts_register", "central_accounts_saved", "central_accounts_status",
+             "central_accounts_switch", "central_accounts_use_saved",
+             "central_support_diagnostics_preview", "central_support_request",
+             "choose_whisper_model", "cloud_login", "cloud_login_available",
+             "cloud_logout", "cloud_session_status", "open_video_folder",
+             "request_close", "workspace_request"],
         )
 
     def test_native_video_folder_opens_only_configured_uploads_path(self):
@@ -213,8 +329,8 @@ class NativeShellTests(unittest.TestCase):
         self.assertIn("if (!res.ok || data?.success !== true)", script)
         self.assertLess(script.index(native_check), script.index(bridge_call))
         self.assertLess(script.index(bridge_call), script.index(legacy_post))
-        # Never modify the HTML or CSS just to implement native close.
-        self.assertIn('id="shutdown-toggle"', (ROOT / "web/index.html").read_text(encoding="utf-8"))
+        # The current Native toolbar uses the OS close button; the optional
+        # legacy shutdown handler must still close only its own attached window.
 
     def test_native_toolbar_shutdown_uses_window_not_process_kill(self):
         close = Mock()

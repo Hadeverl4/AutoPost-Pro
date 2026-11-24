@@ -511,34 +511,14 @@ class ThreadsEngine(BaseEngine):
                     raise ex
 
             if click_post:
+                from engines.publish_receipt import notices, read_receipt
+                before = notices(self.page)
                 if schedule_time:
                     print("🚀 [Threads] Đang bấm nút LÊN LỊCH (Schedule)...")
                 else:
                     print("🚀 [Threads] Đang bấm nút ĐĂNG (POST)...")
                 self.click_threads_post_button(is_scheduled=bool(schedule_time))
-                
-                # Check for standard overlays/popups after publishing in Threads
-                print("⏳ Đang theo dõi tiến trình hoàn tất và các popup đề xuất nếu có (tối đa 10 giây)...")
-                start_p = time.time()
-                while time.time() - start_p < 10.0:
-                    try:
-                        dialog = self.page.locator("div[role='dialog'], [class*='modal'], [class*='dialog']").last
-                        if dialog.is_visible():
-                            print("⚠️ [Threads] Phát hiện popup xuất hiện sau khi click đăng bài.")
-                            for kw in ["Not now", "Got it", "Đã hiểu", "Done", "Hoàn tất", "Close", "Đóng", "Skip", "Bỏ qua"]:
-                                btn = dialog.locator(f"button:has-text('{kw}'), div[role='button']:has-text('{kw}')").first
-                                if btn.is_visible():
-                                    print(f"👉 [Threads] Bấm nút đóng popup: '{kw}'")
-                                    HumanBehavior.click(self.page, btn)
-                                    time.sleep(1)
-                                    break
-                    except Exception:
-                        pass
-                    time.sleep(1.0)
-                if schedule_time:
-                    print("🎉 [Threads] Lên lịch bài THÀNH CÔNG!")
-                else:
-                    print("🎉 [Threads] Đăng bài THÀNH CÔNG!")
+                return read_receipt(self.page, before, bool(schedule_time))
             else:
                 print("⚠️ [Threads] [CHẾ ĐỘ THỬ NGHIỆM] click_post=False. Đã điền xong nhưng bỏ qua thao tác click nút Đăng/Lên lịch cuối cùng.")
                 screenshot_path = os.path.join(self.project_root, "screenshots", "threads_success_test.png")
@@ -559,7 +539,7 @@ class ThreadsEngine(BaseEngine):
 
 def upload_to_threads(video_filename, thread_text, schedule_time=None, click_post=False, browser_context=None):
     engine = ThreadsEngine(browser_context)
-    engine.upload(video_filename, thread_text, schedule_time, click_post)
+    return engine.upload(video_filename, thread_text, schedule_time, click_post)
 
 if __name__ == "__main__":
     test_text = "Quick life hack for your day #lifehacks #tips"

@@ -1,0 +1,16 @@
+const assert = require('node:assert/strict');
+const {derive} = require('../web/video_content_state.js');
+assert.equal(derive({descriptions: ['', ''], titleReady: false}).state, 'empty');
+assert.equal(derive({script: 'Transcript', descriptions: ['', ''], stt: 'done'}).state, 'transcribed');
+assert.equal(derive({script: 'Transcript', descriptions: ['One', 'Two']}).state, 'complete');
+assert.equal(derive({script: 'Transcript', descriptions: ['One', 'Two'], titleReady: false}).state, 'transcribed');
+assert.equal(derive({script: '', descriptions: ['One', 'Two']}).state, 'empty');
+assert.equal(derive({script: 'Transcript', descriptions: []}).state, 'transcribed');
+assert.equal(derive({script: 'Transcript', descriptions: ['One'], ai: 'running'}).state, 'working');
+assert.equal(derive({stt: 'running'}).state, 'working');
+assert.equal(derive({script: 'Transcript', descriptions: ['One'], ai: 'error'}).state, 'error');
+assert.equal(derive({stt: 'error'}).state, 'error');
+assert.equal(derive({script: 'Transcript', descriptions: ['One'], failed: true}).state, 'error');
+assert.equal(derive({descriptions: ['One', ' ']}).descriptionReady, false);
+assert.equal(derive({descriptions: ['One', 'Two']}).filled, 2);
+console.log('Video content state: empty, STT, completeness by selected descriptions, working/error priority and indicators PASS');

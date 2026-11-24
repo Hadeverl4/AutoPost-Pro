@@ -69,7 +69,10 @@ class PublishingDashboardUiContractTests(unittest.TestCase):
 
     def test_persistent_panel_is_permission_gated(self):
         self.assertIn("hasPermission(user, 'publish.read')", self.script)
-        self.assertIn("hasPermission(data.user, 'publish.read')", self.script)
+        # Session state goes through one function, so there is no duplicated
+        # privilege check at each HTTP callback site.
+        self.assertIn("applyAccountSession(response.ok && data.authenticated ? data.user : null)", self.script)
+        self.assertIn("if (hasPermission(user, 'publish.read'))", self.script)
         self.assertIn("hasPermission(user, 'platform.manage')", self.script)
         self.assertIn("hasPermission(currentPublishingUser, 'publish.execute')", self.script)
         self.assertIn("setPersistentPanelVisible(false)", self.script)
